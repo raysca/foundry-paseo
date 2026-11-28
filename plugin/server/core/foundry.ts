@@ -14,6 +14,7 @@ import { Planning } from "./planning";
 import { Delivery } from "./delivery";
 import { ProjectManager } from "./pm";
 import { QuickTasks } from "./quick";
+import { LoopEditor } from "./loopeditor";
 
 export interface FoundryConfig {
   /** Where Foundry keeps its own files (store). Worktrees are Paseo's. */
@@ -34,6 +35,8 @@ export class Foundry {
   readonly delivery: Delivery;
   readonly pm: ProjectManager;
   readonly quick: QuickTasks;
+  /** The loop designer's actions. */
+  readonly loops: LoopEditor;
   private lastTriage = 0;
   private lastPrCheck = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -102,6 +105,7 @@ export class Foundry {
     );
     this.pm = new ProjectManager(store, host, this.locks, this.tasks, () => this.requireSetup());
     this.quick = new QuickTasks(store, host, this.locks, this.tasks);
+    this.loops = new LoopEditor(store, this.locks, this.tasks.versions);
     this.pm.quick = this.quick;
   }
 
@@ -117,6 +121,7 @@ export class Foundry {
       this.lastPrCheck = Date.now();
       await this.delivery.refreshPrs();
       await this.quick.refreshPrs();
+      await this.loops.refreshPrs();
     }
     if (Date.now() - this.lastTriage >= 30_000) {
       this.lastTriage = Date.now();

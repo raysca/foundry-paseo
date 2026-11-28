@@ -7,7 +7,7 @@ import { VERSION } from "../../shared/changes";
 import { git } from "./git";
 import { BUILTIN_LOOPS, DEFAULT_LOOP, loopNames, projectLoops, resolveLoop, validateLoop, type LoopDef, type ProjectLoops } from "./loops";
 import { FoundryError, type Actor } from "./model";
-import { parse, type Issue, type LoopVersion, type Store } from "./store";
+import { parse, type Issue, type LoopDraft, type LoopVersion, type Store } from "./store";
 
 /** Statuses a task can be moved to another loop version in: not running and not finished. */
 export const MOVABLE = ["Backlog", "Ready", "Failed", "Blocked"];
@@ -38,16 +38,50 @@ export class LoopVersions {
     const project = await projectLoops(p.repo, p.base_ref);
     const baseSha = Object.keys(project.loops).length ? (await git(p.repo, "rev-parse", p.base_ref).catch(() => "")).trim() || null : null;
     const latest: Record<string, LoopVersion> = {};
-    for (const name of loopNames(project)) {
+    const landed: { draft: LoopDraft; version: LoopVersion }[] = [];
+    for (const name of loopNames(project, { archived: true })) {
       const def = project.loops[name] ?? BUILTIN_LOOPS[name]!;
       const hash = loopHash(def);
+      const archived = (project.archived ?? []).includes(name);
       const last = this.store.latestLoopVersion(projectId, name);
-      latest[name] =
-        last && last.hash === hash
-          ? last
-          : this.store.addLoopVersion({ projectId, name, hash, def, source: def.source === "built-in" ? "built-in" : "file", ref: def.source === "built-in" ? this.foundryVersion : baseSha });
+      if (last && last.hash === hash) latest[name] = last;
+      else {
+        // A publish from the designer that has reached base becomes its version, with its author and note.
+        const draft = this.store.loopDraft(projectId, name);
+        const mine = draft?.status === "publishing" && draft.hash === hash ? draft : null;
+        latest[name] = this.store.addLoopVersion({
+          projectId,
+          name,
+          hash,
+          def,
+          source: def.source === "built-in" ? "built-in" : mine ? "editor" : "file",
+          ref: def.source === "built-in" ? this.foundryVersion : baseSha,
+          author: mine?.author ?? null,
+          note: mine?.note ?? "",
+          archived,
+        });
+        if (mine) landed.push({ draft: mine, version: latest[name]! });
+      }
+      if (Boolean(latest[name]!.archived) !== archived) {
+        this.store.setLoopArchived(projectId, name, archived);
+        latest[name] = this.store.loopVersion(latest[name]!.id)!;
+      }
     }
+    // A publish whose content was already a version (archiving, or a revert) lands as that version.
+    for (const draft of this.store.loopDrafts(projectId))
+      if (draft.status === "publishing" && latest[draft.name]?.hash === draft.hash && !landed.some((l) => l.draft.id === draft.id)) landed.push({ draft, version: latest[draft.name]! });
+    for (const { draft, version } of landed) await this.land(draft, version);
     return { project, latest };
+  }
+
+  /** A publish reached base: move the tasks it named (those still not running), then drop the draft. */
+  private async land(draft: LoopDraft, version: LoopVersion) {
+    const keys = parse<string[]>(draft.move, []);
+    const movable = keys.filter((k) => MOVABLE.includes(this.store.issue(k)?.status ?? ""));
+    const skipped = keys.filter((k) => !movable.includes(k));
+    this.store.deleteLoopDraft(draft.id);
+    this.store.event("loop_published", { actor: draft.author as Actor, project: draft.project_id, detail: { loop: draft.name, n: version.n, moved: movable, skipped } });
+    if (movable.length) await this.move(movable, { versionId: version.id }, draft.author as Actor, { archived: true });
   }
 
   /** The loop name a task runs: its own, else its project's default, else backend. */
@@ -59,12 +93,12 @@ export class LoopVersions {
    * A synchronous pinner for a project, for code that creates tasks inside a transaction: it gives the
    * latest version of the loop a task names (or the project default), or throws LOOP_MISSING/LOOP_INVALID.
    */
-  async pinner(projectId: number) {
+  async pinner(projectId: number, o: { archived?: boolean } = {}) {
     const reg = await this.sync(projectId);
     const p = this.store.project(projectId)!;
     return (loop: string | null | undefined) => {
       const name = loop || p.default_loop || DEFAULT_LOOP;
-      resolveLoop(name, null, reg.project); // LOOP_MISSING / LOOP_INVALID, with the names available
+      resolveLoop(name, null, reg.project, o); // LOOP_MISSING / LOOP_INVALID / LOOP_ARCHIVED, with the names available
       return reg.latest[name]!.id;
     };
   }
@@ -88,7 +122,8 @@ export class LoopVersions {
     const byProject = new Map<number, Issue[]>();
     for (const i of rows) byProject.set(i.project_id, [...(byProject.get(i.project_id) ?? []), i]);
     for (const [projectId, issues] of byProject) {
-      const pin = await this.pinner(projectId).catch(() => null);
+      // Tasks from before were already planned on these loops, archived or not.
+      const pin = await this.pinner(projectId, { archived: true }).catch(() => null);
       if (!pin) continue;
       for (const i of issues) {
         try {
@@ -104,7 +139,7 @@ export class LoopVersions {
    * Move tasks that aren't running to a loop version: the latest of `loop` (a name), or the version `id`.
    * All or nothing; each task gets an event naming who moved it.
    */
-  async move(keys: string[], to: { loop?: string; versionId?: number }, actor: Actor = "you") {
+  async move(keys: string[], to: { loop?: string; versionId?: number }, actor: Actor = "you", o: { archived?: boolean } = {}) {
     if (!keys.length) throw new FoundryError("NOT_FOUND", "Name the tasks to move");
     const issues = keys.map((k) => this.store.issue(k) ?? (() => { throw new FoundryError("NOT_FOUND", `No issue ${k}`); })());
     const projectId = issues[0]!.project_id;
@@ -115,6 +150,7 @@ export class LoopVersions {
     if (to.versionId !== undefined) {
       const found = this.store.loopVersion(to.versionId);
       if (!found || found.project_id !== projectId) throw new FoundryError("NOT_FOUND", `No loop version ${to.versionId} in this project`);
+      if (found.archived && !o.archived) throw new FoundryError("LOOP_ARCHIVED", `Loop "${found.name}" is archived`, { loop: found.name });
       const errors = validateLoop(parse<LoopDef>(found.def, { name: found.name, source: "project", steps: [] }));
       if (errors.length) throw new FoundryError("LOOP_INVALID", `${found.name} v${found.n} is invalid: ${errors.join(" ")}`, { loop: found.name, errors });
       v = found;
@@ -142,7 +178,7 @@ export class LoopVersions {
       return { def: structuredClone(def), versionId: v.id };
     }
     const reg = await this.sync(i.project_id);
-    const def = resolveLoop(i.loop, this.store.project(i.project_id)!.default_loop, reg.project);
+    const def = resolveLoop(i.loop, this.store.project(i.project_id)!.default_loop, reg.project, { archived: true });
     const v = reg.latest[def.name]!;
     this.setPin(i, v.id, "system");
     return { def, versionId: v.id };
