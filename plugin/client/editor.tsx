@@ -1,0 +1,365 @@
+// The loop editor (after LoopForge's): a palette and the step list on the left, the canvas in the middle,
+// the selected step's properties on the right, and a YAML tab showing the same draft as text. Every change
+// autosaves the draft; Publish asks which tasks waiting on older versions move to the new one.
+import { useEffect, useRef, useState } from "react";
+import { View } from "react-native";
+import { KIND_LABEL, LoopCanvas, type Step } from "./canvas";
+import { Badge, Btn, Card, Choice, DiffLines, Field, go, Row, SCREEN, Section, T, useAct, useColors } from "./kit";
+import { useBaseWrite, useLoopQuery } from "./loops";
+
+/** Step kinds the palette adds, with their starting fields. */
+export const PALETTE: { kind: string; make: (steps: Step[]) => Step }[] = [
+  { kind: "agent", make: (steps) => ({ kind: "agent", name: fresh(steps, "build") }) },
+  { kind: "check", make: (steps) => ({ kind: "check", name: fresh(steps, "check") }) },
+  { kind: "repro", make: (steps) => ({ kind: "repro", name: fresh(steps, "repro") }) },
+  { kind: "page", make: (steps) => ({ kind: "page", name: fresh(steps, "pages") }) },
+  { kind: "review", make: (steps) => ({ kind: "review", name: fresh(steps, "review"), back_to: lastAgent(steps), max_reworks: 1 }) },
+];
+
+function fresh(steps: Step[], base: string) {
+  let name = base;
+  for (let n = 2; steps.some((s) => s.name === name); n++) name = `${base}-${n}`;
+  return name;
+}
+function lastAgent(steps: Step[]) {
+  return [...steps].reverse().find((s) => s.kind === "agent")?.name;
+}
+
+/** Drop empty optional fields so the YAML stays as short as a hand-written one. */
+function clean(s: Step): Step {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(s)) if (v !== undefined && v !== "" && !(typeof v === "number" && Number.isNaN(v))) out[k] = v;
+  return out as unknown as Step;
+}
+
+interface Saved {
+  yaml: string;
+  steps: Step[] | null;
+  errors: string[];
+  located: { message: string; step: number | null }[];
+}
+
+export function Editor({ projectKey, name, baseVersionId, initialYaml, initialSteps, pinnedElsewhere, versions, onClose }: { projectKey: string; name: string; baseVersionId: number | null; initialYaml: string; initialSteps: Step[]; pinnedElsewhere: string[]; versions: { id: number; n: number }[]; onClose: () => void }) {
+  const act = useAct();
+  const [steps, setSteps] = useState<Step[]>(initialSteps);
+  const [yaml, setYaml] = useState(initialYaml);
+  const [base, setBaseState] = useState<number | null>(baseVersionId);
+  // The autosave reads the base through a ref, so a rebase is saved with the new base.
+  const baseRef = useRef<number | null>(baseVersionId);
+  const setBase = (id: number | null) => ((baseRef.current = id), setBaseState(id));
+  const [view, setView] = useState<"visual" | "yaml">("visual");
+  const [selected, setSelected] = useState<number | null>(initialSteps.length ? 0 : null);
+  const [saved, setSaved] = useState<Saved | null>(null);
+  const [state, setState] = useState<"saved" | "saving" | "unsaved">("saved");
+  const [publishing, setPublishing] = useState(false);
+  const pending = useRef<{ steps?: Step[]; yaml?: string } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const save = async () => {
+    const what = pending.current;
+    pending.current = null;
+    if (!what) return;
+    setState("saving");
+    const args = { project: projectKey, name, base_version_id: baseRef.current, ...(what.steps ? { steps: what.steps.map(clean) } : { yaml: what.yaml }) };
+    const r = await act.attempt("loop.draft_save", args);
+    if (r.error) return void (setState("unsaved"), act.run("loop.draft_save", args));
+    const res = r.result as Saved;
+    setSaved(res);
+    setState(pending.current ? "unsaved" : "saved");
+    // Each view follows the other: the steps as YAML, or the YAML's steps when it parses.
+    if (what.steps) setYaml(res.yaml);
+    else if (res.steps) setSteps(res.steps);
+  };
+  const queue = (what: { steps?: Step[]; yaml?: string }) => {
+    pending.current = what;
+    setState("unsaved");
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void save(), 600);
+  };
+  useEffect(() => {
+    // Check the draft as it opens.
+    pending.current = { yaml: initialYaml };
+    void save();
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
+
+  const edit = (next: Step[], sel: number | null = selected) => {
+    setSteps(next);
+    setSelected(sel);
+    queue({ steps: next });
+  };
+  const setStep = (i: number, patch: Partial<Step>) => {
+    const next = steps.map((s, n) => (n === i ? ({ ...s, ...patch } as Step) : s));
+    // Renaming an agent step keeps the reviews that send back to it.
+    const old = steps[i]!.name;
+    if (patch.name !== undefined && patch.name !== old) next.forEach((s, n) => n !== i && s.back_to === old && (next[n] = { ...s, back_to: patch.name }));
+    edit(next, i);
+  };
+  const add = (kind: string) => {
+    const at = selected === null ? steps.length : selected + 1;
+    const made = PALETTE.find((p) => p.kind === kind)!.make(steps.slice(0, at));
+    edit([...steps.slice(0, at), made, ...steps.slice(at)], at);
+  };
+  const move = (i: number, by: number) => {
+    const j = i + by;
+    if (j < 0 || j >= steps.length) return;
+    const next = [...steps];
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    edit(next, j);
+  };
+  const remove = (i: number) => edit(steps.filter((_, n) => n !== i), steps.length > 1 ? Math.max(0, i - 1) : null);
+
+  const errorsByStep: Record<number, string[]> = {};
+  for (const e of saved?.located ?? []) if (e.step !== null) (errorsByStep[e.step] ??= []).push(e.message);
+  const valid = saved ? !saved.errors.length : false;
+  const sel = selected !== null ? steps[selected] : undefined;
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Card>
+        <Row wrap>
+          <Badge label={base ? `draft · based on v${baseLabel(base)}` : "draft · new loop"} tone="warning" />
+          <T muted size={12}>{state === "saving" ? "Saving…" : state === "unsaved" ? "Unsaved changes" : "Draft saved"}</T>
+          {saved && saved.errors.length ? <Badge label={`${saved.errors.length} problem${saved.errors.length === 1 ? "" : "s"}`} tone="danger" /> : saved ? <Badge label="valid" tone="success" /> : null}
+          <View style={{ flex: 1 }} />
+          <Btn label="Publish" kind="primary" disabled={!valid || state !== "saved"} onPress={() => setPublishing(true)} />
+          <Btn label="Discard draft" kind="danger" onPress={async () => { if (await act.run("loop.draft_discard", { project: projectKey, name })) (base ? onClose() : go(SCREEN.loops, { project: projectKey })); }} />
+          <Btn label="Close editor" onPress={onClose} />
+        </Row>
+        {saved?.located.filter((e) => e.step === null).map((e) => <T key={e.message} size={12}>⚠ {e.message}</T>)}
+      </Card>
+      {publishing ? <Publish projectKey={projectKey} name={name} base={base} pinnedElsewhere={pinnedElsewhere} onRebase={(id) => (setBase(id), queue({ steps }))} onDone={() => setPublishing(false)} onPublished={onClose} /> : null}
+      <Choice value={view} onChange={setView} options={[{ value: "visual", label: "Canvas" }, { value: "yaml", label: "YAML" }]} />
+      {view === "visual" ? (
+        <>
+          <LoopCanvas steps={steps} selected={selected} onSelect={setSelected} errors={errorsByStep} />
+          <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
+            <View style={{ width: 260, gap: 8 }}>
+              <Section title="Add a step">
+                <Row wrap gap={6}>
+                  {PALETTE.map((p) => (
+                    <Btn key={p.kind} label={`+ ${KIND_LABEL[p.kind]}`} onPress={() => add(p.kind)} />
+                  ))}
+                </Row>
+                <T muted size={12}>A new step goes after the selected one.</T>
+              </Section>
+              <Section title="Steps">
+                {steps.map((s, i) => (
+                  <StepItem key={`${i}-${s.name}`} s={s} i={i} last={i === steps.length - 1} selected={i === selected} errors={errorsByStep[i]} onSelect={() => setSelected(i)} onUp={() => move(i, -1)} onDown={() => move(i, 1)} onRemove={() => remove(i)} />
+                ))}
+                {!steps.length ? <T muted size={13}>No steps yet: add an agent first.</T> : null}
+              </Section>
+            </View>
+            <View style={{ flex: 1, minWidth: 320 }}>{sel ? <Properties key={selected} step={sel} steps={steps} i={selected!} errors={errorsByStep[selected!] ?? []} onChange={(patch) => setStep(selected!, patch)} /> : <T muted>Select a step to edit it.</T>}</View>
+          </View>
+        </>
+      ) : (
+        <Card>
+          <T muted size={12}>The draft as it will be written to .foundry/loops/{name}.yaml. Changes here show on the canvas once they parse.</T>
+          <Field value={yaml} onChange={(t) => (setYaml(t), queue({ yaml: t }))} multiline mono />
+          {saved?.errors.map((e) => <T key={e} size={12}>⚠ {e}</T>)}
+        </Card>
+      )}
+    </View>
+  );
+
+  function baseLabel(id: number) {
+    return versions.find((v) => v.id === id)?.n ?? "?";
+  }
+}
+
+function StepItem({ s, i, last, selected, errors, onSelect, onUp, onDown, onRemove }: { s: Step; i: number; last: boolean; selected: boolean; errors?: string[]; onSelect: () => void; onUp: () => void; onDown: () => void; onRemove: () => void }) {
+  const c = useColors();
+  return (
+    <View style={{ borderWidth: selected ? 2 : 1, borderColor: errors?.length ? c.statusDanger : selected ? c.accent : c.border, borderRadius: 6, padding: 6, gap: 4, backgroundColor: c.surface1 }}>
+      <Row gap={6}>
+        <T size={13} bold>{`${i + 1}. ${s.name}`}</T>
+        <T muted size={12}>{KIND_LABEL[s.kind] ?? s.kind}</T>
+      </Row>
+      <Row gap={4}>
+        {!selected ? <Btn label="Edit" onPress={onSelect} /> : null}
+        <Btn label="↑" disabled={i === 0} onPress={onUp} />
+        <Btn label="↓" disabled={last} onPress={onDown} />
+        <Btn label="Remove" kind="danger" onPress={onRemove} />
+      </Row>
+    </View>
+  );
+}
+
+function NumberField({ label, value, onChange, hint }: { label: string; value: number | undefined; onChange: (v: number | undefined) => void; hint?: string }) {
+  const [text, setText] = useState(value === undefined ? "" : String(value));
+  return (
+    <Prop label={label} hint={hint}>
+      <Field
+        value={text}
+        onChange={(t) => {
+          setText(t);
+          const n = t.trim() === "" ? undefined : Number(t);
+          if (n === undefined || (Number.isInteger(n) && n >= 0)) onChange(n);
+        }}
+        placeholder="default"
+      />
+    </Prop>
+  );
+}
+
+function Prop({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <View style={{ gap: 4 }}>
+      <T muted size={12}>{label}</T>
+      {children}
+      {hint ? <T muted size={11}>{hint}</T> : null}
+    </View>
+  );
+}
+
+function ListField({ label, value, onChange, hint, placeholder }: { label: string; value: string[] | undefined; onChange: (v: string[] | undefined) => void; hint?: string; placeholder?: string }) {
+  const [text, setText] = useState((value ?? []).join(", "));
+  return (
+    <Prop label={label} hint={hint}>
+      <Field value={text} onChange={(t) => (setText(t), onChange(t.trim() ? t.split(",").map((x) => x.trim()).filter(Boolean) : undefined))} placeholder={placeholder} mono />
+    </Prop>
+  );
+}
+
+/** The selected step's fields, as the loop file has them. */
+function Properties({ step, steps, i, errors, onChange }: { step: Step; steps: Step[]; i: number; errors: string[]; onChange: (patch: Partial<Step>) => void }) {
+  const agents = steps.slice(0, i).filter((s) => s.kind === "agent").map((s) => s.name);
+  const [name, setName] = useState(step.name);
+  const [prompt, setPrompt] = useState(step.prompt ?? "");
+  const checkMode = step.scripts === undefined ? "all" : step.scripts.length ? "listed" : "none";
+  return (
+    <Card>
+      <Row wrap>
+        <T bold>{`${i + 1}. ${step.name}`}</T>
+        <Badge label={KIND_LABEL[step.kind] ?? step.kind} tone="info" />
+      </Row>
+      {errors.map((e) => <T key={e} size={12}>⚠ {e}</T>)}
+      <Prop label="Name" hint="Lower case words; reviews name the step they send back to.">
+        <Field value={name} onChange={(t) => (setName(t), onChange({ name: t }))} mono />
+      </Prop>
+      {step.kind === "agent" || step.kind === "review" ? (
+        <Prop label={step.kind === "agent" ? "Prompt: the work domain the builder gets on top of the task" : "Prompt: what the reviewer checks besides the task"}>
+          <Field value={prompt} onChange={(t) => (setPrompt(t), onChange({ prompt: t || undefined }))} multiline />
+        </Prop>
+      ) : null}
+      {step.kind === "check" ? (
+        <>
+          <Prop label="Scripts it runs, from paseo.json (the task's own checks always run too)">
+            <Choice
+              value={checkMode}
+              onChange={(m) => onChange({ scripts: m === "all" ? undefined : m === "none" ? [] : step.scripts?.length ? step.scripts : ["test"] })}
+              options={[
+                { value: "all", label: "Every script" },
+                { value: "listed", label: "These scripts" },
+                { value: "none", label: "None" },
+              ]}
+            />
+          </Prop>
+          {checkMode === "listed" ? <ListField key="scripts" label="Script names" value={step.scripts} onChange={(v) => onChange({ scripts: v ?? [] })} placeholder="test, lint" /> : null}
+          <ListField label="Only when the change touches (paths, optional)" value={step.paths} onChange={(v) => onChange({ paths: v })} placeholder="src/, package.json" />
+        </>
+      ) : null}
+      {step.kind === "repro" ? (
+        <Prop label="Test script" hint="Left empty: the task's repro script, else its first check, else test.">
+          <Field value={step.script ?? ""} onChange={(t) => onChange({ script: t || undefined })} placeholder="test" mono />
+        </Prop>
+      ) : null}
+      {step.kind === "page" ? (
+        <>
+          <Prop label="Service" hint="The paseo.json service to start. Left empty: the only one.">
+            <Field value={step.service ?? ""} onChange={(t) => onChange({ service: t || undefined })} placeholder="web" mono />
+          </Prop>
+          <Prop label="Page check script" hint="Left empty: page-check.">
+            <Field value={step.script ?? ""} onChange={(t) => onChange({ script: t || undefined })} placeholder="page-check" mono />
+          </Prop>
+        </>
+      ) : null}
+      {["check", "repro", "page"].includes(step.kind) ? (
+        <>
+          <NumberField label="On failure: fix rounds before it comes to you" value={step.max_fix_rounds} onChange={(v) => onChange({ max_fix_rounds: v })} hint="Each round sends the failing output back to the builder. Empty: the project's setting." />
+          <NumberField label="Timeout (minutes)" value={step.timeout_minutes} onChange={(v) => onChange({ timeout_minutes: v })} />
+        </>
+      ) : null}
+      {step.kind === "review" ? (
+        <>
+          <Prop label="On rework, send back to">
+            {agents.length ? <Choice value={step.back_to ?? ""} onChange={(v) => onChange({ back_to: v || undefined })} options={[{ value: "", label: "nowhere (comes to you)" }, ...agents.map((a) => ({ value: a, label: a }))]} /> : <T size={12}>Add an agent step before this one.</T>}
+          </Prop>
+          <NumberField label="Max reworks" value={step.max_reworks} onChange={(v) => onChange({ max_reworks: v })} />
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
+/**
+ * Publish: a note, and which tasks waiting on an older version move to the new one (none by default).
+ * A stale draft shows what changed on base and can be rebased onto the latest version.
+ */
+function Publish({ projectKey, name, base, pinnedElsewhere, onRebase, onDone, onPublished }: { projectKey: string; name: string; base: number | null; pinnedElsewhere: string[]; onRebase: (id: number) => void; onDone: () => void; onPublished: () => void }) {
+  const w = useBaseWrite();
+  const [note, setNote] = useState("");
+  const [move, setMove] = useState<string[]>([]);
+  const [stale, setStale] = useState<{ id: number; n: number } | null>(null);
+  const [result, setResult] = useState<any>(null);
+  const diff = useLoopQuery<{ diff: string }>("loop.diff", { project: projectKey, name, from: base ?? 0, to: stale?.id ?? 0 }, !!stale && !!base);
+  if (result)
+    return (
+      <Card>
+        {result.pr ? <T size={13}>Opened PR #{result.pr.number} ({result.pr.url}). The new version is used once it merges and this machine's base has it; the tasks you picked move then.</T> : <T size={13}>Published {name} v{result.version?.n ?? ""}{move.length ? `; ${move.join(", ")} moved to it` : ""}.</T>}
+        <Row>
+          <Btn label="Done" kind="primary" onPress={onPublished} />
+        </Row>
+      </Card>
+    );
+  return (
+    <Card>
+      <T bold>Publish {name}</T>
+      <Prop label="What changed (shown in its history and the commit)">
+        <Field value={note} onChange={setNote} placeholder="Two reworks before it comes to me" />
+      </Prop>
+      {pinnedElsewhere.length ? (
+        <Prop label="Tasks waiting on an older version stay on it unless you tick them. Running tasks always finish on the version they started with.">
+          <Row wrap>
+            {pinnedElsewhere.map((k) => (
+              <Btn key={k} label={`${move.includes(k) ? "☑" : "☐"} ${k}`} onPress={() => setMove(move.includes(k) ? move.filter((x) => x !== k) : [...move, k])} />
+            ))}
+            <Btn label={move.length === pinnedElsewhere.length ? "Untick all" : "Tick all"} onPress={() => setMove(move.length === pinnedElsewhere.length ? [] : pinnedElsewhere)} />
+          </Row>
+        </Prop>
+      ) : (
+        <T muted size={12}>No tasks are waiting on an older version.</T>
+      )}
+      {stale ? (
+        <>
+          <Badge label="LOOP_STALE" tone="danger" />
+          <T size={13}>{name} changed on base since your draft started (now v{stale.n}). Here's what changed there; rebase your draft on v{stale.n} to publish over it.</T>
+          {diff.data?.diff ? <DiffLines diff={diff.data.diff} /> : null}
+          <Row>
+            <Btn label={`Rebase draft on v${stale.n}`} onPress={() => (onRebase(stale.id), setStale(null))} />
+          </Row>
+        </>
+      ) : null}
+      {w.confirm}
+      <Row>
+        <Btn
+          label="Publish"
+          kind="primary"
+          disabled={w.pending || !!stale}
+          onPress={() =>
+            void w.run("loop.publish", { project: projectKey, name, base_version_id: base, note, move }, setResult, (e) => {
+              if (e.code !== "LOOP_STALE") return false;
+              const cur = (e.details as any)?.current;
+              if (cur) setStale(cur);
+              return !!cur;
+            })
+          }
+        />
+        <Btn label="Cancel" onPress={onDone} />
+      </Row>
+    </Card>
+  );
+}

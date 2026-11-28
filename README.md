@@ -83,6 +83,7 @@ bash e2e/flows.sh                 # M3 exit test: a task list on frontend and bu
                                   # retried, and a quick task shipped as its own PR
 bash e2e/exit.sh                  # M1 exit test: loop 1 with a spec edit during Build, through Verify and Ship
 bash e2e/ui.sh                    # the same scenario clicked through Foundry's screens in Paseo's web app (needs Playwright)
+bash e2e/designer-ui.sh           # the loop designer's screens: library, canvas, an edit published with a task moved
 ```
 
 ## Install on your own Paseo

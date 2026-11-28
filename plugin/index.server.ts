@@ -320,7 +320,7 @@ export default function contribute(server: PluginServerContext) {
         case "loop.diff":
           return foundry.loops.diff(pid(), String(args.name), Number(args.from), Number(args.to));
         case "loop.draft_save":
-          return foundry.loops.saveDraft(pid(), String(args.name), String(args.yaml ?? ""), args.base_version_id == null ? null : Number(args.base_version_id));
+          return foundry.loops.saveDraft(pid(), String(args.name), Array.isArray(args.steps) ? { steps: args.steps as unknown[] } : String(args.yaml ?? ""), args.base_version_id == null ? null : Number(args.base_version_id));
         case "loop.draft_discard":
           return foundry.loops.discardDraft(pid(), String(args.name));
         case "loop.duplicate":

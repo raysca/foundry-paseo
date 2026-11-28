@@ -82,6 +82,15 @@ jobs:
           name: foundry-screens
           path: /tmp/foundry-e2e/ui
           if-no-files-found: ignore
+      - name: loop designer screens (library, canvas, an edit published with a task moved, a new loop)
+        run: bash e2e/designer-ui.sh
+      - name: screenshots from the loop designer screens test
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: foundry-loop-designer-screens
+          path: /tmp/foundry-e2e/ui-loops
+          if-no-files-found: ignore
       - name: scripted harness log on failure
         if: failure()
         run: tail -100 "${TMPDIR:-/tmp}/foundry-e2e/scripted.log" || true
