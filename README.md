@@ -68,6 +68,36 @@ Open **Loops** on the project page to manage a project's loops.
 - **Replay.** A task's review page draws the attempt on its loop's canvas (steps done, the one it's on
   or stopped at) above a timeline of its runs and gate verdicts.
 
+## Use Foundry from your phone
+
+Foundry has no remote access of its own: it uses Paseo's. Paseo's app for iOS and Android shows
+Foundry's screens, reaches your machine from anywhere through Paseo's end-to-end encrypted relay, and
+gets Paseo's push notifications. There's no VPN, port, certificate or tunnel to set up.
+
+1. Install the Paseo app on your phone.
+2. On the machine running Paseo, run `paseo daemon pair` and scan the QR code with the app (or open
+   the link it prints).
+3. Allow notifications for Paseo on the phone.
+
+Foundry is in the app's sidebar. Pushes come when no Paseo window is in front: a task's push names it
+(key and title) and says what it needs (a question, a sign-off, your review, a block); a feature's or the
+project manager's says the same for them. Tapping one opens that task, feature or chat thread. Work
+still runs on your machine, so shipping by PR uses `gh` as signed in there. While the app is in the
+background Foundry stops polling, and it catches up as soon as you open it.
+
+### Phone checklist
+
+Run this on the phone, off your home network (mobile data), with the app paired:
+
+- [ ] Create a quick task, start it, answer its question, review the diff and accept it as a PR,
+      without touching the laptop.
+- [ ] With the app closed, a push arrives within 10 seconds of an agent asking a question, names the
+      task, and opens its question when tapped.
+- [ ] A feature runs end to end from the phone: answer Clarify, approve the spec, plan and task list,
+      sign off a gate, accept the tasks, and ship.
+- [ ] Lock the phone for 5 minutes while a task runs; after unlocking, the board shows where it got to
+      without a reload.
+
 ## Layout
 
 | Path | What |
