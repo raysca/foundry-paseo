@@ -5,16 +5,17 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { KIND_LABEL, LoopCanvas, stepSummary, type Step } from "./canvas";
+import { Editor } from "./editor";
 import { Badge, Btn, Card, Choice, DiffLines, Empty, Field, go, Page, Row, SCREEN, Section, T, Themed, useAct, useFoundry, type ActError } from "./kit";
 
 export function LoopsScreen(props: PluginScreenProps) {
   return (
     <Themed theme={props.theme}>
-      <ScrollView>{props.params.loop ? <LoopPage projectKey={props.params.project!} name={props.params.loop} /> : <Library projectKey={props.params.project!} />}</ScrollView>
+      <ScrollView>{props.params.loop ? <LoopPage key={props.params.loop} projectKey={props.params.project!} name={props.params.loop} startEditing={props.params.edit === "1"} /> : <Library projectKey={props.params.project!} />}</ScrollView>
     </Themed>
   );
 }
@@ -282,8 +283,9 @@ interface VersionInfo {
   attempts: number;
 }
 
-export function LoopPage({ projectKey, name, extra }: { projectKey: string; name: string; extra?: (got: LoopGet) => ReactNode }) {
+export function LoopPage({ projectKey, name, startEditing }: { projectKey: string; name: string; startEditing?: boolean }) {
   const s = useFoundry().data;
+  const [editing, setEditing] = useState(!!startEditing);
   const project = s?.projects.find((p) => p.key === projectKey);
   const [versionId, setVersionId] = useState<number | undefined>(undefined);
   const got = useLoopQuery<LoopGet>("loop.get", { project: projectKey, name, ...(versionId !== undefined ? { version_id: versionId } : {}) }, !!project);
@@ -303,6 +305,31 @@ export function LoopPage({ projectKey, name, extra }: { projectKey: string; name
   const steps = g.def?.steps ?? [];
   const v = g.version;
   const sel = selected !== null ? steps[selected] : undefined;
+  const publishing = g.draft?.status === "publishing";
+  const canEdit = !g.read_only && !publishing;
+  // A new loop (a duplicate not published yet) has only its draft: it opens in the editor.
+  if ((editing || (!v && g.draft && !publishing)) && canEdit) {
+    const movable = new Set(["Backlog", "Ready", "Failed", "Blocked"]);
+    const pinned = (history.data?.versions ?? []).flatMap((x) => x.pinned).filter((k) => movable.has(s?.issues.find((i: any) => i.key === k)?.status));
+    return (
+      <Page crumbs={crumbs}>
+        <Row wrap>
+          <T bold size={18}>{name}</T>
+          <Badge label="editing" tone="warning" />
+        </Row>
+        <Editor
+          projectKey={projectKey}
+          name={name}
+          baseVersionId={g.draft ? g.draft.base_version_id : (v?.id ?? null)}
+          initialYaml={g.draft ? g.draft.yaml : (g.yaml ?? "steps: []\n")}
+          initialSteps={g.draft ? [] : steps}
+          pinnedElsewhere={pinned}
+          versions={(history.data?.versions ?? []).map((x) => ({ id: x.id, n: x.n }))}
+          onClose={() => (setEditing(false), setVersionId(undefined), void got.refetch(), void history.refetch())}
+        />
+      </Page>
+    );
+  }
   return (
     <Page crumbs={crumbs}>
       <Row wrap>
@@ -314,7 +341,11 @@ export function LoopPage({ projectKey, name, extra }: { projectKey: string; name
         {v ? <T muted size={12}>{steps.length} steps · {v.pinned.length} task(s) on this version · ran {v.attempts} attempt(s)</T> : null}
       </Row>
       {g.invalid ? <T size={13}>⚠ The file on base can't be used: {g.invalid.join(" ")}</T> : null}
-      {extra?.(g)}
+      <Row wrap>
+        {canEdit && g.latest_id === v?.id ? <Btn label={g.draft ? "Continue draft" : "Edit"} kind="primary" onPress={() => setEditing(true)} /> : null}
+        {g.read_only ? <T muted size={12}>Built-in loops are read only. Duplicate one from the library to change it.</T> : null}
+        {publishing ? <Badge label={g.draft.pr ? `publish waiting on PR #${g.draft.pr.number}` : "publish waiting on base"} tone="warning" /> : null}
+      </Row>
       {steps.length ? <LoopCanvas steps={steps} selected={selected} onSelect={setSelected} /> : null}
       <Choice value={tab} onChange={setTab} options={[{ value: "steps", label: "Step" }, { value: "yaml", label: "YAML" }]} />
       {tab === "steps" ? sel ? <StepDetails step={sel} n={selected! + 1} /> : <Empty text="Select a step on the canvas." /> : <Code text={g.yaml ?? ""} />}

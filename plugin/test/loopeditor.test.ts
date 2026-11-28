@@ -186,3 +186,18 @@ test("on a project that ships by PR, publishing opens a PR; the version lands wh
   const d = store.loopDraft(p.id, "careful")!;
   assert.deepEqual([d.status, /max_reworks: 3/.test(d.yaml)], ["draft", true]);
 });
+
+test("the visual editor saves steps as YAML (keeping the draft's comments) and gets back what doesn't validate, step by step", async () => {
+  const { foundry, p } = setup();
+  const L = foundry.loops;
+  await L.duplicate(p.id, "backend", "careful");
+  const r = await L.saveDraft(p.id, "careful", { steps: [{ kind: "agent", name: "build" }, { kind: "check", name: "check", scripts: ["test"] }, { kind: "review", name: "review", back_to: "check" }, { kind: "review", name: "review" }] }, null);
+  assert.match(r.yaml, /^# Copied from backend v1\nsteps:\n  - kind: agent\n    name: build\n  - kind: check\n    name: check\n    scripts:\n      - test\n/);
+  assert.deepEqual(new Set(r.located.map((e) => `${e.step}: ${e.message}`)), new Set(['3: Step name "review" is used twice.', '2: Step "review" must go back to an agent step.']));
+  assert.equal(r.steps!.length, 4);
+  const y = await L.saveDraft(p.id, "careful", "steps: [\n", null);
+  assert.equal(y.steps, null);
+  assert.match(y.errors[0]!, /isn't valid YAML/);
+  const ok = await L.saveDraft(p.id, "careful", { steps: [{ kind: "agent", name: "build" }] }, null);
+  assert.deepEqual([ok.errors, ok.located], [[], []]);
+});

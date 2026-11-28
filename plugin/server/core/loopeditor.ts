@@ -170,14 +170,46 @@ export class LoopEditor {
     return { ...r, archived: (doc as { archived?: unknown } | null)?.archived === true };
   }
 
-  /** Save a draft of a loop (autosaved by the editor). A draft is kept until it's published or discarded. */
-  async saveDraft(projectId: number, name: string, yaml: string, baseVersionId: number | null, actor: Actor = "you") {
+  /**
+   * Save a draft of a loop (autosaved by the editor), as YAML or as steps from the visual editor (written as
+   * YAML, keeping the draft's leading comment lines). A draft is kept until it's published or discarded. The
+   * answer has the YAML, the steps as parsed (null when the YAML doesn't parse) and what doesn't validate.
+   */
+  async saveDraft(projectId: number, name: string, input: string | { steps: unknown[] }, baseVersionId: number | null, actor: Actor = "you") {
     this.project(projectId);
     this.assertWritable(name);
     const cur = this.store.loopDraft(projectId, name);
     if (cur?.status === "publishing") throw new FoundryError("PR_OPEN", `${name} has a publish waiting on base`, { pr: parse<LoopPr | null>(cur.pr ?? "null", null) });
+    let yaml: string;
+    if (typeof input === "string") yaml = input;
+    else {
+      const head = (cur?.yaml ?? "").split("\n").filter((l, i, all) => all.slice(0, i + 1).every((x) => x.startsWith("#"))).join("\n");
+      const archived = cur ? this.validate(name, cur.yaml).archived : false;
+      yaml = `${head ? `${head}\n` : ""}${stringify({ ...(archived ? { archived: true } : {}), steps: input.steps })}`;
+    }
     const d = this.store.saveLoopDraft({ projectId, name, baseVersionId, yaml, author: actor });
-    return { draft: d, errors: this.validate(name, yaml).errors };
+    return { draft: d, ...this.check(name, yaml) };
+  }
+
+  /** A draft's YAML checked: its steps (as far as they parse) and the errors, each with the step it's about. */
+  check(name: string, yaml: string) {
+    const r = this.validate(name, yaml);
+    let steps: unknown[] | null = null;
+    try {
+      const doc = parseYaml(yaml) as { steps?: unknown } | null;
+      steps = Array.isArray(doc?.steps) ? (doc!.steps as unknown[]) : null;
+    } catch {
+      steps = null;
+    }
+    const names = (steps ?? []).map((s) => String((s as { name?: unknown })?.name ?? ""));
+    const located = r.errors.map((message) => {
+      const n = /^Step (\d+)/.exec(message);
+      const q = /^Step "([^"]+)"/.exec(message);
+      const twice = /name "([^"]+)" is used twice/.exec(message);
+      const step = n ? Number(n[1]) - 1 : q ? names.indexOf(q[1]!) : twice ? names.lastIndexOf(twice[1]!) : message.startsWith("The first step") ? 0 : null;
+      return { message, step: step !== null && step >= 0 ? step : null };
+    });
+    return { yaml, steps, errors: r.errors, located };
   }
 
   async discardDraft(projectId: number, name: string) {
