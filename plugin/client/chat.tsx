@@ -10,7 +10,7 @@ export function ChatScreen(props: PluginScreenProps) {
   return (
     <Themed theme={props.theme}>
       <ScrollView>
-        <Chat projectKey={props.params.project} feature={props.params.feature} issue={props.params.issue} />
+        <Chat projectKey={props.params.project} feature={props.params.feature} issue={props.params.issue} initialThread={props.params.thread} />
       </ScrollView>
     </Themed>
   );
@@ -18,10 +18,10 @@ export function ChatScreen(props: PluginScreenProps) {
 
 const UPDATES = "updates";
 
-function Chat({ projectKey, feature, issue }: { projectKey?: string; feature?: string; issue?: string }) {
+function Chat({ projectKey, feature, issue, initialThread }: { projectKey?: string; feature?: string; issue?: string; initialThread?: string }) {
   const q = useFoundry();
   const act = useAct();
-  const [thread, setThread] = useState("main");
+  const [thread, setThread] = useState(initialThread || "main");
   const [text, setText] = useState("");
   const [newThread, setNewThread] = useState("");
   if (!q.data) return <Loading />;

@@ -115,7 +115,7 @@ test("Build ends, Verify passes on the merged head and the feature ships by loca
   assert.ok(host.archived.includes(v.workspace_id!));
   assert.equal(run(v.path!, "git", "status", "--porcelain"), "");
   assert.equal(run(f.integration_path!, "git", "status", "--porcelain"), "");
-  assert.ok(host.notifications.some((n) => n.key === `verify:${fid}` && /ready to ship/.test(n.title)));
+  assert.ok(host.notifications.some((n) => n.key.startsWith(`verify:${fid}:`) && n.open?.screen === "feature" && /ready to ship/.test(n.title)));
   assert.equal(featuresOverview(store).rows[0]!.delivery_label, "Ready to ship");
 
   // A head that already passed is not verified again unless asked.

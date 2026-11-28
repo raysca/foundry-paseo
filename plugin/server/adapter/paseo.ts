@@ -8,6 +8,7 @@ import type { PluginServerContext, AgentToolDefinition } from "@getpaseo/plugin/
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { AgentSpec, AgentStatus, Harness, Host, WorktreeRequest, HostFacts, HostProfile, ProfileChoice, ScriptResult, ServiceStart, StartedAgent, TimelineData } from "../core/host";
 import type { Role } from "../core/model";
+import { openTarget, type NotifyOpen } from "../../shared/screens";
 import type { Store } from "../core/store";
 import { profileId, roleProfile } from "../core/setup";
 import { currentBranch } from "../core/git";
@@ -454,9 +455,9 @@ export class PaseoAdapter implements Host {
     }
   }
 
-  async notify(n: { title: string; body: string; key: string; screen?: string }) {
+  async notify(n: { title: string; body: string; key: string; open?: NotifyOpen }) {
     try {
-      const r = await this.server.notifications.send({ title: n.title, body: n.body, key: n.key, open: n.screen ? { type: "screen", screenId: n.screen } : undefined });
+      const r = await this.server.notifications.send({ title: n.title, body: n.body, key: n.key, open: n.open ? openTarget(n.open) : undefined });
       this.store.event("notified", { detail: { title: n.title, result: r } });
     } catch (e) {
       this.store.event("notify_failed", { detail: { error: String(e), title: n.title } });

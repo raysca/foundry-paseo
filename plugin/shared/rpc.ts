@@ -10,7 +10,12 @@ export const bootstrapRpc = defineRpc({ name: "foundry.bootstrap", input: z.obje
 /** Run the setup check now and return its findings. */
 export const setupRpc = defineRpc({ name: "foundry.setup", input: z.object({}), output: anyJson });
 /** A snapshot of Foundry's state, for screens and tests. */
-export const stateRpc = defineRpc({ name: "foundry.state", input: z.object({}), output: anyJson });
+/**
+ * Foundry's state. `lean` leaves out what the screens don't read (the raw runs; a task's runs come with its
+ * review). `etag` is the one the last answer carried: when nothing changed the answer is just
+ * `{unchanged: true}`, so a phone polling over Paseo's relay moves almost nothing while it's quiet.
+ */
+export const stateRpc = defineRpc({ name: "foundry.state", input: z.object({ lean: z.boolean().optional(), etag: z.string().optional() }), output: anyJson });
 /** One named action with arguments. Every action re-checks its own rules. */
 export const actionRpc = defineRpc({
   name: "foundry.action",

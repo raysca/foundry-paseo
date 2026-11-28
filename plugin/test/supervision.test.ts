@@ -101,7 +101,7 @@ test("a busy turn is stopped at the turn timeout; retries run out and the task i
   assert.equal(store.all("SELECT * FROM attempts WHERE issue_key=?", i.key).length, 2, "one attempt and one retry");
   assert.ok(events(i.key, "turn_timeout").every((e) => /the builder's turn ran for/.test(e.why)));
   assert.ok(events(i.key, "attempt_ended").some((e) => /gave up after 1 automatic retry/.test(e.detail)));
-  assert.ok(host.notifications.some((n) => n.key === `blocked:${i.key}`));
+  assert.ok(host.notifications.some((n) => n.key.startsWith(`blocked:${i.key}:`) && n.open?.screen === "issue"));
   // Starting it yourself gives it a fresh set of retries.
   host.behaviours.builder = ok;
   await loop.start(i.key, "you");
@@ -161,7 +161,7 @@ test("repeated infrastructure failures pause auto-start until you resume it", as
   for (const k of [x.key, y.key]) await loop.start(k, "you");
   assert.deepEqual([store.issue(x.key)!.status, store.issue(y.key)!.reason], ["Blocked", "INFRA_ERROR"]);
   assert.match(loop.autostartPaused()!.why, /2 infrastructure failures/);
-  assert.ok(host.notifications.some((n) => n.key === "autostart-paused"));
+  assert.ok(host.notifications.some((n) => n.key.startsWith("autostart-paused") && n.open?.screen === "home"));
   assert.equal(store.events({}).filter((e) => e.kind === "autostart_paused").length, 1);
 
   // Auto-start holds Ready work; you can still start a task yourself.

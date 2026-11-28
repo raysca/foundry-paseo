@@ -189,7 +189,7 @@ export async function mergeForward(store: Store, host: Host, featureId: number, 
       title: `${f.title}: slice ${second.n} conflicts with slice ${second.n - 1}`,
       body: `Merging the front's new work into slice ${second.n} conflicts in ${conflicts.join(", ")}. Its tasks wait until the merge goes through.`,
       key: `slice-conflict:${second.id}`,
-      screen: "feature",
+      open: { screen: "feature", id: f.id },
     });
     return { held: "MERGE_CONFLICT", paths: conflicts } as const;
   }

@@ -288,8 +288,8 @@ export class Delivery {
     void this.host.notify({
       title: failure ? `${name}: Verify found gaps (${failure})` : `${name} is verified and ready to ship`,
       body: detail ?? (failure ? "Ship with the gaps, turn a failure into a task, or run Verify again." : "Prepare and accept the ship."),
-      key: `verify:${f.id}`,
-      screen: "feature",
+      key: `verify:${f.id}:${Date.now()}`,
+      open: { screen: "feature", id: f.id },
     });
   }
 
@@ -491,7 +491,7 @@ export class Delivery {
       }
     } catch (e) {
       this.store.event("slice_promote_error", { feature: featureId, detail: { slice: promo.slice.n, error: String(e instanceof Error ? e.message : e) } });
-      void this.host.notify({ title: `${f.title}: slice ${promo.slice.n} needs a hand`, body: String(e instanceof Error ? e.message : e), key: `slice-promote:${promo.slice.id}`, screen: "feature" });
+      void this.host.notify({ title: `${f.title}: slice ${promo.slice.n} needs a hand`, body: String(e instanceof Error ? e.message : e), key: `slice-promote:${promo.slice.id}`, open: { screen: "feature", id: f.id } });
     }
     if (promo.reverify) this.track(this.verify(featureId, "system", true).catch((e) => this.store.event("verify_error", { feature: featureId, detail: { error: String(e) } })));
     await this.startNext(featureId);
@@ -531,7 +531,7 @@ export class Delivery {
             this.store.setSetting(`ship:${f.id}`, "");
             this.store.event("pr_closed", { actor, project: f.project_id, feature: f.id, detail: { url: pr.url } });
           });
-          void this.host.notify({ title: `${f.title}: the PR was closed without merging`, body: "Prepare the ship again to open a new one.", key: `pr-closed:${f.id}`, screen: "feature" });
+          void this.host.notify({ title: `${f.title}: the PR was closed without merging`, body: "Prepare the ship again to open a new one.", key: `pr-closed:${f.id}:${Date.now()}`, open: { screen: "feature", id: f.id } });
           return "closed";
         }
         const local = (await sh("git", ["rev-parse", f.branch], { cwd: p.repo })).stdout.trim();

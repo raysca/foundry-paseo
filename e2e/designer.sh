@@ -110,6 +110,7 @@ H=$(q "print($(att "$T2")['head_sha'])")
 fact issue.signoff "{\"key\":\"$T2\",\"decision\":\"approve\",\"sha\":\"$H\"}" | ok "$T2 signed off"
 wait_for "$(st "$T2")=='In_Review'" 300 "$T2 In_Review"
 fact issue.review "{\"key\":\"$T2\"}" | python3 -c "import json,sys;r=json.load(sys.stdin);k=[e['kind'] for e in r['events'] if e['attempt_id']==r['attempt']['id']];assert {'gate_waiting','gate_rejected','gate_signed_off'}<=set(k), k;print('the replay has the gate events')"
+q "import json; n=[x for x in (json.loads(e['detail']) for e in d['events'] if e['kind']=='notified') if x['title']=='$T2 Document the flags']; s=[x['result']['status'] for x in n]; assert s.count('sent')>=3 and 'deduplicated' not in s, s; print('$T2 pushes (named by its title, none dropped as repeats):', s)"
 ARGS=$(q "a=$(att "$T2"); import json; print(json.dumps({'key':'$T2','head_sha':a['head_sha'],'tree_sha':a['tree_sha']}))")
 fact issue.accept "$ARGS" | ok "$T2 accepted"
 

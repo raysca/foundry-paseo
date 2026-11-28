@@ -63,7 +63,7 @@ test("a task waits at the human gate for your sign-off at its commit; reject sen
   const a = store.latestAttempt(i.key)!;
   assert.equal(host.agents.get(a.builder_agent_id!)!.profile, "fast-builder", "the first agent step's profile");
   assert.deepEqual([store.issue(i.key)!.status, a.step, a.waiting], ["Awaiting_Human", "gate", "signoff"]);
-  assert.ok(host.notifications.some((x) => x.key === `gate:${i.key}`));
+  assert.deepEqual(host.notifications.filter((x) => x.key.startsWith(`gate:${i.key}:`)).map((x) => [x.title, x.open]), [[`${i.key} Tidy the wording`, { screen: "issue", key: i.key }]], "names the task and opens it");
   // Supervision doesn't time a gate.
   await foundry.tasks.supervise(Date.now() + 10 * 60 * 60_000);
   assert.equal(store.latestAttempt(i.key)!.step, "gate");
@@ -80,6 +80,9 @@ test("a task waits at the human gate for your sign-off at its commit; reject sen
   assert.match(host.agents.get(b.builder_agent_id!)!.messages.at(-1)!, /didn't sign off "sign-off"[\s\S]*Say shout, not yell\./);
   assert.notEqual(b.head_sha, a.head_sha);
   assert.deepEqual([store.issue(i.key)!.status, b.step, b.reworks], ["Awaiting_Human", "gate", 1], "back at the gate after its checks");
+  // Back at the gate: a second push, not one Paseo drops as a repeat of the first (its key dedupes for a minute).
+  const gateKeys = host.notifications.filter((x) => x.key.startsWith(`gate:${i.key}:`)).map((x) => x.key);
+  assert.equal(new Set(gateKeys).size, 2, `two distinct gate notifications: ${gateKeys}`);
 
   const ok = await foundry.tasks.signOff(i.key, { decision: "approve", sha: b.head_sha! });
   assert.equal(ok.result, "advance");

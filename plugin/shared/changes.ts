@@ -9,6 +9,14 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    version: "0.6.1",
+    notes: [
+      "Phone pushes name the task (its key and title) and say what it needs from you, and tapping one opens that task, feature or project manager thread in Foundry. A task that comes back to a sign-off or a review gets a new push instead of one Paseo drops as a repeat.",
+      "Foundry moves much less data to the Paseo app: the board fetches only what its screens use, gets a few bytes back while nothing changes, and stops polling while the app is in the background (it catches up when you open it).",
+      "Choices on the project page wrap on a phone instead of running off the screen.",
+    ],
+  },
+  {
     version: "0.6.0",
     notes: [
       "Loops are versioned: Foundry keeps every version of each loop (built-in or in .foundry/loops), and a task keeps the version it was planned with. Editing or deleting a loop file no longer changes what an upcoming task runs; changing a task's loop moves it to that loop's latest version. Tasks you already have keep the version on base when you update.",
