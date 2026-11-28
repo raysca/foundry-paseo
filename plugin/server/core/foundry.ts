@@ -6,6 +6,8 @@ import { ensureIntegration } from "./features";
 import { git } from "./git";
 import type { Host, ProfileChoice } from "./host";
 import { Locks } from "./locks";
+import { SCREEN } from "../../shared/screens";
+import { adoptIntegrationHead } from "./slices";
 import { FoundryError, type Actor } from "./model";
 import { checkSetup, setupReady, type Finding } from "./setup";
 import type { Store } from "./store";
@@ -277,6 +279,16 @@ export class Foundry {
     return { archived, removed, backup: backupPath };
   }
 
+  /** Adopting a project waits for Foundry's agent profiles: nothing in it could run without them (BUGS UX1). */
+  async requireProfiles() {
+    const missing = (await this.runSetupCheck()).findings.filter((f) => f.code === "PROFILE_MISSING");
+    if (missing.length)
+      throw new FoundryError("PROFILE_MISSING", "Set up Foundry's agents first: Foundry's home asks for the missing profiles in its welcome guide.", {
+        findings: missing,
+        open: { screenId: SCREEN.home },
+      });
+  }
+
   setupStatus() {
     return this.lastSetup;
   }
@@ -309,6 +321,12 @@ export class Foundry {
   /** The integration workspace for a feature (made on first need). Loop 1 calls this when the plan is approved. */
   ensureIntegration(featureId: number) {
     return ensureIntegration(this.store, this.host, featureId);
+  }
+  /** You moved a feature's (or slice's) branch on purpose: Foundry takes its head and lifts the hold (BUGS S4). */
+  async adoptIntegrationHead(featureId: number, sliceId: number | null, sha: string, actor: Actor = "you") {
+    const r = await this.locks.with(`feature:${featureId}`, () => adoptIntegrationHead(this.store, featureId, sliceId, sha, actor));
+    void this.tasks.tick();
+    return r;
   }
   startIssue(key: string, actor: Actor = "you") {
     return this.tasks.start(key, actor);

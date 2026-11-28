@@ -253,3 +253,56 @@ export async function openPromoted(store: Store, host: Host, featureId: number, 
   store.updateFeature(f.id, { branch: opened.branch!, integration_workspace_id: opened.workspace_id, integration_path: opened.path, head_sha: opened.head_sha, stage: "build" });
   return opened;
 }
+
+// ---------- branches moved outside Foundry (BUGS S4) ----------
+
+/** The hold key for a target: the feature's for the front slice, the slice's otherwise. */
+function holdKey(t: Target) {
+  return t.front ? `feature_hold:${t.feature.id}` : `slice_hold:${t.slice!.id}`;
+}
+
+/**
+ * Take the integration branch's current head as Foundry's, after you moved it on purpose, and lift the
+ * INTEGRATION_MOVED hold. SHA-bound: `sha` is the head you saw, refused if it moved again. Refused while
+ * the worktree has uncommitted changes (commit or discard them first).
+ */
+export async function adoptIntegrationHead(store: Store, featureId: number, sliceId: number | null, sha: string, actor: Actor = "you") {
+  const t = target(store, featureId, sliceId);
+  const path = t.view.integration_path;
+  if (!path) throw new FoundryError("NO_INTEGRATION", "This slice has no integration worktree yet");
+  const now = await head(path);
+  if (now !== sha) {
+    // Recorded, so the screens show the head it is at now.
+    store.event("integration_moved_outside_foundry", { project: t.feature.project_id, feature: t.feature.id, detail: { slice: t.slice?.n ?? null, expected: t.view.head_sha, head: now } });
+    throw new FoundryError("STALE_HEAD", `The branch moved again (now ${now.slice(0, 10)}). Look at it again, then adopt.`, { head: now });
+  }
+  const dirty = (await git(path, "status", "--porcelain", "--untracked-files=all")).trim();
+  if (dirty) throw new FoundryError("INTEGRATION_DIRTY", `${t.view.branch} has uncommitted changes. Commit or discard them, then adopt.`, { paths: dirty.split("\n").filter(Boolean) });
+  store.tx(() => {
+    const was = t.view.head_sha;
+    setTargetHead(store, t, now);
+    store.setSetting(holdKey(t), "");
+    store.event("integration_adopted", { actor, project: t.feature.project_id, feature: t.feature.id, detail: { slice: t.slice?.n ?? null, from: was, head: now } });
+  });
+  return { head: now };
+}
+
+/** Lifts an INTEGRATION_MOVED hold whose branch is back where Foundry left it, clean. Returns how many. */
+export async function releaseUntouchedHolds(store: Store) {
+  let n = 0;
+  const rows = store.all<{ key: string; value: string }>("SELECT key, value FROM settings WHERE (key LIKE 'feature_hold:%' OR key LIKE 'slice_hold:%') AND value='INTEGRATION_MOVED'");
+  for (const r of rows) {
+    const id = Number(r.key.split(":")[1]);
+    const t = r.key.startsWith("feature_hold:")
+      ? store.feature(id) && target(store, id, null)
+      : store.slice(id) && target(store, store.slice(id)!.feature_id, id);
+    if (!t || !t.view.integration_path || !t.view.head_sha) continue;
+    const now = await head(t.view.integration_path).catch(() => "");
+    const dirty = now ? (await git(t.view.integration_path, "status", "--porcelain", "--untracked-files=all").catch(() => "x")).trim() : "x";
+    if (now !== t.view.head_sha || dirty) continue;
+    store.setSetting(r.key, "");
+    store.event("integration_hold_released", { actor: "system", project: t.feature.project_id, feature: t.feature.id, detail: { slice: t.slice?.n ?? null, head: now } });
+    n++;
+  }
+  return n;
+}

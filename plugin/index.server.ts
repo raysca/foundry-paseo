@@ -133,7 +133,7 @@ export default function contribute(server: PluginServerContext) {
         cards: store.all("SELECT * FROM cards ORDER BY id DESC LIMIT 100"),
         pm_threads: store.all("SELECT project_id, thread, busy, last_turn_at FROM pm_threads"),
         ships: store.all("SELECT key, value FROM settings WHERE key LIKE 'ship:%' AND value<>''"),
-        holds: store.all("SELECT key, value FROM settings WHERE key LIKE 'slice_hold:%' AND value<>''"),
+        holds: heldBranches(store),
         events: store.events({ limit: 200 }),
         onboarding: install.status(),
         autostart_paused: foundry.tasks.autostartPaused(),
@@ -165,6 +165,7 @@ export default function contribute(server: PluginServerContext) {
           // The first time a repo is used, the screen shows what Foundry will do there; adopting confirms it.
           if (args.acknowledged !== true)
             throw new FoundryError("ACK_REQUIRED", "Confirm what Foundry will do in this repo first.", { notice: "project" });
+          await foundry.requireProfiles();
           const p = await adoptRepo(store, { repo: String(args.repo ?? ""), name: args.name ? String(args.name) : undefined });
           if (p.created) install.ackProject(p.id);
           return p;
@@ -293,6 +294,8 @@ export default function contribute(server: PluginServerContext) {
           return foundry.planning.discardChange(Number(args.id));
         case "feature.retry":
           return foundry.planning.retry(Number(args.id));
+        case "feature.adopt_head":
+          return foundry.adoptIntegrationHead(Number(args.id), args.slice == null ? null : Number(args.slice), String(args.head_sha ?? ""));
         case "feature.pause":
           return foundry.planning.setStatus(Number(args.id), "paused");
         case "feature.resume":
@@ -446,6 +449,21 @@ async function seedFeature(foundry: Foundry, a: SeedArgs) {
     return keys;
   });
   return { feature: store.feature(f.id), issues: keys };
+}
+
+/**
+ * Feature and slice holds, for the screens. A branch that moved outside Foundry carries the head it was
+ * found at, so "Adopt current head" can name the SHA it adopts (BUGS S4).
+ */
+function heldBranches(store: Store) {
+  return store.all<{ key: string; value: string }>("SELECT key, value FROM settings WHERE (key LIKE 'slice_hold:%' OR key LIKE 'feature_hold:%') AND value<>''").map((h) => {
+    if (h.value !== "INTEGRATION_MOVED") return h;
+    const id = Number(h.key.split(":")[1]);
+    const featureId = h.key.startsWith("feature_hold:") ? id : store.slice(id)?.feature_id;
+    const ev = store.get<{ detail: string }>("SELECT detail FROM events WHERE kind='integration_moved_outside_foundry' AND feature_id=? ORDER BY id DESC LIMIT 1", featureId ?? -1);
+    const head = ev ? (JSON.parse(ev.detail) as { head?: string }).head ?? null : null;
+    return { ...h, head };
+  });
 }
 
 /** Foundry couldn't open its database. Nothing was changed; the screens show why and how to recover. */
