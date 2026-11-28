@@ -101,8 +101,9 @@ export function validateLoop(def: LoopDef): string[] {
  * The loop an issue runs: its own, else the project's default, else backend. Project loops (from
  * .foundry/loops on base) come before built-ins of the same name. Unknown names are LOOP_MISSING.
  */
-export function resolveLoop(issueLoop: string | null, projectDefault: string | null, project: ProjectLoops = { loops: {}, invalid: {} }): LoopDef {
+export function resolveLoop(issueLoop: string | null, projectDefault: string | null, project: ProjectLoops = { loops: {}, invalid: {} }, o: { archived?: boolean } = {}): LoopDef {
   const name = issueLoop || projectDefault || DEFAULT_LOOP;
+  if (!o.archived && (project.archived ?? []).includes(name)) throw new FoundryError("LOOP_ARCHIVED", `Loop "${name}" is archived. Pick one of: ${loopNames(project).join(", ")}.`, { loop: name, available: loopNames(project) });
   if (project.invalid[name]) throw new FoundryError("LOOP_INVALID", `Loop "${name}" in .foundry/loops is invalid: ${project.invalid[name]!.join(" ")}`, { loop: name, errors: project.invalid[name] });
   const def = project.loops[name] ?? BUILTIN_LOOPS[name];
   const available = loopNames(project);
@@ -120,17 +121,23 @@ export function stepIndex(def: LoopDef, name: string) {
 export interface ProjectLoops {
   loops: Record<string, LoopDef>;
   invalid: Record<string, string[]>;
+  /** Loops whose file says `archived: true`: kept for the tasks pinned to them, gone from every picker. */
+  archived?: string[];
 }
 
-export function loopNames(project: ProjectLoops = { loops: {}, invalid: {} }) {
-  return [...new Set([...Object.keys(BUILTIN_LOOPS), ...Object.keys(project.loops)])];
+/** The loops you (or the PM) can pick: built-ins and project loops, without archived ones unless asked. */
+export function loopNames(project: ProjectLoops = { loops: {}, invalid: {} }, o: { archived?: boolean } = {}) {
+  const all = [...new Set([...Object.keys(BUILTIN_LOOPS), ...Object.keys(project.loops)])];
+  return o.archived ? all : all.filter((n) => !(project.archived ?? []).includes(n));
 }
 
 /** Parse one loop file (YAML: name optional, steps required). The file name is the loop's name. */
 export function parseLoopFile(name: string, doc: unknown): { def: LoopDef | null; errors: string[] } {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return { def: null, errors: [`"${name}" is not a loop name: use lower case letters, digits and dashes.`] };
   if (!doc || typeof doc !== "object" || !Array.isArray((doc as { steps?: unknown }).steps)) return { def: null, errors: ["The file needs a list of steps."] };
-  const d = doc as { name?: unknown; steps: unknown[] };
+  const d = doc as { name?: unknown; steps: unknown[]; archived?: unknown };
+  if (d.archived !== undefined && typeof d.archived !== "boolean") return { def: null, errors: ["archived must be true or false."] };
+  for (const k of Object.keys(d)) if (!["name", "steps", "archived"].includes(k)) return { def: null, errors: [`Unknown field "${k}": a loop file has name, steps and archived.`] };
   if (d.name !== undefined && d.name !== name) return { def: null, errors: [`Its name "${String(d.name)}" doesn't match the file name "${name}".`] };
   const allowed: Record<string, string[]> = {
     agent: ["kind", "name", "prompt"],
@@ -176,6 +183,7 @@ export async function projectLoops(repo: string, baseRef: string): Promise<Proje
     const r = parseLoopFile(name, doc);
     if (r.def) out.loops[name] = r.def;
     else out.invalid[name] = r.errors;
+    if (r.def && (doc as { archived?: unknown }).archived === true) (out.archived ??= []).push(name);
   }
   return out;
 }

@@ -115,7 +115,8 @@ export default function contribute(server: PluginServerContext) {
       issues: store.issues(),
       attempts: store.all("SELECT * FROM attempts ORDER BY id DESC LIMIT 200"),
       runs: store.all("SELECT * FROM runs ORDER BY id DESC LIMIT 200"),
-      loop_versions: store.all("SELECT id,project_id,name,n,hash,source,ref,author,archived,created_at FROM loop_versions ORDER BY project_id, name, n DESC"),
+      loop_versions: store.all("SELECT id,project_id,name,n,hash,source,ref,author,note,archived,created_at FROM loop_versions ORDER BY project_id, name, n DESC"),
+      loop_drafts: store.all("SELECT id,project_id,name,base_version_id,author,status,note,pr,updated_at FROM loop_drafts ORDER BY project_id, name"),
       comments: store.all("SELECT * FROM doc_comments ORDER BY id"),
       docs: store.all("SELECT * FROM feature_docs ORDER BY feature_id, kind"),
       requirements: store.all("SELECT * FROM requirements WHERE retired=0 ORDER BY feature_id, ref"),
@@ -139,6 +140,11 @@ export default function contribute(server: PluginServerContext) {
     actionRpc,
     withSdk(async ({ action, args }: { action: string; args: Record<string, any> }) => {
       install.requireGates(action);
+      const pid = () => {
+        const id = Number(args.id ?? args.project_id ?? store.projectByKey(String(args.project))?.id);
+        if (!id) throw new FoundryError("NOT_FOUND", `No project ${args.project ?? args.id}`);
+        return id;
+      };
       switch (action) {
         case "project.create":
           return store.createProject({ key: String(args.key), name: String(args.name ?? args.key), repo: String(args.repo), baseRef: String(args.baseRef ?? "main") });
@@ -304,6 +310,34 @@ export default function contribute(server: PluginServerContext) {
           return foundry.tasks.loops(Number(args.id ?? store.projectByKey(String(args.project))?.id));
         case "project.set_default_loop":
           return foundry.tasks.setDefaultLoop(Number(args.id ?? store.projectByKey(String(args.project))?.id), args.loop ? String(args.loop) : null);
+        // The loop designer. A loop is named by project and name; a version by its id.
+        case "loop.list":
+          return foundry.loops.list(pid());
+        case "loop.get":
+          return foundry.loops.get(pid(), String(args.name), args.version_id !== undefined ? Number(args.version_id) : undefined);
+        case "loop.history":
+          return foundry.loops.history(pid(), String(args.name));
+        case "loop.diff":
+          return foundry.loops.diff(pid(), String(args.name), Number(args.from), Number(args.to));
+        case "loop.draft_save":
+          return foundry.loops.saveDraft(pid(), String(args.name), String(args.yaml ?? ""), args.base_version_id == null ? null : Number(args.base_version_id));
+        case "loop.draft_discard":
+          return foundry.loops.discardDraft(pid(), String(args.name));
+        case "loop.duplicate":
+          return foundry.loops.duplicate(pid(), String(args.from), String(args.to), { versionId: args.version_id !== undefined ? Number(args.version_id) : undefined });
+        case "loop.publish":
+          return foundry.loops.publish(pid(), String(args.name), {
+            baseVersionId: args.base_version_id == null ? null : Number(args.base_version_id),
+            yaml: args.yaml !== undefined ? String(args.yaml) : undefined,
+            note: args.note ? String(args.note) : undefined,
+            move: (args.move as string[] | undefined)?.map(String),
+            confirmCheckedOut: args.confirm === true,
+          });
+        case "loop.archive":
+        case "loop.unarchive":
+          return foundry.loops.archive(pid(), String(args.name), action === "loop.archive", { confirmCheckedOut: args.confirm === true });
+        case "loop.delete":
+          return foundry.loops.delete(pid(), String(args.name), { confirmCheckedOut: args.confirm === true });
         case "loop.move_tasks":
           // Move tasks that aren't running to a loop's latest version, or to a version by id.
           return foundry.tasks.versions.move((args.keys as string[] | undefined)?.map(String) ?? [], { loop: args.loop ? String(args.loop) : undefined, versionId: args.version_id !== undefined ? Number(args.version_id) : undefined });

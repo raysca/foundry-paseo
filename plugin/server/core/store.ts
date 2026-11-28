@@ -120,7 +120,28 @@ export interface LoopVersion {
   ref: string | null;
   author: string | null;
   archived: number;
+  /** What the publisher said changed. */
+  note: string;
   created_at: string;
+}
+
+/**
+ * A loop being edited in the designer. status: draft (being edited), publishing (written to base or a PR,
+ * waiting for base to have it; then it becomes a version and is removed).
+ */
+export interface LoopDraft {
+  id: number;
+  project_id: number;
+  name: string;
+  base_version_id: number | null;
+  yaml: string;
+  author: string;
+  status: "draft" | "publishing";
+  hash: string | null;
+  note: string;
+  move: string; // JSON string[]: tasks to move to the new version when it lands
+  pr: string | null; // JSON { number, url, branch, state }
+  updated_at: string;
 }
 
 export interface Issue {
@@ -513,6 +534,16 @@ export const MIGRATIONS: readonly string[] = [
      UNIQUE(project_id, name, n));
    ALTER TABLE issues ADD COLUMN loop_version_id INTEGER REFERENCES loop_versions(id);
    ALTER TABLE attempts ADD COLUMN loop_version_id INTEGER REFERENCES loop_versions(id);`,
+  // 17: the loop designer. A draft of a loop (one per loop name in a project) until it's published; while a
+  // publish waits on base (a PR), it remembers the content, the note and the tasks to move. A version keeps
+  // the note it was published with.
+  `CREATE TABLE loop_drafts (
+     id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), name TEXT NOT NULL,
+     base_version_id INTEGER REFERENCES loop_versions(id), yaml TEXT NOT NULL, author TEXT NOT NULL,
+     status TEXT NOT NULL DEFAULT 'draft', hash TEXT, note TEXT NOT NULL DEFAULT '', move TEXT NOT NULL DEFAULT '[]',
+     pr TEXT, updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+     UNIQUE(project_id, name));
+   ALTER TABLE loop_versions ADD COLUMN note TEXT NOT NULL DEFAULT '';`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -1018,13 +1049,40 @@ export class Store {
   latestLoopVersion(projectId: number, name: string) {
     return this.get<LoopVersion>("SELECT * FROM loop_versions WHERE project_id=? AND name=? ORDER BY n DESC LIMIT 1", projectId, name);
   }
-  addLoopVersion(v: { projectId: number; name: string; hash: string; def: unknown; source: LoopVersion["source"]; ref?: string | null; author?: string | null }) {
+  addLoopVersion(v: { projectId: number; name: string; hash: string; def: unknown; source: LoopVersion["source"]; ref?: string | null; author?: string | null; note?: string; archived?: boolean }) {
     return this.tx(() => {
       const n = (this.get<{ n: number }>("SELECT COALESCE(MAX(n),0) n FROM loop_versions WHERE project_id=? AND name=?", v.projectId, v.name)?.n ?? 0) + 1;
-      const r = this.run("INSERT INTO loop_versions(project_id,name,n,hash,def,source,ref,author) VALUES(?,?,?,?,?,?,?,?)", v.projectId, v.name, n, v.hash, json(v.def), v.source, v.ref ?? null, v.author ?? null);
+      const r = this.run(
+        "INSERT INTO loop_versions(project_id,name,n,hash,def,source,ref,author,note,archived) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        v.projectId, v.name, n, v.hash, json(v.def), v.source, v.ref ?? null, v.author ?? null, v.note ?? "", v.archived ? 1 : 0,
+      );
       this.event("loop_version_added", { project: v.projectId, detail: { loop: v.name, n, source: v.source, ref: v.ref ?? null } });
       return this.loopVersion(Number(r.lastInsertRowid))!;
     });
+  }
+
+  setLoopArchived(projectId: number, name: string, archived: boolean) {
+    this.run("UPDATE loop_versions SET archived=? WHERE project_id=? AND name=?", archived ? 1 : 0, projectId, name);
+  }
+  loopDraft(projectId: number, name: string) {
+    return this.get<LoopDraft>("SELECT * FROM loop_drafts WHERE project_id=? AND name=?", projectId, name);
+  }
+  loopDrafts(projectId?: number) {
+    return projectId === undefined ? this.all<LoopDraft>("SELECT * FROM loop_drafts ORDER BY id") : this.all<LoopDraft>("SELECT * FROM loop_drafts WHERE project_id=? ORDER BY name", projectId);
+  }
+  saveLoopDraft(d: { projectId: number; name: string; baseVersionId: number | null; yaml: string; author: string }) {
+    this.run(
+      `INSERT INTO loop_drafts(project_id,name,base_version_id,yaml,author) VALUES(?,?,?,?,?)
+       ON CONFLICT(project_id,name) DO UPDATE SET base_version_id=excluded.base_version_id, yaml=excluded.yaml, author=excluded.author, updated_at=datetime('now')`,
+      d.projectId, d.name, d.baseVersionId, d.yaml, d.author,
+    );
+    return this.loopDraft(d.projectId, d.name)!;
+  }
+  patchLoopDraft(id: number, patch: Partial<Pick<LoopDraft, "status" | "hash" | "note" | "move" | "pr" | "yaml">>) {
+    this.patch("loop_drafts", "id", id, { ...patch, updated_at: new Date().toISOString() });
+  }
+  deleteLoopDraft(id: number) {
+    this.run("DELETE FROM loop_drafts WHERE id=?", id);
   }
 
   // ---------- attempts and runs ----------
