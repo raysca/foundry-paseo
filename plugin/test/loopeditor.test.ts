@@ -142,7 +142,8 @@ test("a loop in use can't be deleted; archiving hides it from pickers while pinn
 
   // Two moves to another loop; One finishes. Then delete goes through and keeps the versions.
   await foundry.tasks.versions.move([two.key], { loop: "backend" });
-  await assert.rejects(L.delete(p.id, "careful", { confirmCheckedOut: true }), code("LOOP_IN_USE"));
+  // BUGS L4: the refusal says which tasks can move now and which are running.
+  await assert.rejects(L.delete(p.id, "careful", { confirmCheckedOut: true }), (e: any) => e.code === "LOOP_IN_USE" && JSON.stringify([e.detail.upcoming, e.detail.running]) === JSON.stringify([[], [one.key]]));
   const at = store.latestAttempt(one.key)!;
   await foundry.accept(one.key, at.head_sha!, at.tree_sha!, "you", "", { confirmCheckedOut: true });
   assert.equal(store.issue(one.key)!.status, "Done");
@@ -150,7 +151,9 @@ test("a loop in use can't be deleted; archiving hides it from pickers while pinn
   assert.equal("deleted" in del && del.deleted, true);
   assert.ok(!existsSync(join(repo, ".foundry/loops/careful.yaml")));
   assert.equal((await L.history(p.id, "careful")).versions.length, 1, "its versions stay for history");
-  assert.ok(!(await L.list(p.id)).loops.some((l) => l.name === "careful"));
+  // BUGS L9: still listed, marked deleted, with its last version.
+  const gone = (await L.list(p.id)).loops.find((l) => l.name === "careful")!;
+  assert.deepEqual([gone.deleted, gone.latest?.n], [true, 1]);
   assert.ok(store.events({}).some((e) => e.kind === "loop_deleted"));
 });
 
@@ -200,4 +203,37 @@ test("the visual editor saves steps as YAML (keeping the draft's comments) and g
   assert.match(y.errors[0]!, /isn't valid YAML/);
   const ok = await L.saveDraft(p.id, "careful", { steps: [{ kind: "agent", name: "build" }] }, null);
   assert.deepEqual([ok.errors, ok.located], [[], []]);
+});
+
+test("a merged loop PR lands without a pull when base isn't checked out, and a publish never reuses a branch another PR has (BUGS L2, L3)", async () => {
+  const { repo, gh, store, foundry, p } = setup({ remote: true });
+  const L = foundry.loops;
+  // Someone already has a branch with the name Foundry would pick.
+  run(repo, "git", "branch", "loops/careful-v1", "main");
+  run(repo, "git", "checkout", "-q", "-b", "elsewhere");
+  await L.duplicate(p.id, "backend", "careful");
+  const r = await L.publish(p.id, "careful", { baseVersionId: null, note: "new loop" });
+  assert.ok("pr" in r);
+  assert.equal(r.pr!.branch, "loops/careful-v1-2");
+  assert.equal(run(repo, "git", "rev-parse", "loops/careful-v1"), run(repo, "git", "rev-parse", "main"), "the other branch is untouched");
+  // Merged on GitHub: the remote's main has it, this machine's main doesn't yet.
+  run(repo, "git", "push", "-q", "origin", "loops/careful-v1-2:main");
+  gh!.set(1, "MERGED");
+  await L.refreshPrs();
+  assert.equal(store.latestLoopVersion(p.id, "careful")?.source, "editor", "landed from the fetched base");
+  assert.equal(store.loopDraft(p.id, "careful"), undefined);
+});
+
+test("auto-start notes a setup that blocks it once, and once again when it clears (BUGS L5)", async () => {
+  const { store, foundry } = setup();
+  let ok = false;
+  const loop = foundry.tasks as any;
+  loop.beforeStart = async () => {
+    if (!ok) throw new FoundryError("SETUP_INCOMPLETE", "Fix setup");
+  };
+  assert.equal(await loop.setupAllowsAutoStart(), false);
+  assert.equal(await loop.setupAllowsAutoStart(), false);
+  ok = true;
+  assert.equal(await loop.setupAllowsAutoStart(), true);
+  assert.deepEqual(store.events({}).filter((e) => e.kind.startsWith("autostart_")).map((e) => e.kind), ["autostart_blocked", "autostart_unblocked"]);
 });
