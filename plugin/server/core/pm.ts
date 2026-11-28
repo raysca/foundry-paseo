@@ -280,7 +280,7 @@ export class ProjectManager {
     this.post(t.project_id, t.thread, "card", reason, { card: id });
     this.store.event("card_proposed", { actor: "pm", project: t.project_id, detail: { card: id, actions: actions.map((a) => `${a.action} ${a.issue}`), warnings } });
     if (warnings.length) {
-      void this.host.notify({ title: "The project manager needs your yes", body: warnings.join(" "), key: `card:${id}`, screen: "chat" }).catch(() => {});
+      void this.host.notify({ title: "The project manager needs your yes", body: warnings.join(" "), key: `card:${id}`, open: { screen: "chat", project: this.store.project(t.project_id)!.key, thread: t.thread } }).catch(() => {});
       return { card: id, status: "proposed", warnings, note: "The developer must say yes on the card before anything changes." };
     }
     const res = await this.apply(id, "pm");

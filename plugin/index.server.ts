@@ -1,4 +1,5 @@
 // Foundry's server entry: wires the store, the Paseo adapter, settings, hooks and plugin RPC.
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, existsSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
@@ -15,6 +16,9 @@ import { actionRpc, bootstrapRpc, setupRpc, stateRpc } from "./shared/rpc";
 import { Install } from "./server/core/install";
 import { CHANGES, VERSION } from "./shared/changes";
 import { foundrySettings, type FoundrySettings } from "./shared/settings";
+
+/** Event kinds the screens read from the state (the rest come with a task's review). */
+const LEAN_EVENTS = new Set(["pr_closed", "pr_merged", "pr_new_commits"]);
 
 type PaseoApi = PluginHandlerContext["paseo"];
 const PLUGIN_ID = "foundry";
@@ -107,34 +111,43 @@ export default function contribute(server: PluginServerContext) {
   handle(setupRpc, withSdk(() => foundry.runSetupCheck()));
   handle(
     stateRpc,
-    withSdk(() => ({
-      setup: foundry.setupStatus(),
-      projects: store.projects(),
-      overview: featuresOverview(store),
-      features: store.features().map((f) => ({ ...f, planning_busy: foundry.planning.isBusy(f.id) })),
-      issues: store.issues(),
-      attempts: store.all("SELECT * FROM attempts ORDER BY id DESC LIMIT 200"),
-      runs: store.all("SELECT * FROM runs ORDER BY id DESC LIMIT 200"),
-      loop_versions: store.all("SELECT id,project_id,name,n,hash,source,ref,author,note,archived,created_at FROM loop_versions ORDER BY project_id, name, n DESC"),
-      loop_drafts: store.all("SELECT id,project_id,name,base_version_id,author,status,note,pr,updated_at FROM loop_drafts ORDER BY project_id, name"),
-      comments: store.all("SELECT * FROM doc_comments ORDER BY id"),
-      docs: store.all("SELECT * FROM feature_docs ORDER BY feature_id, kind"),
-      requirements: store.all("SELECT * FROM requirements WHERE retired=0 ORDER BY feature_id, ref"),
-      proposals: store.all("SELECT * FROM task_proposals WHERE status IN ('proposed','approved') ORDER BY id DESC LIMIT 50"),
-      slices: store.all("SELECT * FROM slices ORDER BY feature_id, n"),
-      questions: store.all("SELECT * FROM questions WHERE status IN ('live','waiting') ORDER BY id"),
-      verifications: store.all("SELECT * FROM verifications WHERE id IN (SELECT MAX(id) FROM verifications GROUP BY feature_id, COALESCE(slice_id, 0)) ORDER BY id DESC"),
-      chat: store.all("SELECT * FROM (SELECT * FROM chat ORDER BY id DESC LIMIT 300) ORDER BY id"),
-      cards: store.all("SELECT * FROM cards ORDER BY id DESC LIMIT 100"),
-      pm_threads: store.all("SELECT project_id, thread, busy, last_turn_at FROM pm_threads"),
-      ships: store.all("SELECT key, value FROM settings WHERE key LIKE 'ship:%' AND value<>''"),
-      holds: store.all("SELECT key, value FROM settings WHERE key LIKE 'slice_hold:%' AND value<>''"),
-      events: store.events({ limit: 200 }),
-      onboarding: install.status(),
-      autostart_paused: foundry.tasks.autostartPaused(),
-      dev: devMode,
-      safe_mode: null,
-    })),
+    withSdk((input: { lean?: boolean; etag?: string }) => {
+      const state: Record<string, unknown> = {
+        setup: foundry.setupStatus(),
+        projects: store.projects(),
+        overview: featuresOverview(store),
+        features: store.features().map((f) => ({ ...f, planning_busy: foundry.planning.isBusy(f.id) })),
+        issues: store.issues(),
+        attempts: store.all("SELECT * FROM attempts ORDER BY id DESC LIMIT 200"),
+        runs: store.all("SELECT * FROM runs ORDER BY id DESC LIMIT 200"),
+        loop_versions: store.all("SELECT id,project_id,name,n,hash,source,ref,author,note,archived,created_at FROM loop_versions ORDER BY project_id, name, n DESC"),
+        loop_drafts: store.all("SELECT id,project_id,name,base_version_id,author,status,note,pr,updated_at FROM loop_drafts ORDER BY project_id, name"),
+        comments: store.all("SELECT * FROM doc_comments ORDER BY id"),
+        docs: store.all("SELECT * FROM feature_docs ORDER BY feature_id, kind"),
+        requirements: store.all("SELECT * FROM requirements WHERE retired=0 ORDER BY feature_id, ref"),
+        proposals: store.all("SELECT * FROM task_proposals WHERE status IN ('proposed','approved') ORDER BY id DESC LIMIT 50"),
+        slices: store.all("SELECT * FROM slices ORDER BY feature_id, n"),
+        questions: store.all("SELECT * FROM questions WHERE status IN ('live','waiting') ORDER BY id"),
+        verifications: store.all("SELECT * FROM verifications WHERE id IN (SELECT MAX(id) FROM verifications GROUP BY feature_id, COALESCE(slice_id, 0)) ORDER BY id DESC"),
+        chat: store.all("SELECT * FROM (SELECT * FROM chat ORDER BY id DESC LIMIT 300) ORDER BY id"),
+        cards: store.all("SELECT * FROM cards ORDER BY id DESC LIMIT 100"),
+        pm_threads: store.all("SELECT project_id, thread, busy, last_turn_at FROM pm_threads"),
+        ships: store.all("SELECT key, value FROM settings WHERE key LIKE 'ship:%' AND value<>''"),
+        holds: store.all("SELECT key, value FROM settings WHERE key LIKE 'slice_hold:%' AND value<>''"),
+        events: store.events({ limit: 200 }),
+        onboarding: install.status(),
+        autostart_paused: foundry.tasks.autostartPaused(),
+        dev: devMode,
+        safe_mode: null,
+      };
+      if (input?.lean) {
+        // The screens read a task's runs and events from its review; from the state they only need PR events.
+        delete state.runs;
+        state.events = (state.events as { kind: string }[]).filter((e) => LEAN_EVENTS.has(e.kind));
+      }
+      const etag = createHash("sha1").update(JSON.stringify(state)).digest("base64url").slice(0, 16);
+      return input?.etag === etag ? { unchanged: true, etag } : { ...state, etag };
+    }),
   );
   handle(
     actionRpc,

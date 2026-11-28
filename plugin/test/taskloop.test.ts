@@ -58,7 +58,7 @@ test("pass path: build, checks, review, then accept merges into the feature bran
   assert.equal(run(a.worktree_path!, "git", "show", `${a.head_sha}:done.txt`), "ok");
   assert.equal(run(a.worktree_path!, "git", "log", "-1", "--format=%an"), "Foundry");
   assert.deepEqual(host.scripts, [{ script: "test", code: 0 }]);
-  assert.ok(host.notifications.some((n) => n.key === `review:${i.key}`));
+  assert.ok(host.notifications.some((n) => n.key.startsWith(`review:${i.key}:`) && n.open?.screen === "issue"));
 
   const [h, t] = shas(i.key);
   const r = await loop.accept(i.key, h, t);

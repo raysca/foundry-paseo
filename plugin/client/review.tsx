@@ -346,7 +346,7 @@ function Replay({ attempt, runs, events }: { attempt: any; runs: any[]; events: 
           <Badge label={x.label} tone={x.tone as any} />
           <T size={13}>{x.text}</T>
           {x.sha ? <T muted size={12} mono>{short(x.sha)}</T> : null}
-          <T muted size={11}>{x.at}</T>
+          <T muted size={11}>{x.at.slice(11)}</T>
         </Row>
       ))}
     </Section>

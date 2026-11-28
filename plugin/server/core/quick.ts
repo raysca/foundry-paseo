@@ -62,7 +62,7 @@ export class QuickTasks {
     const description = [o.description.trim(), o.why ? `Why it matters: ${o.why.trim()}` : "", `Found by the ${rec.role} of ${src.key} (${src.title}).`].filter(Boolean).join("\n\n");
     const i = this.store.createIssue({ projectId: src.project_id, featureId: null, origin: "discovered", title, description, status: "Backlog", foundIn: src.key, actor: "agent" });
     this.store.event("discovered_work", { actor: "agent", project: src.project_id, issue: i.key, detail: { found_in: src.key, role: rec.role, title } });
-    void this.host.notify({ title: `Discovered: ${title}`, body: `The ${rec.role} of ${src.key} found work outside its task. It's in Backlog for you to triage.`, key: `discovered:${i.key}`, screen: "board" });
+    void this.host.notify({ title: `Discovered: ${title}`, body: `The ${rec.role} of ${src.key} found work outside its task. It's in Backlog for you to triage.`, key: `discovered:${i.key}`, open: { screen: "issue", key: i.key } });
     return { key: i.key, status: i.status, note: "It's in Backlog for the developer to triage. Carry on with your own task." };
   }
 
@@ -199,7 +199,7 @@ export class QuickTasks {
             this.store.setSetting(quickShipKey(key), "");
             this.store.event("pr_closed", { actor, project: p.id, issue: key, detail: { url: pr.url } });
           });
-          void this.host.notify({ title: `${key}: the PR was closed without merging`, body: "It's back in review: accept it again to open a new PR.", key: `pr-closed:${key}`, screen: "board" });
+          void this.host.notify({ title: `${key} ${this.store.issue(key)?.title ?? ""}`.trim(), body: "The PR was closed without merging. It's back in review: accept it again to open a new PR.", key: `pr-closed:${key}:${Date.now()}`, open: { screen: "issue", key } });
           return "closed";
         }
         return "open";

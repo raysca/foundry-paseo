@@ -4,6 +4,7 @@ import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_pr
 import { createConnection, createServer } from "node:net";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import type { NotifyOpen } from "../shared/screens";
 import { dirname, join } from "node:path";
 import { sh } from "../server/core/git";
 import { profilesPatch, removeProfilesPatch } from "../server/adapter/profiles";
@@ -88,7 +89,7 @@ export class FakeHost implements Host {
   workspaces = new Map<string, { path: string; purpose: string; branch: string }>();
   agents = new Map<string, { role: Role; path: string; turns: number; messages: string[]; profile?: string | null }>();
   archived: string[] = [];
-  notifications: { title: string; key: string }[] = [];
+  notifications: { title: string; key: string; open?: NotifyOpen }[] = [];
   timelineRows: TimelineData[] = [];
   scripts: { script: string; code: number }[] = [];
   failStart = false;
@@ -284,8 +285,8 @@ export class FakeHost implements Host {
     this.timelineRows.push(data);
   }
   async setWorkspaceMetadata() {}
-  async notify(n: { title: string; body: string; key: string }) {
-    this.notifications.push({ title: n.title, key: n.key });
+  async notify(n: { title: string; body: string; key: string; open?: NotifyOpen }) {
+    this.notifications.push({ title: n.title, key: n.key, open: n.open });
   }
   profiles: { id: string; name: string; provider: string; model?: string }[] = [];
   providers: Record<string, { disabledTools: string[] }> = {};

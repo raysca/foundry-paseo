@@ -683,13 +683,19 @@ export class TaskLoop {
   }
 
   /** A human gate: the task waits for your sign-off at its current commit. Supervision doesn't time it. */
+  /** A notification's title for a task: its key and title, so a phone push says which task it is. */
+  private taskTitle(key: string) {
+    const i = this.store.issue(key);
+    return i ? `${key} ${i.title}` : key;
+  }
+
   private startGate(a: Attempt, step: Extract<LoopStep, { kind: "human" }>) {
     this.store.tx(() => {
       this.store.updateAttempt(a.id, { step: "gate", waiting: "signoff" });
       this.store.setIssueStatus(a.issue_key, "Awaiting_Human", "system", null, { gate: step.name, head: a.head_sha });
       this.store.event("gate_waiting", { issue: a.issue_key, attempt: a.id, detail: { step: step.name, head: a.head_sha, prompt: step.prompt ?? null } });
     });
-    void this.host.notify({ title: `${a.issue_key} needs your sign-off`, body: step.prompt ?? `Step "${step.name}" waits for you to sign off.`, key: `gate:${a.issue_key}`, screen: "board" });
+    void this.host.notify({ title: this.taskTitle(a.issue_key), body: `Needs your sign-off. ${step.prompt ?? `Step "${step.name}" waits for you.`}`, key: `gate:${a.issue_key}:${a.id}:${a.reworks}`, open: { screen: "issue", key: a.issue_key } });
   }
 
   /**
@@ -829,9 +835,9 @@ export class TaskLoop {
       return;
     }
     if (issueStatus === "In_Review")
-      void this.host.notify({ title: `${a.issue_key} is ready for your review`, body: o.flag ? `Flagged ${o.flag}. ${o.detail ?? ""}` : "Checks and review passed.", key: `review:${a.issue_key}`, screen: "board" });
+      void this.host.notify({ title: this.taskTitle(a.issue_key), body: o.flag ? `Ready for your review, flagged ${o.flag}. ${o.detail ?? ""}`.trim() : "Ready for your review: checks and review passed.", key: `review:${a.issue_key}:${a.id}:${a.head_sha ?? ""}`, open: { screen: "issue", key: a.issue_key } });
     if (issueStatus === "Blocked" && retryable)
-      void this.host.notify({ title: `${a.issue_key} is blocked`, body: detail ?? "", key: `blocked:${a.issue_key}`, screen: "board" });
+      void this.host.notify({ title: this.taskTitle(a.issue_key), body: `Blocked. ${detail ?? ""}`.trim(), key: `blocked:${a.issue_key}:${a.id}`, open: { screen: "issue", key: a.issue_key } });
   }
 
   // ---------- supervision ----------
@@ -959,7 +965,7 @@ export class TaskLoop {
     const why = `${n} infrastructure failures in a row`;
     this.store.setMeta(BREAKER_KEY, JSON.stringify({ at: new Date().toISOString(), why }));
     this.store.event("autostart_paused", { detail: { why, failures: n } });
-    void this.host.notify({ title: "Foundry paused auto-start", body: `${why}. Check Paseo (workspaces, harnesses), then resume auto-start on the board.`, key: "autostart-paused", screen: "board" });
+    void this.host.notify({ title: "Foundry paused auto-start", body: `${why}. Check Paseo (workspaces, harnesses), then resume auto-start on the board.`, key: `autostart-paused:${Date.now()}`, open: { screen: "home" } });
   }
 
   resumeAutostart(actor: Actor = "you") {
@@ -998,7 +1004,7 @@ export class TaskLoop {
     const qid = Number(r.lastInsertRowid);
     this.store.event("question_asked", { actor: "agent", issue: a.issue_key, attempt: a.id, detail: { qid, question } });
     void this.host.timeline(agentId, `foundry-q-${qid}`, { step: "question", question, status: "asked" });
-    void this.host.notify({ title: `${a.issue_key} asks`, body: question, key: `q:${qid}`, screen: "board" });
+    void this.host.notify({ title: this.taskTitle(a.issue_key), body: `Asks: ${question}`, key: `q:${qid}`, open: { screen: "issue", key: a.issue_key } });
     const answer = await new Promise<string | null>((resolve) => {
       const t = setTimeout(() => resolve(null), this.settings.questionWindowMs);
       signal?.addEventListener("abort", () => {

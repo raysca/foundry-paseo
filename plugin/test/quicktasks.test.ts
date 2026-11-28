@@ -92,7 +92,7 @@ test("a closed PR puts it back to accept again; without a remote a quick task me
   pr.gh!.set(1, "CLOSED");
   assert.deepEqual(await pr.foundry.quick.refreshPrs(), [{ issue: i.key, result: "closed" }]);
   assert.equal(pr.store.issue(i.key)!.status, "In_Review");
-  assert.ok(pr.host.notifications.some((n) => n.key === `pr-closed:${i.key}`));
+  assert.ok(pr.host.notifications.some((n) => n.key.startsWith(`pr-closed:${i.key}:`) && n.open?.screen === "issue"));
   const again = (await pr.foundry.accept(i.key, ...pr.shas(i.key))) as { pr: { number: number } };
   assert.equal(again.pr.number, 2, "a new PR");
 
@@ -124,7 +124,7 @@ test("discovered work lands in Backlog, never auto-starts, and you start or drop
   assert.deepEqual([d.origin, d.status, d.found_in, d.feature_id], ["discovered", "Backlog", i.key, null]);
   assert.match(d.description, /doesn't set -e[\s\S]*Why it matters: A failing step can pass[\s\S]*Found by the builder of SHT-1/);
   assert.equal(store.issues({}).filter((x) => x.origin === "discovered").length, 1, "the same report twice is one task");
-  assert.ok(host.notifications.some((n) => n.key === `discovered:${d.key}`));
+  assert.ok(host.notifications.some((n) => n.key === `discovered:${d.key}` && n.open?.screen === "issue" && n.open.key === d.key));
   await foundry.tick();
   assert.equal(store.issue(d.key)!.status, "Backlog", "never started on its own");
   assert.throws(() => foundry.quick.discover("nobody", { title: "x", description: "y" }), code("TOOL_REFUSED"));

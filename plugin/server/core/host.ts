@@ -2,6 +2,7 @@
 // it on Paseo, and tests implement it with a fake. Every capability here is something Paseo already
 // owns (no duplication of Paseo): workspaces, agents, scripts, timelines, notifications, profiles.
 import type { Role } from "./model";
+import type { NotifyOpen } from "../../shared/screens";
 
 /** Where an agent runs. */
 export type AgentPlace =
@@ -114,7 +115,8 @@ export interface Host {
 
   timeline(agentId: string, rowId: string, data: TimelineData): Promise<void>;
   setWorkspaceMetadata(workspaceId: string, data: Record<string, unknown>): Promise<void>;
-  notify(n: { title: string; body: string; key: string; screen?: string }): Promise<void>;
+  /** A notification (a phone push when no Paseo window is in front). `key` dedupes for a minute, so make it unique per event. */
+  notify(n: { title: string; body: string; key: string; open?: NotifyOpen }): Promise<void>;
 
   facts(): Promise<HostFacts>;
   /** The agent harnesses the host can run here, with their models, for the onboarding wizard. */

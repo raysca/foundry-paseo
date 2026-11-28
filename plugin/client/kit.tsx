@@ -5,14 +5,15 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useState, type ReactNode } from "react";
-import { Pressable, Text, View, type TextStyle, type ViewStyle } from "react-native";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { AppState, Pressable, Text, View, type TextStyle, type ViewStyle } from "react-native";
 import { actionRpc, stateRpc } from "../shared/rpc";
 
 // ---------- navigation ----------
 let opener: ((input: PluginOpenScreenInput) => void) | null = null;
 export const setOpener = (fn: (input: PluginOpenScreenInput) => void) => (opener = fn);
-export const SCREEN = { home: "foundry", feature: "foundry-feature", issue: "foundry-issue", chat: "foundry-chat", loops: "foundry-loops" } as const;
+import { SCREEN } from "../shared/screens";
+export { SCREEN };
 export const go = (screenId: string, params: Record<string, string> = {}) => opener?.({ screenId, params });
 
 // ---------- theme ----------
@@ -48,7 +49,26 @@ export type State = Record<string, any> & {
 
 export function useFoundry() {
   const state = useRpc(stateRpc);
-  return useQuery({ queryKey: ["foundry-state"], queryFn: () => state({}) as Promise<State>, refetchInterval: 2000 });
+  const qc = useQueryClient();
+  // Back in front (a phone unlocked): fetch at once, which also restarts the 2 s poll.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "active") void qc.invalidateQueries({ queryKey: ["foundry-state"] });
+    });
+    return () => sub.remove();
+  }, [qc]);
+  return useQuery({
+    queryKey: ["foundry-state"],
+    queryFn: async () => {
+      // Send the etag of what we have: an unchanged state comes back as a few bytes, and we keep ours.
+      const prev = qc.getQueryData<State & { etag?: string }>(["foundry-state"]);
+      const r = (await state({ lean: true, ...(prev?.etag ? { etag: prev.etag } : {}) })) as (State & { etag?: string }) | { unchanged: true; etag: string };
+      return "unchanged" in r && r.unchanged && prev ? prev : (r as State);
+    },
+    // Every 2 s while Paseo is in front; not at all in the background (a phone catches up when it wakes).
+    refetchInterval: () => (AppState.currentState === "active" ? 2000 : false),
+    refetchOnReconnect: true,
+  });
 }
 
 export interface ActError {
@@ -164,7 +184,8 @@ export function T({ children, muted, bold, size, mono, style }: { children: Reac
 }
 
 export function Row({ children, gap = 8, wrap }: { children: ReactNode; gap?: number; wrap?: boolean }) {
-  return <View style={{ flexDirection: "row", alignItems: "center", gap, flexWrap: wrap ? "wrap" : "nowrap" }}>{children}</View>;
+  // A wrapping row shrinks to its parent, so one nested in another row still wraps on a phone.
+  return <View style={{ flexDirection: "row", alignItems: "center", gap, flexWrap: wrap ? "wrap" : "nowrap", ...(wrap ? { flexShrink: 1, maxWidth: "100%" } : {}) }}>{children}</View>;
 }
 
 type Tone = "muted" | "success" | "warning" | "danger" | "info";

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Drive Foundry over Paseo plugin RPC (no side ports). Used by the e2e kit and for poking at a daemon.
-//   foundry.mjs state | setup | act <action> '<json args>'
+//   foundry.mjs state ['{"lean":true,"etag":"…"}'] | setup | act <action> '<json args>'
 // FOUNDRY_DAEMON_URL selects the daemon (default ws://127.0.0.1:6767/ws).
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 
@@ -10,7 +10,7 @@ const client = new DaemonClient({ url, clientId: `foundry-cli-${process.pid}`, c
 await client.connect();
 try {
   let out;
-  if (cmd === "state") out = await client.invokePluginRpc("foundry", "foundry.state", {});
+  if (cmd === "state") out = await client.invokePluginRpc("foundry", "foundry.state", action ? JSON.parse(action) : {});
   else if (cmd === "setup") out = await client.invokePluginRpc("foundry", "foundry.setup", {});
   else if (cmd === "act") out = await client.invokePluginRpc("foundry", "foundry.action", { action, args: raw ? JSON.parse(raw) : {} });
   else throw new Error("usage: foundry.mjs state | setup | act <action> '<json>'");

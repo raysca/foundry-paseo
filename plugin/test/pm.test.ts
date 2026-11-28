@@ -140,7 +140,7 @@ test("warn-first: cancelling a running task is a card that waits for your yes, t
   assert.match(parse<string[]>(c.warnings, [])[0]!, /SHT-1 is In_Progress with a run in progress: cancelling stops its work/);
   assert.equal(store.issue("SHT-1")!.status, "In_Progress");
   assert.equal(store.issue("SHT-2")!.priority, 50); // all or nothing: the safe action waits with the rest
-  assert.ok(host.notifications.some((n) => n.key === `card:${c.id}`));
+  assert.ok(host.notifications.some((n) => n.key === `card:${c.id}` && n.open?.screen === "chat" && n.open.project === "SHT"));
 
   const att = store.latestAttempt("SHT-1")!;
   const r = await foundry.pm.accept(c.id);
