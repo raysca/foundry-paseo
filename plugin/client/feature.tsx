@@ -48,6 +48,7 @@ function Feature({ id }: { id: number }) {
 
 function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; projectKey: string }) {
   const act = useAct();
+  const [cancelling, setCancelling] = useState(false);
   const idx = STAGES.indexOf(f.stage);
   return (
     <Card>
@@ -66,7 +67,7 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
       <T muted size={12} mono>{f.branch} · head {short(f.head_sha)}</T>
       {row ? <Progress split={row.progress.split} total={row.progress.total} /> : null}
       {f.planning_error ? (
-        <Card style={{ borderColor: "#dc2626" }}>
+        <Card tone="danger">
           <T>{f.planning_error}</T>
           <Row><Btn label="Retry the planning turn" kind="primary" onPress={() => void act.run("feature.retry", { id: f.id })} /></Row>
         </Card>
@@ -74,9 +75,19 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
       <Row wrap>
         {f.status === "active" && f.stage !== "done" ? <Btn label="Pause" onPress={() => void act.run("feature.pause", { id: f.id })} /> : null}
         {f.status === "paused" ? <Btn label="Resume" kind="primary" onPress={() => void act.run("feature.resume", { id: f.id })} /> : null}
-        {f.status !== "cancelled" && f.stage !== "done" ? <Btn label="Cancel feature" kind="danger" onPress={() => void act.run("feature.cancel", { id: f.id })} /> : null}
+        {f.status !== "cancelled" && f.stage !== "done" ? <Btn label="Cancel feature" kind="danger" onPress={() => setCancelling(!cancelling)} /> : null}
         <Btn label="Ask the project manager" onPress={() => go(SCREEN.chat, { project: projectKey, feature: String(f.id) })} />
       </Row>
+      {cancelling && f.status !== "cancelled" ? (
+        // Cancelling can't be undone: say what it does and ask once more (BUGS UX6).
+        <Card tone="danger">
+          <T size={13}>Cancel {f.title}? No new task of it starts, and a planning turn in progress is stopped. Its branch, docs and tasks stay, but the feature can't be resumed.</T>
+          <Row>
+            <Btn label="Yes, cancel the feature" kind="danger" disabled={act.pending} onPress={async () => (await act.run("feature.cancel", { id: f.id }, "Feature cancelled")) && setCancelling(false)} />
+            <Btn label="Keep it" onPress={() => setCancelling(false)} />
+          </Row>
+        </Card>
+      ) : null}
     </Card>
   );
 }
@@ -153,6 +164,7 @@ function Docs({ s, f }: { s: State; f: any }) {
 function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
   const action = useRpc(actionRpc);
   const act = useAct();
+  const toast = useToast();
   const d = s.docs.find((x) => x.feature_id === f.id && x.kind === kind)!;
   const doc = useQuery({ queryKey: ["foundry-doc", f.id, kind, d.head_sha], queryFn: () => action({ action: "feature.doc", args: { id: f.id, kind } }) as Promise<any> });
   const [mode, setMode] = useState<"read" | "revise" | "edit" | "comment" | "history">("read");
@@ -165,11 +177,23 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
   const [text, setText] = useState("");
   const proposal = s.proposals.find((p) => p.feature_id === f.id && p.status === "proposed");
   const data = doc.data && !doc.data.error ? doc.data : null;
+  // A refusal because the doc moved since you read it is shown here, with the doc read again (BUGS UX8).
+  const [stale, setStale] = useState<string | null>(null);
   const approve = async () => {
     if (!data) return;
-    if (kind === "spec") await act.run("feature.approve_spec", { id: f.id, sha: data.sha });
-    else if (kind === "plan") await act.run("feature.approve_plan", { id: f.id, sha: data.sha });
-    else if (proposal) await act.run("feature.approve_tasks", { id: f.id, proposal: proposal.id, sha: data.sha, ...(quick ? { spec_sha: docOf("spec")?.head_sha, plan_sha: docOf("plan")?.head_sha } : {}) });
+    const r =
+      kind === "spec"
+        ? await act.attempt("feature.approve_spec", { id: f.id, sha: data.sha })
+        : kind === "plan"
+          ? await act.attempt("feature.approve_plan", { id: f.id, sha: data.sha })
+          : proposal
+            ? await act.attempt("feature.approve_tasks", { id: f.id, proposal: proposal.id, sha: data.sha, ...(quick ? { spec_sha: docOf("spec")?.head_sha, plan_sha: docOf("plan")?.head_sha } : {}) })
+            : {};
+    if (r.error && /^STALE_|^PROPOSAL_CHANGED$/.test(r.error.code)) {
+      setStale(r.error.message);
+      void doc.refetch();
+    } else if (r.error) toast.error(`${r.error.code}: ${r.error.message}`);
+    else setStale(null);
   };
   // The Quick flow is approved once, at the task list, naming the spec and plan SHAs shown here too.
   const quick = f.flow === "quick" && !["build", "verify", "ship", "done"].includes(f.stage);
@@ -241,6 +265,11 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
             <Btn label="Cancel" onPress={() => setMode("read")} />
           </Row>
         </>
+      ) : null}
+      {mode === "read" && stale ? (
+        <Card tone="warning">
+          <T size={13}>Not approved: {stale} It has been read again above; check it, then approve.</T>
+        </Card>
       ) : null}
       {mode === "read" ? (
         <Row wrap>

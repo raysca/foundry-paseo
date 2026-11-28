@@ -10,7 +10,7 @@ import { ScrollView, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { KIND_LABEL, LoopCanvas, stepSummary, type Step } from "./canvas";
 import { Editor } from "./editor";
-import { Badge, Btn, Card, Choice, DiffLines, Empty, Field, go, Page, Row, SCREEN, Section, T, Themed, useAct, useFoundry, type ActError } from "./kit";
+import { plural, when, Badge, Btn, Card, Choice, DiffLines, Empty, Field, go, Page, Row, SCREEN, Section, T, Themed, useAct, useFoundry, type ActError } from "./kit";
 
 export function LoopsScreen(props: PluginScreenProps) {
   return (
@@ -151,8 +151,8 @@ function LoopCard({ projectKey, project, l, isDefault, all }: { projectKey: stri
       ) : null}
       {l.invalid ? <T size={12}>⚠ {l.invalid.join(" ")}</T> : null}
       <T muted size={12}>
-        {pinnedTotal ? `${l.pinned.upcoming.length} waiting and ${l.pinned.running.length} running task(s) on it` : "No tasks on it"}
-        {l.latest ? ` · v${l.latest.n} ${l.latest.source === "built-in" ? "ships with Foundry" : `${l.latest.source === "editor" ? "published" : "from a file edit"}${l.latest.author ? ` by ${l.latest.author}` : ""}`} ${new Date(l.latest.created_at + (l.latest.created_at.endsWith("Z") ? "" : "Z")).toLocaleDateString()}` : ""}
+        {pinnedTotal ? `${plural(l.pinned.upcoming.length + l.pinned.running.length, "task")} on it (${l.pinned.upcoming.length} waiting, ${l.pinned.running.length} running)` : "No tasks on it"}
+        {l.latest ? ` · v${l.latest.n} ${l.latest.source === "built-in" ? "ships with Foundry" : `${l.latest.source === "editor" ? "published" : "from a file edit"}${l.latest.author ? ` by ${l.latest.author}` : ""}`} ${when(l.latest.created_at, "date")}` : ""}
         {l.latest?.note ? ` · ${l.latest.note}` : ""}
       </T>
       <Row wrap>
@@ -338,7 +338,7 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
         {g.read_only ? <Badge label="built-in, read only" /> : null}
         {g.archived ? <Badge label="archived" tone="warning" /> : null}
         {g.invalid ? <Badge label="invalid on base" tone="danger" /> : null}
-        {v ? <T muted size={12}>{steps.length} steps · {v.pinned.length} task(s) on this version · ran {v.attempts} attempt(s)</T> : null}
+        {v ? <T muted size={12}>{plural(steps.length, "step")} · {plural(v.pinned.length, "task")} on this version · ran {plural(v.attempts, "attempt")}</T> : null}
       </Row>
       {g.invalid ? <T size={13}>⚠ The file on base can't be used: {g.invalid.join(" ")}</T> : null}
       <Row wrap>
@@ -410,7 +410,7 @@ function History({ projectKey, name, versions, viewing, onView }: { projectKey: 
             <Badge label={v.source === "built-in" ? `built-in ${v.ref ?? ""}` : v.source === "editor" ? "published in Foundry" : "file edit on base"} />
             <T muted size={12}>
               {v.author ? `${v.author} · ` : ""}
-              {new Date(v.created_at + (v.created_at.endsWith("Z") ? "" : "Z")).toLocaleString()} · {v.steps} steps
+              {when(v.created_at)} · {v.steps} steps
               {v.pinned.length ? ` · on it: ${v.pinned.join(", ")}` : ""}
             </T>
           </Row>
