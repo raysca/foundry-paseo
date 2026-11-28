@@ -54,6 +54,10 @@ export function buildTools(f: Foundry): ToolSet {
         action_required: z.string().optional(),
         findings: z.array(z.object({ severity: z.enum(["low", "medium", "high"]), title: z.string(), evidence: z.string().optional() })).optional(),
         issue_key: z.string().optional(),
+        unverified: z
+          .array(z.string())
+          .optional()
+          .describe("Reviewer: gates the task needs that you could not run or that did not finish (for example: cargo clippy). A pass with any of these goes to the developer."),
       }),
       async execute(input, { agent }) {
         try {

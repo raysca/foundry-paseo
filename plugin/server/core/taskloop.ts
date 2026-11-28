@@ -67,6 +67,8 @@ interface VerdictInput {
   action_required?: string;
   findings?: { severity: string; title: string; evidence?: string }[];
   issue_key?: string;
+  /** Reviewer only: gates it couldn't run. A pass with any of them comes to you as REVIEW_UNVERIFIED. */
+  unverified?: string[];
 }
 
 const END_TURN_MESSAGE =
@@ -676,11 +678,14 @@ export class TaskLoop {
       i.acceptance ? `Acceptance criteria:\n${i.acceptance}` : "",
       f ? `The approved spec and plan are in ${featureDir(f.slug)}/.` : "",
       `Review commit ${a.head_sha} against ${baseRef}.`,
-      checkLines.length ? `Check results:\n${checkLines.join("\n")}` : "No checks ran for this task.",
+      checkLines.length
+        ? `Check results:\n${checkLines.join("\n")}`
+        : "No checks ran for this task: the project's paseo.json on base has no check scripts. Run the project's own gates (build, format, lint, tests) in the shell yourself before you pass.",
       shotLines.length ? `Screenshots from the page check (open them to see the pages as a user would):\n${shotLines.join("\n")}` : "",
       `Diff:\n\`\`\`diff\n${diff.slice(0, 40_000)}\n\`\`\``,
       step.prompt ?? "",
       "Work you notice outside this task goes to report_discovered_work, not into your findings.",
+      "You can run commands in the shell to verify the change. List any gate the task needs that you couldn't run in unverified: a pass with anything unverified comes to the developer instead of going on.",
       "Call report_verdict exactly once: pass, rework (with findings the builder must fix), fail, or human (with action_required). Do not edit files: anything you change is reset.",
     ]
       .filter(Boolean)
@@ -790,6 +795,9 @@ export class TaskLoop {
     if (a.builder_agent_id && v)
       void this.host.timeline(a.builder_agent_id, `foundry-verdict-${a.id}-${a.reworks}`, { step: "verdict", verdict: v.decision, summary: v.reason, sha: a.head_sha ?? "" });
 
+    // A reviewer that couldn't run gates the task needs hasn't verified it: you decide, not the loop.
+    if (v?.decision === "pass" && v.unverified?.length)
+      return this.endAttempt(a.id, "needs_human", { flag: "REVIEW_UNVERIFIED", detail: `The reviewer passed it but couldn't run: ${v.unverified.join(", ")}. ${v.reason}` });
     if (!v || v.decision === "pass") {
       if (!v) this.store.updateAttempt(a.id, { flag: "NO_REVIEW_VERDICT" });
       this.store.updateAttempt(a.id, { step_index: a.step_index + 1, step: "check" });
@@ -944,9 +952,9 @@ export class TaskLoop {
   private verdictFor(a: Attempt, role: "builder" | "reviewer"): { v: VerdictInput } | null {
     const rows = this.store.all<{ detail: string }>("SELECT detail FROM events WHERE kind='verdict' AND attempt_id=? ORDER BY id DESC", a.id);
     for (const r of rows) {
-      const d = parse<{ role?: string; decision?: string; reason?: string; step_index?: number; reworks?: number; fix_rounds?: number; findings?: VerdictInput["findings"]; action_required?: string | null }>(r.detail, {});
+      const d = parse<{ role?: string; decision?: string; reason?: string; step_index?: number; reworks?: number; fix_rounds?: number; findings?: VerdictInput["findings"]; action_required?: string | null; unverified?: string[] }>(r.detail, {});
       if (d.role !== role || d.step_index !== a.step_index || d.reworks !== a.reworks || d.fix_rounds !== a.fix_rounds) continue;
-      return { v: { decision: d.decision as VerdictInput["decision"], reason: d.reason ?? "", findings: d.findings ?? [], ...(d.action_required ? { action_required: d.action_required } : {}) } };
+      return { v: { decision: d.decision as VerdictInput["decision"], reason: d.reason ?? "", findings: d.findings ?? [], ...(d.action_required ? { action_required: d.action_required } : {}), ...(d.unverified?.length ? { unverified: d.unverified } : {}) } };
     }
     return null;
   }
@@ -1109,7 +1117,7 @@ export class TaskLoop {
       actor: "agent",
       issue: a.issue_key,
       attempt: a.id,
-      detail: { role: rec.role, decision: input.decision, reason: input.reason, head: a.head_sha, step_index: a.step_index, reworks: a.reworks, fix_rounds: a.fix_rounds, findings: input.findings ?? [], action_required: input.action_required ?? null },
+      detail: { role: rec.role, decision: input.decision, reason: input.reason, head: a.head_sha, step_index: a.step_index, reworks: a.reworks, fix_rounds: a.fix_rounds, findings: input.findings ?? [], action_required: input.action_required ?? null, unverified: (input.unverified ?? []).filter((x) => x.trim()) },
     });
     return { recorded: true, head_sha: a.head_sha };
   }
