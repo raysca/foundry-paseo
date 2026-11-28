@@ -86,7 +86,7 @@ export class FakeHost implements Host {
   behaviours: Partial<Record<Role, Behaviour>> = {};
   loop!: TurnEnds;
   workspaces = new Map<string, { path: string; purpose: string; branch: string }>();
-  agents = new Map<string, { role: Role; path: string; turns: number; messages: string[] }>();
+  agents = new Map<string, { role: Role; path: string; turns: number; messages: string[]; profile?: string | null }>();
   archived: string[] = [];
   notifications: { title: string; key: string }[] = [];
   timelineRows: TimelineData[] = [];
@@ -126,7 +126,7 @@ export class FakeHost implements Host {
       attempt_id: spec.attemptId ?? null,
       workspace_id: workspaceId,
     });
-    this.agents.set(spec.agentId, { role: spec.role, path, turns: 0, messages: [] });
+    this.agents.set(spec.agentId, { role: spec.role, path, turns: 0, messages: [], profile: spec.profile ?? null });
     this.turn(spec.agentId, spec.prompt);
     return { agentId: spec.agentId, workspaceId, path, branch };
   }

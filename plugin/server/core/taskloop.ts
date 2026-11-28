@@ -239,7 +239,8 @@ export class TaskLoop {
           place: { kind: "new-worktree", repo: project.repo, slug: key.toLowerCase(), fromRef, visible: true },
           prompt,
           title: `${key} ${i.title}`.slice(0, 80),
-          profile: i.profile,
+          // The task's own profile, else the one its loop's first agent step names, else foundry-builder.
+          profile: i.profile ?? (loop.steps.find((x) => x.kind === "agent") as Extract<LoopStep, { kind: "agent" }> | undefined)?.profile ?? null,
           issueKey: key,
           attemptId: a.id,
           featureId: i.feature_id,
@@ -381,6 +382,7 @@ export class TaskLoop {
         return; // a fix round is running, or the attempt ended
       }
       if (step.kind === "review") return this.startReview(a, step);
+      if (step.kind === "human") return this.startGate(a, step);
       // An agent step past the first is a later builder turn in the same session.
       this.store.updateAttempt(a.id, { step: "build" });
       const run = this.store.startRun("agent", { attempt: a.id, agent: a.builder_agent_id, sha: a.head_sha });
@@ -666,6 +668,7 @@ export class TaskLoop {
       await this.host.startAgent({
         agentId,
         role: "reviewer",
+        profile: step.profile ?? null,
         place: a.workspace_id ? { kind: "workspace", workspaceId: a.workspace_id } : { kind: "directory", path: a.worktree_path!, visible: true },
         prompt,
         title: `${i.key} review`,
@@ -677,6 +680,58 @@ export class TaskLoop {
     } catch (e) {
       this.endAttempt(a.id, "completed", { flag: "NO_REVIEWER", detail: `could not start the reviewer: ${String(e)}` });
     }
+  }
+
+  /** A human gate: the task waits for your sign-off at its current commit. Supervision doesn't time it. */
+  private startGate(a: Attempt, step: Extract<LoopStep, { kind: "human" }>) {
+    this.store.tx(() => {
+      this.store.updateAttempt(a.id, { step: "gate", waiting: "signoff" });
+      this.store.setIssueStatus(a.issue_key, "Awaiting_Human", "system", null, { gate: step.name, head: a.head_sha });
+      this.store.event("gate_waiting", { issue: a.issue_key, attempt: a.id, detail: { step: step.name, head: a.head_sha, prompt: step.prompt ?? null } });
+    });
+    void this.host.notify({ title: `${a.issue_key} needs your sign-off`, body: step.prompt ?? `Step "${step.name}" waits for you to sign off.`, key: `gate:${a.issue_key}`, screen: "board" });
+  }
+
+  /**
+   * Sign off a task waiting at a human gate, or reject it with a note. SHA-bound: the call names the commit
+   * you looked at (STALE_REVIEW if it moved). Reject sends the task back to the gate's back_to step as a
+   * rework (up to max_reworks, then it comes to you flagged GATE_REJECTED); with no back_to it comes to you.
+   */
+  async signOff(key: string, o: { decision: "approve" | "reject"; sha: string; note?: string }, actor: Actor = "you") {
+    if (actor !== "you") throw new FoundryError("TOOL_REFUSED", "Only you sign off a human gate");
+    const go = await this.locks.with(`attempt:${key}`, async () => {
+      const a = this.store.activeAttempts().find((x) => x.issue_key === key);
+      if (!a || a.step !== "gate") throw new FoundryError("NOT_AT_GATE", `${key} isn't waiting for a sign-off`);
+      if (a.head_sha !== o.sha) throw new FoundryError("STALE_REVIEW", `${key} is at ${a.head_sha?.slice(0, 10)}, not ${o.sha.slice(0, 10)}: look at it again`, { current: a.head_sha });
+      const loop = this.loopOf(a);
+      const step = loop.steps[a.step_index] as Extract<LoopStep, { kind: "human" }>;
+      const note = (o.note ?? "").trim();
+      if (o.decision === "reject" && !note) throw new FoundryError("FEEDBACK_REQUIRED", "Say what needs to change");
+      this.store.run("INSERT INTO reviews(attempt_id,actor,decision,head_sha,tree_sha,feedback) VALUES(?,?,?,?,?,?)", a.id, actor, o.decision === "approve" ? "signoff" : "reject", a.head_sha, a.tree_sha, note);
+      this.store.event(o.decision === "approve" ? "gate_signed_off" : "gate_rejected", { actor, issue: key, attempt: a.id, detail: { step: step.name, head: a.head_sha, note } });
+      if (o.decision === "approve") {
+        this.store.tx(() => {
+          this.store.updateAttempt(a.id, { waiting: null, step: "check", step_index: a.step_index + 1 });
+          this.store.setIssueStatus(key, "In_Progress", actor, null, { gate: step.name, signed_off: a.head_sha });
+        });
+        return { a, loop, then: "advance" as const };
+      }
+      const back = step.back_to ? stepIndex(loop, step.back_to) : -1;
+      if (back < 0 || a.reworks >= (step.max_reworks ?? 1)) {
+        this.store.updateAttempt(a.id, { waiting: null });
+        this.endAttempt(a.id, "needs_human", { flag: "GATE_REJECTED", detail: note });
+        return { a, loop, then: "ended" as const };
+      }
+      this.store.tx(() => {
+        this.store.updateAttempt(a.id, { waiting: null, reworks: a.reworks + 1, step: "build", step_index: back });
+        this.store.setIssueStatus(key, "In_Progress", actor, null, { gate: step.name, rejected: a.head_sha });
+      });
+      this.store.startRun("agent", { attempt: a.id, agent: a.builder_agent_id, sha: a.head_sha, detail: { rework: a.reworks + 1, gate: step.name } });
+      await this.sendBuilder(this.store.attempt(a.id)!, `The developer didn't sign off "${step.name}" at ${a.head_sha?.slice(0, 10)}:\n${note}\n\nFix this, then end your turn. Do not commit.`);
+      return { a, loop, then: "rework" as const };
+    });
+    if (go.then === "advance") await this.locks.with(`attempt:${key}`, () => this.advance(go.a.id, go.loop));
+    return { key, decision: o.decision, result: go.then, status: this.store.issue(key)!.status };
   }
 
   private async afterReview(a: Attempt, outcome: { kind: string }) {
@@ -1287,6 +1342,7 @@ export class TaskLoop {
   async recover() {
     for (const a of this.store.activeAttempts()) {
       this.store.run("UPDATE questions SET status='waiting' WHERE attempt_id=? AND status='live'", a.id);
+      if (a.step === "gate") continue; // still waiting for your sign-off
       if (a.step === "check") {
         // Checks are Foundry's own and safe to re-run.
         await this.locks.with(`attempt:${a.issue_key}`, () => this.advance(a.id, this.loopOf(a))).catch((e) =>

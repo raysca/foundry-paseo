@@ -69,6 +69,7 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
           </Row>
         ) : null}
       </Card>
+      {a && !a.ended_at && a.step === "gate" ? <SignOff issueKey={i.key} attempt={a} /> : null}
       <Questions questions={(r?.questions ?? []).filter((x: any) => x.status === "live" || x.status === "waiting")} />
       {i.status === "In_Review" && r ? (
         <Decide issueKey={i.key} head={r.head_sha} tree={r.tree_sha} flagged={i.flag === "SPEC_CHANGED"} quick={!i.feature_id} ship={parseJson<any>((s.ships ?? []).find((x: any) => x.key === `ship:issue:${i.key}`)?.value, null)} />
@@ -307,5 +308,31 @@ function LoopRow({ issue, attempt, versions }: { issue: any; attempt: any; versi
       </Row>
       {idle ? <LoopPick projectId={issue.project_id} value={issue.loop} onChange={(loop) => void act.run("issue.set_loop", { key: issue.key, loop })} /> : null}
     </View>
+  );
+}
+
+/**
+ * A human gate in the task's loop: it waits for you at its current commit. Sign off to continue the loop,
+ * or reject with a note to send it back for a rework. The diff below is what you're signing off.
+ */
+function SignOff({ issueKey, attempt }: { issueKey: string; attempt: any }) {
+  const act = useAct();
+  const [note, setNote] = useState("");
+  const loop = parseJson<any>(attempt.loop, null);
+  const step = loop?.steps?.[attempt.step_index];
+  return (
+    <Card>
+      <Row wrap>
+        <Badge label="waiting on your sign-off" tone="warning" />
+        <T bold>{step?.name ?? "sign-off"}</T>
+        <T muted size={12} mono>at {short(attempt.head_sha)}</T>
+      </Row>
+      {step?.prompt ? <T size={13}>{step.prompt}</T> : <T size={13}>Look over the change below, then sign off to continue the loop.</T>}
+      <Field value={note} onChange={setNote} placeholder="What needs to change (needed to reject)" multiline />
+      <Row>
+        <Btn label="Sign off" kind="primary" disabled={act.pending} onPress={() => void act.run("issue.signoff", { key: issueKey, decision: "approve", sha: attempt.head_sha, note }, "Signed off")} />
+        <Btn label="Reject" kind="danger" disabled={act.pending || !note.trim()} onPress={() => void act.run("issue.signoff", { key: issueKey, decision: "reject", sha: attempt.head_sha, note }, "Sent back")} />
+      </Row>
+    </Card>
   );
 }

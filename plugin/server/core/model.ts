@@ -115,7 +115,7 @@ export function assertTransition(from: IssueStatus, to: IssueStatus, actor: Acto
 
 // ---------- Attempts and runs ----------
 
-export type AttemptStep = "setup" | "build" | "check" | "fix" | "review" | "ended";
+export type AttemptStep = "setup" | "build" | "check" | "fix" | "review" | "gate" | "ended";
 export type AttemptOutcome = "passed" | "completed" | "rework" | "needs_human" | "failed";
 export type RunKind = "setup" | "agent" | "fix" | "check" | "review" | "plan" | "pm" | "verify";
 export type RunStatus = "running" | "passed" | "failed" | "completed" | "canceled" | "needs_human";

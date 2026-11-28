@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { KIND_LABEL, LoopCanvas, type Step } from "./canvas";
-import { Badge, Btn, Card, Choice, DiffLines, Field, go, Row, SCREEN, Section, T, useAct, useColors } from "./kit";
+import { Badge, Btn, Card, Choice, DiffLines, Field, go, Row, SCREEN, Section, T, useAct, useColors, useFoundry } from "./kit";
 import { useBaseWrite, useLoopQuery } from "./loops";
 
 /** Step kinds the palette adds, with their starting fields. */
@@ -14,6 +14,7 @@ export const PALETTE: { kind: string; make: (steps: Step[]) => Step }[] = [
   { kind: "repro", make: (steps) => ({ kind: "repro", name: fresh(steps, "repro") }) },
   { kind: "page", make: (steps) => ({ kind: "page", name: fresh(steps, "pages") }) },
   { kind: "review", make: (steps) => ({ kind: "review", name: fresh(steps, "review"), back_to: lastAgent(steps), max_reworks: 1 }) },
+  { kind: "human", make: (steps) => ({ kind: "human", name: fresh(steps, "sign-off"), back_to: lastAgent(steps), max_reworks: 1 }) },
 ];
 
 function fresh(steps: Step[], base: string) {
@@ -240,6 +241,14 @@ function Properties({ step, steps, i, errors, onChange }: { step: Step; steps: S
       <Prop label="Name" hint="Lower case words; reviews name the step they send back to.">
         <Field value={name} onChange={(t) => (setName(t), onChange({ name: t }))} mono />
       </Prop>
+      {(step.kind === "agent" && steps.findIndex((x) => x.kind === "agent") === i) || step.kind === "review" ? (
+        <ProfilePick value={step.profile} role={step.kind === "agent" ? "builder" : "reviewer"} onChange={(v) => onChange({ profile: v })} />
+      ) : null}
+      {step.kind === "human" ? (
+        <Prop label="Prompt: what you check before signing off (shown on the sign-off card)">
+          <Field value={prompt} onChange={(t) => (setPrompt(t), onChange({ prompt: t || undefined }))} multiline />
+        </Prop>
+      ) : null}
       {step.kind === "agent" || step.kind === "review" ? (
         <Prop label={step.kind === "agent" ? "Prompt: the work domain the builder gets on top of the task" : "Prompt: what the reviewer checks besides the task"}>
           <Field value={prompt} onChange={(t) => (setPrompt(t), onChange({ prompt: t || undefined }))} multiline />
@@ -283,9 +292,9 @@ function Properties({ step, steps, i, errors, onChange }: { step: Step; steps: S
           <NumberField label="Timeout (minutes)" value={step.timeout_minutes} onChange={(v) => onChange({ timeout_minutes: v })} />
         </>
       ) : null}
-      {step.kind === "review" ? (
+      {step.kind === "review" || step.kind === "human" ? (
         <>
-          <Prop label="On rework, send back to">
+          <Prop label={step.kind === "review" ? "On rework, send back to" : "On reject, send back to"}>
             {agents.length ? <Choice value={step.back_to ?? ""} onChange={(v) => onChange({ back_to: v || undefined })} options={[{ value: "", label: "nowhere (comes to you)" }, ...agents.map((a) => ({ value: a, label: a }))]} /> : <T size={12}>Add an agent step before this one.</T>}
           </Prop>
           <NumberField label="Max reworks" value={step.max_reworks} onChange={(v) => onChange({ max_reworks: v })} />
@@ -361,5 +370,17 @@ function Publish({ projectKey, name, base, pinnedElsewhere, onRebase, onDone, on
         <Btn label="Cancel" onPress={onDone} />
       </Row>
     </Card>
+  );
+}
+
+/** The Paseo profile a step's agent runs on: the role's own (foundry-builder or foundry-reviewer) by default. */
+function ProfilePick({ value, role, onChange }: { value: string | undefined; role: "builder" | "reviewer"; onChange: (v: string | undefined) => void }) {
+  const s = useFoundry().data;
+  const profiles: { id: string; name: string; provider: string; model: string | null }[] = s?.setup?.profiles ?? [];
+  const known = !value || profiles.some((p) => p.id === value);
+  return (
+    <Prop label="Paseo profile (executor and model)" hint={known ? `Empty: foundry-${role}. A task's own profile wins.` : `No Paseo profile "${value}" on this daemon: the step would run on foundry-${role}.`}>
+      <Choice value={value ?? ""} onChange={(v) => onChange(v || undefined)} options={[{ value: "", label: `foundry-${role}` }, ...profiles.filter((p) => p.id !== `foundry-${role}`).map((p) => ({ value: p.id, label: `${p.name}${p.model ? ` (${p.model})` : ""}` })), ...(known ? [] : [{ value: value!, label: `${value} (missing)` }])]} />
+    </Prop>
   );
 }
