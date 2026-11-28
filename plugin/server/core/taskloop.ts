@@ -72,7 +72,6 @@ const END_TURN_MESSAGE =
 
 export class TaskLoop {
   private liveQuestions = new Map<number, (answer: string | null) => void>();
-  private verdicts = new Map<number, { role: "builder" | "reviewer"; v: VerdictInput }>();
   private watched = new Map<number, Watched>();
   private supervising = false;
   private ticking = false;
@@ -335,9 +334,8 @@ export class TaskLoop {
       const reason: ReasonCode = outcome.kind === "canceled" ? "INTERRUPTED" : "AGENT_ERROR";
       return this.endAttempt(a.id, "failed", { reason, detail: `builder turn ${outcome.kind}${outcome.message ? `: ${outcome.message}` : ""}` });
     }
-    const bv = this.verdicts.get(a.id);
-    if (bv?.role === "builder") {
-      this.verdicts.delete(a.id);
+    const bv = this.verdictFor(a, "builder");
+    if (bv) {
       if (bv.v.decision === "fail") return this.endAttempt(a.id, "failed", { reason: "AGENT_ERROR", detail: `builder: ${bv.v.reason}` });
       if (bv.v.decision === "human") return this.endAttempt(a.id, "needs_human", { flag: "BUILDER_NEEDS_HUMAN", detail: bv.v.action_required ?? bv.v.reason });
     }
@@ -754,9 +752,7 @@ export class TaskLoop {
     }
     const loop = this.loopOf(a);
     const step = loop.steps[a.step_index] as Extract<LoopStep, { kind: "review" }>;
-    const got = this.verdicts.get(a.id);
-    this.verdicts.delete(a.id);
-    const v = got?.role === "reviewer" ? got.v : null;
+    const v = this.verdictFor(a, "reviewer")?.v ?? null;
     if (v)
       this.store.run(
         "INSERT INTO reviews(attempt_id,actor,decision,head_sha,tree_sha,feedback,findings) VALUES(?,?,?,?,?,?,?)",
@@ -918,10 +914,36 @@ export class TaskLoop {
     await this.tick();
   }
 
-  /** The turn that just ended is one Foundry stopped for running too long or going silent. */
+  /**
+   * The verdict reported for the attempt's current round (its step, rework and fix round), by role. It
+   * lives in the events table, so it survives a reload between report_verdict and the turn's end.
+   */
+  private verdictFor(a: Attempt, role: "builder" | "reviewer"): { v: VerdictInput } | null {
+    const rows = this.store.all<{ detail: string }>("SELECT detail FROM events WHERE kind='verdict' AND attempt_id=? ORDER BY id DESC", a.id);
+    for (const r of rows) {
+      const d = parse<{ role?: string; decision?: string; reason?: string; step_index?: number; reworks?: number; fix_rounds?: number; findings?: VerdictInput["findings"]; action_required?: string | null }>(r.detail, {});
+      if (d.role !== role || d.step_index !== a.step_index || d.reworks !== a.reworks || d.fix_rounds !== a.fix_rounds) continue;
+      return { v: { decision: d.decision as VerdictInput["decision"], reason: d.reason ?? "", findings: d.findings ?? [], ...(d.action_required ? { action_required: d.action_required } : {}) } };
+    }
+    return null;
+  }
+
+  /**
+   * The turn that just ended is one Foundry stopped for running too long or going silent. The stop is
+   * also recorded (a turn_timeout event after the turn's run started), so a reload between the stop and
+   * the turn's end still ends it as a timeout rather than taking its work as a finished step.
+   */
   private stoppedTurn(a: Attempt, agentId: string) {
     for (const w of this.watched.values()) if (w.attemptId === a.id && w.agentId === agentId && w.stopping) return w.stopping;
-    return null;
+    const run = this.store.get<{ started_at: string }>("SELECT started_at FROM runs WHERE attempt_id=? AND agent_id=? AND status='running' ORDER BY id DESC LIMIT 1", a.id, agentId);
+    if (!run) return null;
+    const e = this.store.get<{ detail: string }>(
+      "SELECT detail FROM events WHERE kind='turn_timeout' AND attempt_id=? AND at>=? AND json_extract(detail,'$.agent')=? ORDER BY id DESC LIMIT 1",
+      a.id,
+      run.started_at,
+      agentId,
+    );
+    return e ? { at: 0, why: parse<{ why?: string }>(e.detail, {}).why ?? "the turn was stopped" } : null;
   }
 
   private endStopped(a: Attempt, why: string) {
@@ -1054,8 +1076,18 @@ export class TaskLoop {
     if (a.ended_at) throw new FoundryError("TOOL_REFUSED", "This attempt has ended");
     if (rec.role === "reviewer" && a.reviewer_agent_id !== agentId) throw new FoundryError("TOOL_REFUSED", "Only this attempt's reviewer can report its verdict");
     if (input.decision === "human" && !input.action_required) throw new FoundryError("VERDICT_INVALID", "A human verdict needs action_required");
-    this.verdicts.set(a.id, { role: rec.role, v: input });
-    this.store.event("verdict", { actor: "agent", issue: a.issue_key, attempt: a.id, detail: { role: rec.role, decision: input.decision, reason: input.reason, head: a.head_sha } });
+    // A verdict belongs to the step it was asked for: a reviewer only during its review, a builder only
+    // during its own turn, and once per round. A late or repeated report is refused, not recorded.
+    if (rec.role === "reviewer" && a.step !== "review") throw new FoundryError("TOOL_REFUSED", "The review this verdict was for is over");
+    if (rec.role === "builder" && a.step !== "build" && a.step !== "fix") throw new FoundryError("TOOL_REFUSED", "report_verdict is for your own turn; this one is over");
+    if (this.verdictFor(a, rec.role)) throw new FoundryError("TOOL_REFUSED", "You already reported a verdict for this round; it stands");
+    // Recorded in the store (not in memory), so a reload between the report and the turn's end keeps it.
+    this.store.event("verdict", {
+      actor: "agent",
+      issue: a.issue_key,
+      attempt: a.id,
+      detail: { role: rec.role, decision: input.decision, reason: input.reason, head: a.head_sha, step_index: a.step_index, reworks: a.reworks, fix_rounds: a.fix_rounds, findings: input.findings ?? [], action_required: input.action_required ?? null },
+    });
     return { recorded: true, head_sha: a.head_sha };
   }
 
