@@ -90,8 +90,12 @@ export function useAct() {
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["foundry-state"] }),
   });
+  const running = m.isPending ? m.variables?.name ?? null : null;
   return {
+    /** Any action of this screen part is running: other buttons wait, so two actions never race. */
     pending: m.isPending,
+    /** This action is the one running, for the button that started it to say so (BUGS U9). */
+    busy: (name: string) => running === name,
     /** Like run, but hands a refusal back instead of showing it. */
     attempt: async (name: string, args: Record<string, unknown> = {}): Promise<{ result?: any; error?: ActError }> => {
       try {
@@ -115,6 +119,29 @@ export function useAct() {
     },
   };
 }
+
+/**
+ * Milliseconds since the epoch for a time Foundry stores: SQLite's "YYYY-MM-DD HH:MM:SS" (UTC, no zone) or
+ * an ISO string. Mixed formats compare wrongly as strings, so sort by this (BUGS U2). NaN if unreadable.
+ */
+export function epoch(ts: string | null | undefined): number {
+  if (!ts) return NaN;
+  const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(ts) ? `${ts.replace(" ", "T")}Z` : ts;
+  return Date.parse(iso);
+}
+
+/** The one way a time is shown: "time" (14:05), "date" (28 Nov) or "full" (28 Nov, 14:05), in local time. */
+export function when(ts: string | null | undefined, style: "time" | "date" | "full" = "full"): string {
+  const ms = epoch(ts);
+  if (Number.isNaN(ms)) return ts ?? "";
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const date = d.toLocaleDateString([], { day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
+  return style === "time" ? time : style === "date" ? date : `${date}, ${time}`;
+}
+
+/** "1 task", "3 tasks". */
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export const parseJson = <T,>(v: unknown, fallback: T): T => {
   if (typeof v !== "string") return (v as T) ?? fallback;
@@ -161,9 +188,11 @@ export function Section({ title, trailing, children }: { title: string; trailing
   );
 }
 
-export function Card({ children, onPress, style }: { children: ReactNode; onPress?: () => void; style?: ViewStyle }) {
+/** A card; `tone` borders it in the theme's colour for a warning or a failure (no fixed colours: BUGS U11). */
+export function Card({ children, onPress, style, tone }: { children: ReactNode; onPress?: () => void; style?: ViewStyle; tone?: "warning" | "danger" }) {
   const c = useColors();
-  const box: ViewStyle = { backgroundColor: c.surface1, borderColor: c.border, borderWidth: 1, borderRadius: 8, padding: 12, gap: 6, ...style };
+  const border = tone === "danger" ? c.statusDanger : tone === "warning" ? c.statusWarning : c.border;
+  const box: ViewStyle = { backgroundColor: c.surface1, borderColor: border, borderWidth: 1, borderRadius: 8, padding: 12, gap: 6, ...style };
   return onPress ? (
     <Pressable onPress={onPress} style={box}>
       {children}
@@ -299,9 +328,11 @@ export function Empty({ text }: { text: string }) {
 /** A unified diff, coloured line by line. */
 export function DiffLines({ diff, max = 4000 }: { diff: string; max?: number }) {
   const c = useColors();
+  const lines = diff.split("\n");
+  const cut = lines.length - max;
   return (
     <View style={{ backgroundColor: c.surface0, borderColor: c.border, borderWidth: 1, borderRadius: 6, padding: 8 }}>
-      {diff.split("\n").slice(0, max).map((line, n) => {
+      {lines.slice(0, max).map((line, n) => {
         const color = line.startsWith("+") && !line.startsWith("+++") ? c.statusSuccess : line.startsWith("-") && !line.startsWith("---") ? c.statusDanger : line.startsWith("@@") ? c.accent : line.startsWith("diff ") ? c.foreground : c.foregroundMuted;
         return (
           <Text key={n} selectable style={{ color, fontFamily: "monospace", fontSize: 12, fontWeight: line.startsWith("diff ") ? "600" : "400" }}>
@@ -309,6 +340,8 @@ export function DiffLines({ diff, max = 4000 }: { diff: string; max?: number }) 
           </Text>
         );
       })}
+      {/* A long diff is cut; say so instead of ending mid-file as if that were all (BUGS U6). */}
+      {cut > 0 ? <Text style={{ color: c.statusWarning, fontSize: 12, fontStyle: "italic", marginTop: 4 }}>… {plural(cut, "more line")} not shown. Open the branch in Paseo for the whole diff.</Text> : null}
     </View>
   );
 }
@@ -345,8 +378,7 @@ export function SupervisionBadges({ issue, attempt }: { issue: any; attempt?: an
   if (attempt && !attempt.ended_at && attempt.waiting === "permission") out.push(<Badge key="perm" label="waiting on permission in Paseo" tone="warning" />);
   if (attempt && !attempt.ended_at && attempt.waiting === "signoff") out.push(<Badge key="gate" label="waiting on your sign-off" tone="warning" />);
   if (issue.retry_at) {
-    const at = new Date(issue.retry_at);
-    out.push(<Badge key="retry" label={`retry ${issue.retries + 1} at ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`} tone="info" />);
+    out.push(<Badge key="retry" label={`retry ${issue.retries + 1} at ${when(issue.retry_at, "time")}`} tone="info" />);
   }
   return out.length ? <>{out}</> : null;
 }

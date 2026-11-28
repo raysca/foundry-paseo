@@ -5,10 +5,10 @@ import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
 import { Loading, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Image, Text, View } from "react-native";
+import { AppState, Image, Text, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { LoopCanvas } from "./canvas";
-import { Badge, Btn, Card, Choice, Field, go, LoopPick, SupervisionBadges, Page, parseJson, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useFoundry, DiffLines } from "./kit";
+import { epoch, when, Badge, Btn, Card, Choice, Field, go, LoopPick, SupervisionBadges, Page, parseJson, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useFoundry, DiffLines } from "./kit";
 
 export function IssueScreen(props: PluginScreenProps) {
   return (
@@ -30,6 +30,9 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
     queryKey: ["foundry-review", issueKey, i?.status, a?.head_sha, a?.step],
     queryFn: () => action({ action: "issue.review", args: { key: issueKey } }) as Promise<any>,
     enabled: !!i,
+    // Runs and events change inside a step (a check finishing, a fix round): read them again while the
+    // attempt runs and the app is in front (BUGS U3).
+    refetchInterval: () => (a && !a.ended_at && AppState.currentState === "active" ? 4000 : false),
   });
   if (!q.data) return <Loading />;
   if (!i) return <Page><T>No task {issueKey}.</T></Page>;
@@ -160,9 +163,11 @@ function Decide({ issueKey, head, tree, flagged, quick, ship }: { issueKey: stri
       ) : null}
       {refused ? <T size={13}>{refused}</T> : null}
       <Field value={feedback} onChange={setFeedback} placeholder="Feedback (needed for rework, optional for accept)" multiline />
+      {/* Why "Send back" is greyed out, and what the note is for (BUGS UX7). */}
+      {!feedback.trim() ? <T muted size={12}>To send it back, say what to change: the builder gets your note and makes the changes in the same session. Accept keeps the note with its review.</T> : null}
       <Row wrap>
-        <Btn label={flagged ? `Accept ${short(head)} as is` : `Accept ${short(head)}`} kind="primary" disabled={act.pending || ship?.sha === head} onPress={() => void accept()} />
-        <Btn label="Send back for rework" disabled={!feedback.trim() || act.pending} onPress={async () => (await act.run("issue.rework", { key: issueKey, head_sha: head, tree_sha: tree, feedback })) && setFeedback("")} />
+        <Btn label={act.busy("issue.accept") ? "Accepting…" : flagged ? `Accept ${short(head)} as is` : `Accept ${short(head)}`} kind="primary" disabled={act.pending || ship?.sha === head} onPress={() => void accept()} />
+        <Btn label={act.busy("issue.rework") ? "Sending back…" : "Send back for rework"} disabled={!feedback.trim() || act.pending} onPress={async () => (await act.run("issue.rework", { key: issueKey, head_sha: head, tree_sha: tree, feedback })) && setFeedback("")} />
       </Row>
     </Card>
   );
@@ -208,7 +213,7 @@ function Supervision({ events }: { events: any[] }) {
     <View style={{ gap: 2 }}>
       {rows.map((e) => (
         <T key={e.id} muted size={12}>
-          {e.kind === "turn_timeout" ? `Stopped a turn: ${e.detail.why}.` : e.kind === "agent_killed" ? "The agent didn't stop when interrupted, so Foundry stopped it." : `Automatic retry ${e.detail.retry} of ${e.detail.of} after ${e.detail.reason}.`} {e.at}
+          {e.kind === "turn_timeout" ? `Stopped a turn: ${e.detail.why}.` : e.kind === "agent_killed" ? "The agent didn't stop when interrupted, so Foundry stopped it." : `Automatic retry ${e.detail.retry} of ${e.detail.of} after ${e.detail.reason}.`} {when(e.at)}
         </T>
       ))}
     </View>
@@ -224,7 +229,7 @@ function Verdicts({ events }: { events: any[] }) {
         <Card key={e.id}>
           <Row wrap>
             <Badge label={`${e.detail.role}: ${e.detail.decision}`} tone={e.detail.decision === "pass" ? "success" : e.detail.decision === "human" ? "warning" : "danger"} />
-            <T muted size={12} mono>{short(e.detail.head)} · {e.at}</T>
+            <T muted size={12} mono>{short(e.detail.head)} · {when(e.at)}</T>
           </Row>
           {e.detail.reason ? <T size={13}>{e.detail.reason}</T> : null}
         </Card>
@@ -336,7 +341,7 @@ function Replay({ attempt, runs, events }: { attempt: any; runs: any[]; events: 
     ...events
       .filter((e) => GATE[e.kind] && e.attempt_id === attempt.id)
       .map((e) => ({ at: e.at as string, key: `e${e.id}`, label: GATE[e.kind]![0], tone: GATE[e.kind]![1], text: [e.detail?.step, e.detail?.outcome, e.detail?.note ?? e.detail?.reason].filter(Boolean).join(" · "), sha: (e.detail?.head ?? null) as string | null })),
-  ].sort((p, q) => (p.at < q.at ? -1 : p.at > q.at ? 1 : rank(p) - rank(q) || (p.key < q.key ? -1 : 1)));
+  ].sort((p, q) => epoch(p.at) - epoch(q.at) || rank(p) - rank(q) || (p.key < q.key ? -1 : 1));
   if (!rows.length) return null;
   return (
     <Section title={`Replay: attempt ${attempt.n}`}>
@@ -346,7 +351,7 @@ function Replay({ attempt, runs, events }: { attempt: any; runs: any[]; events: 
           <Badge label={x.label} tone={x.tone as any} />
           <T size={13}>{x.text}</T>
           {x.sha ? <T muted size={12} mono>{short(x.sha)}</T> : null}
-          <T muted size={11}>{x.at.slice(11)}</T>
+          <T muted size={11}>{when(x.at, "time")}</T>
         </Row>
       ))}
     </Section>
@@ -372,7 +377,7 @@ function SignOff({ issueKey, attempt }: { issueKey: string; attempt: any }) {
       {step?.prompt ? <T size={13}>{step.prompt}</T> : <T size={13}>Look over the change below, then sign off to continue the loop.</T>}
       <Field value={note} onChange={setNote} placeholder="What needs to change (needed to reject)" multiline />
       <Row>
-        <Btn label="Sign off" kind="primary" disabled={act.pending} onPress={() => void act.run("issue.signoff", { key: issueKey, decision: "approve", sha: attempt.head_sha, note }, "Signed off")} />
+        <Btn label={act.busy("issue.signoff") ? "Sending…" : "Sign off"} kind="primary" disabled={act.pending} onPress={() => void act.run("issue.signoff", { key: issueKey, decision: "approve", sha: attempt.head_sha, note }, "Signed off")} />
         <Btn label="Reject" kind="danger" disabled={act.pending || !note.trim()} onPress={() => void act.run("issue.signoff", { key: issueKey, decision: "reject", sha: attempt.head_sha, note }, "Sent back")} />
       </Row>
     </Card>

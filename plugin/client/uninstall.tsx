@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
+import { plural } from "./kit";
 
 type Leftovers = {
   workspaces: string[];
@@ -52,7 +53,7 @@ export function BeforeUninstall() {
         label={msg.stop ?? (l.workspaces.length ? `${l.workspaces.length} Paseo workspaces made by Foundry. Stopping archives them; Paseo removes their worktrees.` : "No Foundry workspaces.")}
         actionLabel="Stop all Foundry work"
         disabled={!l.workspaces.length}
-        onPress={() => run("stop", "uninstall.stop_work", {}, (r) => `Archived ${r.archived.length} workspaces${r.failed.length ? `; ${r.failed.length} couldn't be archived` : ""}.`)}
+        onPress={() => run("stop", "uninstall.stop_work", {}, (r) => `Archived ${plural(r.archived.length, "workspace")}${r.failed.length ? `; ${r.failed.length} couldn't be archived` : ""}.`)}
       />
       <SettingsAction
         label={
@@ -63,7 +64,7 @@ export function BeforeUninstall() {
               ? `Foundry's profiles were changed since it added them, so they stay: ${edited.map((p) => p.id).join(", ")}.`
               : "No profiles added by Foundry.")
         }
-        actionLabel={`Remove ${removable.length} profiles`}
+        actionLabel={`Remove ${plural(removable.length, "profile")}`}
         disabled={!removable.length}
         onPress={() => run("profiles", "uninstall.remove_profiles", { ids: removable.map((p) => p.id) }, (r) => `Removed ${r.removed.join(", ") || "nothing"}.`)}
       />
@@ -87,7 +88,7 @@ export function BeforeUninstall() {
       />
       <SettingsInput label={`Type ${name} to confirm deleting Foundry's data`} placeholder={name} onChangeText={setTyped} />
       <SettingsAction
-        label={msg.data ?? `Foundry's data: ${l.data.home} (${l.data.files.length} files, ${size(total)}).`}
+        label={msg.data ?? `Foundry's data: ${l.data.home} (${plural(l.data.files.length, "file")}, ${size(total)}).`}
         actionLabel="Delete Foundry's data"
         disabled={typed !== name}
         onPress={() => run("data", "uninstall.delete_data", { confirm: typed, keepBackup }, (r) => `Deleted.${r.backup ? ` Final copy: ${r.backup}.` : ""} Now uninstall Foundry in Paseo's plugin settings.`)}

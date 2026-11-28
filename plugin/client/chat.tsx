@@ -4,7 +4,7 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Loading, Markdown, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { View } from "react-native";
-import { Badge, Btn, Card, Choice, Field, go, Page, parseJson, Row, SCREEN, T, Themed, useAct, useColors, useFoundry, type State } from "./kit";
+import { when, Badge, Btn, Card, Choice, Field, go, Page, parseJson, Row, SCREEN, T, Themed, useAct, useColors, useFoundry, type State } from "./kit";
 
 export function ChatScreen(props: PluginScreenProps) {
   return (
@@ -72,7 +72,7 @@ function Message({ m, s }: { m: any; s: State }) {
   const card = m.card_id ? s.cards.find((x) => x.id === m.card_id) : null;
   return (
     <View style={{ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "85%", gap: 6 }}>
-      <T muted size={11}>{mine ? "You" : m.role === "pm" ? "Project manager" : "Foundry"} · {m.created_at}</T>
+      <T muted size={11}>{mine ? "You" : m.role === "pm" ? "Project manager" : "Foundry"} · {when(m.created_at)}</T>
       <View style={{ backgroundColor: mine ? c.surface2 : c.surface1, borderColor: c.border, borderWidth: 1, borderRadius: 8, padding: 10 }}>
         {mine ? <T>{m.text}</T> : <Markdown>{m.text}</Markdown>}
       </View>
