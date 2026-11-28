@@ -12,6 +12,7 @@ export const CHANGES: Change[] = [
     version: "0.6.0",
     notes: [
       "Loops are versioned: Foundry keeps every version of each loop (built-in or in .foundry/loops), and a task keeps the version it was planned with. Editing or deleting a loop file no longer changes what an upcoming task runs; changing a task's loop moves it to that loop's latest version. Tasks you already have keep the version on base when you update.",
+      "The Loops library (Loops on the project page): every loop with its steps, version, the tasks on it and any draft. Open one to see it on a canvas with its history and the changes between versions. Duplicate a loop to make your own; archive one to take it out of every picker while the tasks on it finish. Deleting a loop that tasks still use is refused until you move them or archive it.",
     ],
   },
   {

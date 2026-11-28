@@ -78,19 +78,15 @@ function Home({ projectKey }: { projectKey?: string }) {
   );
 }
 
-/** The loop this project's tasks run when they name none, and any loop file on base that doesn't validate. */
+/** The project's loops: its default, a warning for a loop file that doesn't validate, and the library. */
 function DefaultLoop({ project }: { project: any }) {
-  const act = useAct();
   const loops = useLoops(project.id);
+  const n = loops.data?.loops.length;
   return (
     <View style={{ gap: 4 }}>
       <Row wrap>
-        <T muted size={13}>Tasks run on, by default:</T>
-        <Choice
-          value={project.default_loop ?? "backend"}
-          onChange={(loop) => void act.run("project.set_default_loop", { id: project.id, loop }).then(() => loops.refetch())}
-          options={(loops.data?.loops ?? [{ name: "backend", source: "built-in" }]).map((l) => ({ value: l.name, label: l.source === "project" ? `${l.name} (project)` : l.name }))}
-        />
+        <T muted size={13}>Tasks run on {project.default_loop ?? "backend"} by default{n ? `, out of ${n} loops` : ""}.</T>
+        <Btn label="Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />
       </Row>
       {(loops.data?.invalid ?? []).map((x) => (
         <T key={x.name} size={12}>⚠ .foundry/loops/{x.name}.yaml can't be used: {x.errors.join(" ")}</T>

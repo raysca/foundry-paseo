@@ -1,0 +1,396 @@
+// The Loops library and a loop's page (the loop designer). The library lists a project's loops with their
+// latest version, the tasks pinned to them and any draft; it duplicates, archives and deletes them, with the
+// protection the store enforces (built-ins read only, a loop in use can't be deleted). A loop's page shows
+// a version on the canvas, its steps, its YAML and its history with diffs.
+import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { useRpc } from "@getpaseo/plugin/client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { ScrollView, View } from "react-native";
+import { actionRpc } from "../shared/rpc";
+import { KIND_LABEL, LoopCanvas, stepSummary, type Step } from "./canvas";
+import { Badge, Btn, Card, Choice, DiffLines, Empty, Field, go, Page, Row, SCREEN, Section, T, Themed, useAct, useFoundry, type ActError } from "./kit";
+
+export function LoopsScreen(props: PluginScreenProps) {
+  return (
+    <Themed theme={props.theme}>
+      <ScrollView>{props.params.loop ? <LoopPage projectKey={props.params.project!} name={props.params.loop} /> : <Library projectKey={props.params.project!} />}</ScrollView>
+    </Themed>
+  );
+}
+
+/** A read-only loop action, cached and refreshed with the state. */
+export function useLoopQuery<T>(action: string, args: Record<string, unknown>, enabled = true) {
+  const rpc = useRpc(actionRpc);
+  return useQuery({
+    queryKey: ["foundry-loop", action, args],
+    enabled,
+    refetchInterval: 4000,
+    queryFn: async () => {
+      const r = (await rpc({ action, args })) as any;
+      if (r && typeof r === "object" && r.error) throw Object.assign(new Error(r.error.message), { code: r.error.code });
+      return r as T;
+    },
+  });
+}
+
+/**
+ * Run a loop action that writes to base. When base is checked out in your checkout, it asks before
+ * committing there (BASE_CHECKED_OUT), then runs it again with confirm.
+ */
+export function useBaseWrite() {
+  const act = useAct();
+  const qc = useQueryClient();
+  const [ask, setAsk] = useState<{ path: string; retry: () => Promise<void> } | null>(null);
+  const run = async (name: string, args: Record<string, unknown>, done?: (r: any) => void, refused?: (e: ActError) => boolean) => {
+    const r = await act.attempt(name, args);
+    void qc.invalidateQueries({ queryKey: ["foundry-loop"] });
+    void qc.invalidateQueries({ queryKey: ["foundry-loops"] });
+    if (r.error?.code === "BASE_CHECKED_OUT") {
+      setAsk({ path: String((r.error.details as any)?.path ?? "your checkout"), retry: async () => (setAsk(null), run(name, { ...args, confirm: true }, done, refused)) });
+      return;
+    }
+    if (r.error) {
+      if (!refused?.(r.error)) await act.run(name, args); // shows the refusal as a toast
+      return;
+    }
+    done?.(r.result);
+  };
+  const confirm = ask ? (
+    <Card>
+      <T size={13}>Base is checked out at {ask.path}. Foundry will commit the loop change there (your checkout has no uncommitted changes).</T>
+      <Row>
+        <Btn label="Commit there" kind="primary" onPress={() => void ask.retry()} />
+        <Btn label="Cancel" onPress={() => setAsk(null)} />
+      </Row>
+    </Card>
+  ) : null;
+  return { run, confirm, pending: act.pending };
+}
+
+interface LoopRow {
+  name: string;
+  source: "built-in" | "project";
+  archived: boolean;
+  invalid: string[] | null;
+  latest: { id: number; n: number; source: string; author: string | null; note: string; created_at: string } | null;
+  steps: { kind: string; name: string }[];
+  pinned: { upcoming: string[]; running: string[] };
+  draft: { status: string; base_version_id: number | null; updated_at: string; pr: { url: string; number: number } | null } | null;
+}
+
+// ---------- the library ----------
+function Library({ projectKey }: { projectKey: string }) {
+  const s = useFoundry().data;
+  const project = s?.projects.find((p) => p.key === projectKey);
+  const list = useLoopQuery<{ default: string; loops: LoopRow[]; new: { name: string; status: string; updated_at: string; pr: any }[] }>("loop.list", { project: projectKey }, !!project);
+  const [filter, setFilter] = useState<"active" | "archived" | "invalid">("active");
+  const [adding, setAdding] = useState(false);
+  if (!project) return <Page><T>{s ? `No Foundry project ${projectKey}.` : "Loading…"}</T></Page>;
+  const loops = list.data?.loops ?? [];
+  const shown = loops.filter((l) => (filter === "invalid" ? l.invalid : filter === "archived" ? l.archived : !l.archived && !l.invalid));
+  return (
+    <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: project.name, onPress: () => go(SCREEN.home, { project: project.key }) }, { label: "Loops" }]}>
+      <T muted size={13}>
+        Each task runs through a loop. A task keeps the version it was planned with: publishing a change makes a new version, and you choose which waiting tasks move to it. Built-in loops are read only; duplicate one to make your own in .foundry/loops on {project.base_ref}.
+      </T>
+      <Row wrap>
+        <Choice
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "active", label: `Active (${loops.filter((l) => !l.archived && !l.invalid).length})` },
+            { value: "archived", label: `Archived (${loops.filter((l) => l.archived).length})` },
+            { value: "invalid", label: `Invalid (${loops.filter((l) => l.invalid).length})` },
+          ]}
+        />
+        {!adding ? <Btn label="New loop" kind="primary" onPress={() => setAdding(true)} /> : null}
+      </Row>
+      {adding ? <Duplicate projectKey={projectKey} from="backend" names={loops.map((l) => l.name)} onDone={() => setAdding(false)} title="New loop, starting from" pickFrom={loops.filter((l) => l.latest && !l.archived).map((l) => l.name)} /> : null}
+      {list.error ? <T>{String((list.error as Error).message)}</T> : null}
+      {(list.data?.new ?? []).map((d) => (
+        <Card key={d.name} onPress={() => go(SCREEN.loops, { project: projectKey, loop: d.name })}>
+          <Row wrap>
+            <T bold>{d.name}</T>
+            <Badge label={d.status === "publishing" ? (d.pr ? `waiting on PR #${d.pr.number}` : "publishing") : "draft, not published"} tone="warning" />
+          </Row>
+        </Card>
+      ))}
+      {shown.length ? shown.map((l) => <LoopCard key={l.name} projectKey={projectKey} project={project} l={l} isDefault={list.data?.default === l.name} all={loops} />) : <Empty text={filter === "active" ? "No loops." : `No ${filter} loops.`} />}
+    </Page>
+  );
+}
+
+function LoopCard({ projectKey, project, l, isDefault, all }: { projectKey: string; project: any; l: LoopRow; isDefault: boolean; all: LoopRow[] }) {
+  const w = useBaseWrite();
+  const act = useAct();
+  const [mode, setMode] = useState<null | "duplicate" | "delete">(null);
+  const [inUse, setInUse] = useState<{ tasks: string[]; proposals: number[] } | null>(null);
+  const [moveTo, setMoveTo] = useState("backend");
+  const open = () => go(SCREEN.loops, { project: projectKey, loop: l.name });
+  const pinnedTotal = l.pinned.upcoming.length + l.pinned.running.length;
+  const targets = all.filter((x) => x.name !== l.name && !x.archived && !x.invalid).map((x) => x.name);
+  return (
+    <Card>
+      <Row wrap>
+        <T bold>{l.name}</T>
+        <Badge label={l.source === "built-in" ? "built-in, read only" : "project"} tone={l.source === "built-in" ? "muted" : "info"} />
+        {l.latest ? <Badge label={`v${l.latest.n}`} /> : null}
+        {isDefault ? <Badge label="project default" tone="success" /> : null}
+        {l.archived ? <Badge label="archived" tone="warning" /> : null}
+        {l.invalid ? <Badge label="invalid" tone="danger" /> : null}
+        {l.draft ? <Badge label={l.draft.status === "publishing" ? (l.draft.pr ? `waiting on PR #${l.draft.pr.number}` : "publishing") : "draft pending"} tone="warning" /> : null}
+      </Row>
+      {l.steps.length ? (
+        <Row wrap gap={4}>
+          {l.steps.map((st, n) => (
+            <Badge key={st.name} label={`${n + 1}. ${st.name} (${KIND_LABEL[st.kind] ?? st.kind})`} />
+          ))}
+        </Row>
+      ) : null}
+      {l.invalid ? <T size={12}>⚠ {l.invalid.join(" ")}</T> : null}
+      <T muted size={12}>
+        {pinnedTotal ? `${l.pinned.upcoming.length} waiting and ${l.pinned.running.length} running task(s) on it` : "No tasks on it"}
+        {l.latest ? ` · v${l.latest.n} ${l.latest.source === "built-in" ? "ships with Foundry" : `${l.latest.source === "editor" ? "published" : "from a file edit"}${l.latest.author ? ` by ${l.latest.author}` : ""}`} ${new Date(l.latest.created_at + (l.latest.created_at.endsWith("Z") ? "" : "Z")).toLocaleDateString()}` : ""}
+        {l.latest?.note ? ` · ${l.latest.note}` : ""}
+      </T>
+      <Row wrap>
+        <Btn label="Open" onPress={open} />
+        {l.latest ? <Btn label="Duplicate" onPress={() => setMode(mode === "duplicate" ? null : "duplicate")} /> : null}
+        {!isDefault && !l.archived && !l.invalid ? <Btn label="Make default" disabled={act.pending} onPress={() => void act.run("project.set_default_loop", { id: project.id, loop: l.name })} /> : null}
+        {l.source === "project" && !l.invalid ? <Btn label={l.archived ? "Unarchive" : "Archive"} disabled={w.pending} onPress={() => void w.run(l.archived ? "loop.unarchive" : "loop.archive", { project: projectKey, name: l.name })} /> : null}
+        {l.source === "project" ? <Btn label="Delete" kind="danger" onPress={() => (setMode(mode === "delete" ? null : "delete"), setInUse(null))} /> : null}
+      </Row>
+      {w.confirm}
+      {mode === "duplicate" ? <Duplicate projectKey={projectKey} from={l.name} names={all.map((x) => x.name)} onDone={() => setMode(null)} /> : null}
+      {mode === "delete" ? (
+        <Card>
+          {!inUse ? (
+            <>
+              <T size={13}>Delete {l.name}? Its file is removed from {project.base_ref}. Its versions stay in Foundry, so finished tasks keep their history.</T>
+              <Row>
+                <Btn
+                  label="Delete"
+                  kind="danger"
+                  disabled={w.pending}
+                  onPress={() =>
+                    void w.run("loop.delete", { project: projectKey, name: l.name }, () => setMode(null), (e) => {
+                      if (e.code !== "LOOP_IN_USE") return false;
+                      setInUse({ tasks: ((e.details as any)?.tasks ?? []) as string[], proposals: ((e.details as any)?.proposals ?? []) as number[] });
+                      return true;
+                    })
+                  }
+                />
+                <Btn label="Cancel" onPress={() => setMode(null)} />
+              </Row>
+            </>
+          ) : (
+            <>
+              <Badge label="LOOP_IN_USE" tone="danger" />
+              <T size={13}>
+                {l.name} is in use{inUse.tasks.length ? ` by ${inUse.tasks.join(", ")}` : ""}
+                {inUse.proposals.length ? `${inUse.tasks.length ? " and" : " by"} ${inUse.proposals.length} proposed task list(s)` : ""}. Move the tasks to another loop and delete it, or archive it: it leaves every picker now, and the tasks on it still finish.
+              </T>
+              {inUse.proposals.length ? <T muted size={12}>Change the loop on the proposed task list first: open its feature's task list.</T> : null}
+              {inUse.tasks.length && !inUse.proposals.length ? (
+                <Row wrap>
+                  <T muted size={13}>Move them to:</T>
+                  <Choice value={moveTo} onChange={setMoveTo} options={targets.map((n) => ({ value: n, label: n }))} />
+                  <Btn
+                    label={`Move ${inUse.tasks.length} and delete`}
+                    kind="danger"
+                    disabled={w.pending}
+                    onPress={async () => {
+                      const moved = await act.run("loop.move_tasks", { keys: inUse.tasks, loop: moveTo });
+                      if (moved) await w.run("loop.delete", { project: projectKey, name: l.name }, () => setMode(null));
+                    }}
+                  />
+                </Row>
+              ) : null}
+              <Row>
+                {!l.archived ? <Btn label="Archive instead" disabled={w.pending} onPress={() => void w.run("loop.archive", { project: projectKey, name: l.name }, () => setMode(null))} /> : null}
+                <Btn label="Cancel" onPress={() => setMode(null)} />
+              </Row>
+            </>
+          )}
+        </Card>
+      ) : null}
+    </Card>
+  );
+}
+
+/** Duplicate a loop as a draft under a new name, then open it. */
+function Duplicate({ projectKey, from, names, onDone, title, pickFrom }: { projectKey: string; from: string; names: string[]; onDone: () => void; title?: string; pickFrom?: string[] }) {
+  const act = useAct();
+  const [source, setSource] = useState(from);
+  const [name, setName] = useState(`${from}-copy`);
+  const bad = !/^[a-z0-9][a-z0-9-]*$/.test(name) ? "Use lower case letters, digits and dashes." : names.includes(name) ? "That name is taken." : "";
+  return (
+    <Card>
+      {pickFrom ? (
+        <Row wrap>
+          <T muted size={13}>{title}</T>
+          <Choice value={source} onChange={(v) => (setSource(v), setName(`${v}-copy`))} options={pickFrom.map((n) => ({ value: n, label: n }))} />
+        </Row>
+      ) : (
+        <T muted size={13}>Duplicate {from} as a draft named:</T>
+      )}
+      <Field value={name} onChange={setName} placeholder="careful" mono />
+      {bad ? <T size={12}>{bad}</T> : null}
+      <Row>
+        <Btn
+          label="Create draft"
+          kind="primary"
+          disabled={!!bad || act.pending}
+          onPress={async () => {
+            const r = await act.run("loop.duplicate", { project: projectKey, from: source, to: name });
+            if (r) {
+              onDone();
+              go(SCREEN.loops, { project: projectKey, loop: name, edit: "1" });
+            }
+          }}
+        />
+        <Btn label="Cancel" onPress={onDone} />
+      </Row>
+    </Card>
+  );
+}
+
+// ---------- a loop's page ----------
+interface LoopGet {
+  name: string;
+  read_only: boolean;
+  archived: boolean;
+  invalid: string[] | null;
+  version: VersionInfo | null;
+  latest_id: number | null;
+  def: { steps: Step[] } | null;
+  yaml: string | null;
+  draft: any;
+}
+interface VersionInfo {
+  id: number;
+  n: number;
+  source: string;
+  ref: string | null;
+  author: string | null;
+  note: string;
+  archived: boolean;
+  created_at: string;
+  steps: number;
+  pinned: string[];
+  attempts: number;
+}
+
+export function LoopPage({ projectKey, name, extra }: { projectKey: string; name: string; extra?: (got: LoopGet) => ReactNode }) {
+  const s = useFoundry().data;
+  const project = s?.projects.find((p) => p.key === projectKey);
+  const [versionId, setVersionId] = useState<number | undefined>(undefined);
+  const got = useLoopQuery<LoopGet>("loop.get", { project: projectKey, name, ...(versionId !== undefined ? { version_id: versionId } : {}) }, !!project);
+  const history = useLoopQuery<{ versions: VersionInfo[] }>("loop.history", { project: projectKey, name }, !!project && !!got.data?.version);
+  const [selected, setSelected] = useState<number | null>(0);
+  const [tab, setTab] = useState<"steps" | "yaml">("steps");
+  if (!project) return <Page><T>{s ? `No Foundry project ${projectKey}.` : "Loading…"}</T></Page>;
+  const crumbs = [
+    { label: "Foundry", onPress: () => go(SCREEN.home) },
+    { label: project.name, onPress: () => go(SCREEN.home, { project: projectKey }) },
+    { label: "Loops", onPress: () => go(SCREEN.loops, { project: projectKey }) },
+    { label: name },
+  ];
+  if (got.error) return <Page crumbs={crumbs}><T>{String((got.error as Error).message)}</T></Page>;
+  const g = got.data;
+  if (!g) return <Page crumbs={crumbs}><T>Loading…</T></Page>;
+  const steps = g.def?.steps ?? [];
+  const v = g.version;
+  const sel = selected !== null ? steps[selected] : undefined;
+  return (
+    <Page crumbs={crumbs}>
+      <Row wrap>
+        <T bold size={18}>{name}</T>
+        {v ? <Badge label={`v${v.n}${g.latest_id === v.id ? "" : " (not the latest)"}`} tone={g.latest_id === v.id ? "muted" : "warning"} /> : null}
+        {g.read_only ? <Badge label="built-in, read only" /> : null}
+        {g.archived ? <Badge label="archived" tone="warning" /> : null}
+        {g.invalid ? <Badge label="invalid on base" tone="danger" /> : null}
+        {v ? <T muted size={12}>{steps.length} steps · {v.pinned.length} task(s) on this version · ran {v.attempts} attempt(s)</T> : null}
+      </Row>
+      {g.invalid ? <T size={13}>⚠ The file on base can't be used: {g.invalid.join(" ")}</T> : null}
+      {extra?.(g)}
+      {steps.length ? <LoopCanvas steps={steps} selected={selected} onSelect={setSelected} /> : null}
+      <Choice value={tab} onChange={setTab} options={[{ value: "steps", label: "Step" }, { value: "yaml", label: "YAML" }]} />
+      {tab === "steps" ? sel ? <StepDetails step={sel} n={selected! + 1} /> : <Empty text="Select a step on the canvas." /> : <Code text={g.yaml ?? ""} />}
+      {history.data ? (
+        <History
+          projectKey={projectKey}
+          name={name}
+          versions={history.data.versions}
+          viewing={v?.id ?? null}
+          onView={(id) => setVersionId(id === g.latest_id ? undefined : id)}
+        />
+      ) : null}
+    </Page>
+  );
+}
+
+function StepDetails({ step, n }: { step: Step; n: number }) {
+  const rows: [string, string][] = [
+    ["Kind", KIND_LABEL[step.kind] ?? step.kind],
+    ["Runs", stepSummary(step)],
+    ...(step.prompt ? ([["Prompt", step.prompt]] as [string, string][]) : []),
+    ...(step.back_to ? ([["Sends back to", step.back_to]] as [string, string][]) : []),
+    ...(step.max_reworks !== undefined ? ([["Max reworks", String(step.max_reworks)]] as [string, string][]) : []),
+    ...(step.max_fix_rounds !== undefined ? ([["Max fix rounds", String(step.max_fix_rounds)]] as [string, string][]) : []),
+    ...(step.timeout_minutes !== undefined ? ([["Timeout", `${step.timeout_minutes} min`]] as [string, string][]) : []),
+    ...(step.paths?.length ? ([["Paths", step.paths.join(", ")]] as [string, string][]) : []),
+  ];
+  return (
+    <Card>
+      <T bold>
+        {n}. {step.name}
+      </T>
+      {rows.map(([k, val]) => (
+        <Row key={k} wrap>
+          <T muted size={13} style={{ width: 120 }}>{k}</T>
+          <T size={13} style={{ flexShrink: 1 }}>{val}</T>
+        </Row>
+      ))}
+    </Card>
+  );
+}
+
+export function Code({ text }: { text: string }) {
+  return (
+    <Card>
+      <T mono size={12}>{text}</T>
+    </Card>
+  );
+}
+
+function History({ projectKey, name, versions, viewing, onView }: { projectKey: string; name: string; versions: VersionInfo[]; viewing: number | null; onView: (id: number) => void }) {
+  const [diffOf, setDiffOf] = useState<number | null>(null);
+  const prev = (id: number) => versions[versions.findIndex((v) => v.id === id) + 1];
+  const diff = useLoopQuery<{ diff: string }>("loop.diff", { project: projectKey, name, from: diffOf ? prev(diffOf)?.id : 0, to: diffOf ?? 0 }, !!diffOf && !!prev(diffOf));
+  return (
+    <Section title={`History (${versions.length})`}>
+      {versions.map((v) => (
+        <Card key={v.id}>
+          <Row wrap>
+            <T bold>v{v.n}</T>
+            {v.id === viewing ? <Badge label="viewing" tone="info" /> : null}
+            <Badge label={v.source === "built-in" ? `built-in ${v.ref ?? ""}` : v.source === "editor" ? "published in Foundry" : "file edit on base"} />
+            <T muted size={12}>
+              {v.author ? `${v.author} · ` : ""}
+              {new Date(v.created_at + (v.created_at.endsWith("Z") ? "" : "Z")).toLocaleString()} · {v.steps} steps
+              {v.pinned.length ? ` · on it: ${v.pinned.join(", ")}` : ""}
+            </T>
+          </Row>
+          {v.note ? <T size={13}>{v.note}</T> : null}
+          <Row>
+            {v.id !== viewing ? <Btn label="View" onPress={() => onView(v.id)} /> : null}
+            {prev(v.id) ? <Btn label={diffOf === v.id ? "Hide changes" : `Changes from v${prev(v.id)!.n}`} onPress={() => setDiffOf(diffOf === v.id ? null : v.id)} /> : null}
+          </Row>
+          {diffOf === v.id && diff.data ? diff.data.diff ? <DiffLines diff={diff.data.diff} /> : <T muted size={12}>No change to the steps.</T> : null}
+        </Card>
+      ))}
+    </Section>
+  );
+}
