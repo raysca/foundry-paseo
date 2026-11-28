@@ -171,6 +171,15 @@ Ship, and the project manager's chat with its cards. After an update, a one-time
 the changes; a change to how Foundry acts on your code waits for Got it before those actions run. If its
 database can't be opened or upgraded, Foundry changes nothing and starts in safe mode, naming the backup.
 
+### Shipping by GitHub pull request
+
+A project that ships by PR uses the `gh` CLI on the machine the Paseo daemon runs on, with that
+machine's own GitHub login. Foundry stores no GitHub token. Set it up once on that machine with
+`gh auth login`, and check it with `gh auth status`. Foundry pushes over the repo's own git remote and
+credentials (SSH key or credential helper), so `git push` from the repo must work without a prompt. If
+`gh` is missing or signed out, Ship stops with `GH_MISSING` or with gh's own message. Projects that ship by local merge
+don't need `gh`.
+
 To uninstall, use Settings → Foundry → Before you uninstall, or the script. Uninstalling on its own
 deletes nothing, so reinstalling picks up where you left off:
 

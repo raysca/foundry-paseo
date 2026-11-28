@@ -107,13 +107,6 @@ export async function assertIntegrationUntouched(store: Store, f: Feature) {
   }
 }
 
-/** Whether a feature lets its Ready tasks auto-start (spec: Build). */
-export function featureAllowsAutoStart(store: Store, f: Feature) {
-  if (f.status !== "active" || f.stage !== "build" || f.spec_change_open) return false;
-  if (store.setting(`feature_hold:${f.id}`)) return false;
-  return store.docs(f.id).every((d) => d.status === "approved");
-}
-
 /** .foundry/steering/{product,tech,structure}.md on base, for PM and builder prompts. */
 export async function steering(repo: string, baseRef: string): Promise<string> {
   const parts: string[] = [];

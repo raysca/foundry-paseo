@@ -1,8 +1,15 @@
-// In-process named locks. The feature lock serialises merges, approvals and planning turns on one
-// feature; the attempt lock serialises the loop's reactions to one attempt's events.
+// In-process named locks, held in order, never re-entered (BUGS S8).
+//
+//   feature:<id>   merges into the feature or a slice, approvals, planning turns, spec changes
+//   attempt:<key>  the loop's reactions to one attempt's events (turn ends, verdicts, checks)
+//   loops:<proj>   writes to a project's .foundry/loops (publish, archive, delete)
+//
+// Order: feature before attempt (accept takes feature:<id>, then attempt:<key>); never the other way.
+// A lock is not re-entrant: code running under feature:<id> that needs the same work calls the
+// unlocked variant instead of the public method that takes the lock again, which would wait on itself
+// forever.
 export class Locks {
   private tails = new Map<string, Promise<void>>();
-  private held = new Set<string>();
 
   async with<T>(name: string, fn: () => Promise<T>): Promise<T> {
     const prev = this.tails.get(name) ?? Promise.resolve();
@@ -11,17 +18,12 @@ export class Locks {
     const tail = prev.then(() => next);
     this.tails.set(name, tail);
     await prev;
-    this.held.add(name);
     try {
       return await fn();
     } finally {
-      this.held.delete(name);
       release();
       if (this.tails.get(name) === tail) this.tails.delete(name);
     }
   }
 
-  isHeld(name: string) {
-    return this.held.has(name);
-  }
 }

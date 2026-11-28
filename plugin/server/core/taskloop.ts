@@ -2,9 +2,9 @@
 // runner checks, reviewer) and comes back as committed code bound to a SHA. The runner, not the agent,
 // decides whether it passed. Concurrency is Paseo's: Foundry decides only the order work starts in.
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { filesFromBase, paseoScripts, paseoServices, reproScript, resolveChecks, resolvePage, SHOT_FILE, splitRepro, tail, type TaskChecks } from "./checks";
 import { assertIntegrationUntouched, featureDir, steering } from "./features";
 import { releaseUntouchedHolds, frontSlice, mergeForward, setTargetHead, sliceAllowsAutoStart, sliceOfIssue, target } from "./slices";
@@ -643,7 +643,8 @@ export class TaskLoop {
     } finally {
       await this.host.stopService(ws, service).catch(() => {});
     }
-    const shots = readdirSync(dir).filter((f) => SHOT_FILE.test(f)).sort().slice(0, 20);
+    const shots = keepShots(dir);
+    pruneShots(dirname(dir));
     const status = r.code === 0 ? "passed" : "failed";
     this.store.endRun(runId, status, { code: r.code, tail: tail(r.output, 4000), terminal: r.terminalId, url: started.url, dir, screenshots: shots });
     if (a.builder_agent_id)
@@ -1296,7 +1297,10 @@ export class TaskLoop {
     // While the task runs (or hasn't started), the message waits for its builder's next turn.
     const running = this.store.activeAttempts().some((x) => x.issue_key === key);
     const prev = this.store.latestAttempt(key);
-    if (running || !prev?.builder_agent_id) {
+    // Waiting on your answer: the message goes with the answer, not as a new attempt that leaves the
+    // question behind (BUGS S18).
+    const asking = i.status === "Awaiting_Human" && !!this.store.get("SELECT 1 FROM questions WHERE issue_key=? AND status='waiting'", key);
+    if (running || asking || !prev?.builder_agent_id) {
       const r = this.store.run("INSERT INTO followups(issue_key,text,actor) VALUES(?,?,?)", key, text.trim(), actor);
       const id = Number(r.lastInsertRowid);
       this.store.event("followup_queued", { actor, issue: key, detail: { id } });
@@ -1442,4 +1446,41 @@ export class TaskLoop {
 function minutes(ms: number) {
   const m = Math.round(ms / 60_000);
   return m >= 1 ? `${m} min` : `${Math.max(1, Math.round(ms / 1000))} s`;
+}
+
+/** Screenshots a page check keeps: images under 10 MB, the first MAX_SHOTS by name (BUGS S14). */
+const MAX_SHOTS = 20;
+const MAX_SHOT_BYTES = 10 * 1024 * 1024;
+function keepShots(dir: string): string[] {
+  let files: string[];
+  try {
+    files = readdirSync(dir); // the script may have removed its folder
+  } catch {
+    return [];
+  }
+  return files
+    .filter((f) => SHOT_FILE.test(f))
+    .filter((f) => {
+      try {
+        return statSync(join(dir, f)).size <= MAX_SHOT_BYTES;
+      } catch {
+        return false;
+      }
+    })
+    .sort()
+    .slice(0, MAX_SHOTS);
+}
+
+/** A task keeps the screenshots of its newest few page checks; older runs' folders go (BUGS S14). */
+const SHOT_RUNS_KEPT = 5;
+function pruneShots(taskDir: string) {
+  try {
+    const runs = readdirSync(taskDir)
+      .map((f) => ({ f, t: statSync(join(taskDir, f)).mtimeMs }))
+      .sort((a, b) => b.t - a.t)
+      .slice(SHOT_RUNS_KEPT);
+    for (const r of runs) rmSync(join(taskDir, r.f), { recursive: true, force: true });
+  } catch {
+    // nothing to prune
+  }
 }

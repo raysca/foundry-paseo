@@ -126,9 +126,17 @@ export default function contribute(server: PluginServerContext) {
         issues: store.issues(),
         attempts: store.all("SELECT * FROM attempts ORDER BY id DESC LIMIT 200"),
         runs: store.all("SELECT * FROM runs ORDER BY id DESC LIMIT 200"),
-        loop_versions: store.all("SELECT id,project_id,name,n,hash,source,ref,author,note,archived,created_at FROM loop_versions ORDER BY project_id, name, n DESC"),
+        // Only the versions a screen can show: each loop's latest, and the ones tasks and recent attempts ran (BUGS S15).
+        loop_versions: store.all(
+          `SELECT id,project_id,name,n,hash,source,ref,author,note,archived,created_at FROM loop_versions
+           WHERE id IN (SELECT MAX(id) FROM loop_versions GROUP BY project_id, name)
+              OR id IN (SELECT loop_version_id FROM issues WHERE loop_version_id IS NOT NULL)
+              OR id IN (SELECT loop_version_id FROM (SELECT loop_version_id FROM attempts ORDER BY id DESC LIMIT 200) WHERE loop_version_id IS NOT NULL)
+           ORDER BY project_id, name, n DESC`,
+        ),
         loop_drafts: store.all("SELECT id,project_id,name,base_version_id,author,status,note,pr,updated_at FROM loop_drafts ORDER BY project_id, name"),
-        comments: store.all("SELECT * FROM doc_comments ORDER BY id"),
+        // Open comments everywhere; resolved ones only for features still in flight (BUGS S15).
+        comments: store.all("SELECT * FROM doc_comments WHERE status<>'resolved' OR feature_id IN (SELECT id FROM features WHERE status='active' AND stage<>'done') ORDER BY id"),
         docs: store.all("SELECT * FROM feature_docs ORDER BY feature_id, kind"),
         requirements: store.all("SELECT * FROM requirements WHERE retired=0 ORDER BY feature_id, ref"),
         proposals: store.all("SELECT * FROM task_proposals WHERE status IN ('proposed','approved') ORDER BY id DESC LIMIT 50"),

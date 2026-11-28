@@ -581,11 +581,6 @@ export class PaseoAdapter implements Host {
 
     // Permission cards stay Paseo's to answer; Foundry only pauses its timers and shows the wait.
     removers.push(
-      add("agent.permission.before", async ({ agent }) => {
-        if (this.store.agent(agent.id)) this.events.onPermission(agent.id, true);
-      }),
-    );
-    removers.push(
       add("agent.permission.after", async ({ agent }) => {
         if (this.store.agent(agent.id)) this.events.onPermission(agent.id, false);
       }),
@@ -621,11 +616,14 @@ export class PaseoAdapter implements Host {
     // Permissions: the PM's go to the person through Paseo; builders' native questions go to Foundry's
     // question flow; the planner and reviewer are read-only, so Foundry denies for them.
     removers.push(
+      // One hook for a permission request (BUGS S10): a request Foundry answers itself (a read-only role's)
+      // never marks the agent as waiting on you; any other pauses supervision until it's answered.
       add("agent.permission.before", async ({ agent, request }) => {
         const r = this.store.agent(agent.id);
-        if (!r || r.role === "pm") return;
-        if (r.role === "builder") {
-          if (request.kind === "question") void this.routeQuestion(agent.id, request);
+        if (!r) return;
+        if (r.role === "pm" || r.role === "builder") {
+          this.events.onPermission(agent.id, true);
+          if (r.role === "builder" && request.kind === "question") void this.routeQuestion(agent.id, request);
           return;
         }
         this.store.event("permission_denied_by_policy", { actor: "system", detail: { agentId: agent.id, role: r.role, kind: request.kind } });
