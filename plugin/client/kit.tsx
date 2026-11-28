@@ -141,6 +141,16 @@ export function when(ts: string | null | undefined, style: "time" | "date" | "fu
 }
 
 /** "1 task", "3 tasks". */
+/** One line for a feature's phase from the server (BUGS UX12), or null when nothing is happening. */
+export function phaseText(phase: { state: string; doc: string | null; since: string } | null | undefined): string | null {
+  if (!phase) return null;
+  const doc = phase.doc ? `${phase.doc}.md` : "the docs";
+  if (phase.state === "drafting") return `The project manager is writing ${doc}, since ${when(phase.since, "time")}`;
+  if (phase.state === "failed") return `The last planning turn on ${doc} failed`;
+  if (phase.state === "awaiting_you") return phase.doc ? `${doc} is waiting for your review` : "Waiting on you";
+  return null;
+}
+
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export const parseJson = <T,>(v: unknown, fallback: T): T => {
@@ -287,6 +297,27 @@ export function Choice<V extends string>({ value, options, onChange }: { value: 
   );
 }
 
+/** A picked choice and free text, kept apart so typing never rewrites the pick (U4). */
+export type Answer = { pick?: string; text?: string };
+/** What gets sent: the text when there is any, otherwise the picked choice. */
+export const answerText = (a: Answer | undefined) => (a?.text ?? "").trim() || a?.pick || "";
+
+export function AnswerInput({ choices, value, onChange, placeholder }: { choices: string[]; value: Answer | undefined; onChange: (a: Answer) => void; placeholder?: string }) {
+  const a = value ?? {};
+  return (
+    <View style={{ gap: 6 }}>
+      {choices.length ? (
+        <>
+          <T muted size={12}>Pick one</T>
+          <Choice value={a.pick ?? ""} onChange={(v) => onChange({ ...a, pick: v === a.pick ? undefined : v })} options={choices.map((c) => ({ value: c, label: c }))} />
+          <T muted size={12}>Or say more{a.pick ? " (your text is sent instead of the pick)" : ""}</T>
+        </>
+      ) : null}
+      <Field value={a.text ?? ""} onChange={(t) => onChange({ ...a, text: t })} placeholder={placeholder ?? "Your answer"} multiline />
+    </View>
+  );
+}
+
 /** A horizontal bar split by task status. */
 export function Progress({ split, total }: { split: Record<string, number>; total: number }) {
   const c = useColors();
@@ -323,6 +354,26 @@ export const STATUS_TONE: Record<string, Tone> = {
 
 export function Empty({ text }: { text: string }) {
   return <T muted>{text}</T>;
+}
+
+/** A query's failure: thrown, or returned as { error } by an action. */
+export const queryError = (q: { error: unknown; data?: any }): unknown => q.error ?? (q.data && typeof q.data === "object" ? q.data.error : null) ?? null;
+
+/** A fetch that failed: what went wrong and a way to try again (U10). */
+export function Failed({ error, onRetry, what }: { error: unknown; onRetry?: () => void; what?: string }) {
+  const e = error as any;
+  const msg = typeof error === "string" ? error : `${e?.code ? `${e.code}: ` : ""}${e?.message ?? String(error)}`;
+  return (
+    <Card tone="danger">
+      <T bold>{what ? `Could not load ${what}` : "Could not load this"}</T>
+      <T muted size={12}>{msg}</T>
+      {onRetry ? (
+        <Row>
+          <Btn label="Retry" onPress={onRetry} />
+        </Row>
+      ) : null}
+    </Card>
+  );
 }
 
 /** A unified diff, coloured line by line. */

@@ -55,7 +55,9 @@ case "${1:-}" in
   --yes)
     need_dev
     say "Resetting Foundry"
-    fact dev.reset '{"confirm":"reset"}'
+    # A reset needs the token from a fresh plan (BUGS U14).
+    token=$(fact dev.reset_plan | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j.token){console.error(s);process.exit(1)}process.stdout.write(j.token)})')
+    fact dev.reset "{\"token\":\"$token\"}"
     sleep 2
     say "Done. Open Foundry in Paseo: the welcome guide starts again."
     ;;

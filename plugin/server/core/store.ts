@@ -548,6 +548,13 @@ export const MIGRATIONS: readonly string[] = [
   // the best record of what shipped (BUGS I5).
   `UPDATE slices SET shipped_sha=COALESCE(head_sha, (SELECT f.head_sha FROM features f WHERE f.id=slices.feature_id))
      WHERE status='shipped' AND shipped_sha IS NULL;`,
+  // 19: how far you've read each PM chat thread, for the unread count on Foundry's sidebar row (BUGS UX13).
+  // Its own table: a pm_threads row means a PM session, and adding rows there would start turns. What was
+  // in the chat before this counts as read.
+  `CREATE TABLE chat_reads (
+     project_id INTEGER NOT NULL REFERENCES projects(id), thread TEXT NOT NULL, read_id INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY(project_id, thread));
+   INSERT INTO chat_reads(project_id, thread, read_id) SELECT project_id, thread, MAX(id) FROM chat GROUP BY project_id, thread;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -1052,6 +1059,24 @@ export class Store {
     const i = this.issue(key)!;
     this.patch("issues", "key", key, { ...patch, updated_at: new Date().toISOString() });
     this.event("issue_updated", { actor, project: i.project_id, feature: i.feature_id, issue: key, detail: { fields: Object.keys(patch) } });
+  }
+  /** You've read a chat thread up to its newest message. */
+  markChatRead(projectId: number, thread: string) {
+    this.run(
+      `INSERT INTO chat_reads(project_id, thread, read_id) VALUES(?, ?, COALESCE((SELECT MAX(id) FROM chat WHERE project_id=? AND thread=?), 0))
+       ON CONFLICT(project_id, thread) DO UPDATE SET read_id=excluded.read_id`,
+      projectId,
+      thread,
+      projectId,
+      thread,
+    );
+  }
+  /** Messages from the project manager or Foundry you haven't read, per thread. */
+  unreadChat() {
+    return this.all<{ project_id: number; thread: string; n: number }>(
+      `SELECT c.project_id, c.thread, COUNT(*) n FROM chat c LEFT JOIN chat_reads r ON r.project_id=c.project_id AND r.thread=c.thread
+       WHERE c.role<>'you' AND c.id>COALESCE(r.read_id, 0) GROUP BY c.project_id, c.thread`,
+    );
   }
   deps(key: string) {
     return this.all<IssueDep>("SELECT * FROM issue_deps WHERE issue_key=? ORDER BY depends_on", key);

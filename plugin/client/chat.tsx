@@ -2,7 +2,10 @@
 // proposes. A card that touches active work waits with its warnings for your yes.
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Loading, Markdown, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRpc } from "@getpaseo/plugin/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { actionRpc } from "../shared/rpc";
 import { View } from "react-native";
 import { when, Badge, Btn, Card, Choice, Field, go, Page, parseJson, Row, SCREEN, T, Themed, useAct, useColors, useFoundry, type State } from "./kit";
 
@@ -24,6 +27,17 @@ function Chat({ projectKey, feature, issue, initialThread }: { projectKey?: stri
   const [thread, setThread] = useState(initialThread || "main");
   const [text, setText] = useState("");
   const [newThread, setNewThread] = useState("");
+  const [threadError, setThreadError] = useState<string | null>(null);
+  const c = useColors();
+  // Reading a thread marks it read, again whenever a message arrives while it is open (BUGS UX13).
+  const action = useRpc(actionRpc);
+  const qc = useQueryClient();
+  const seenProject = q.data ? (q.data.projects.find((x) => x.key === projectKey) ?? q.data.projects[0]) : undefined;
+  const lastId = seenProject ? Math.max(0, ...q.data!.chat.filter((m) => m.project_id === seenProject.id && m.thread === thread).map((m) => m.id)) : 0;
+  useEffect(() => {
+    if (!seenProject) return;
+    void (action({ action: "chat.mark_read", args: { project: seenProject.key, thread } }) as Promise<unknown>).then(() => qc.invalidateQueries({ queryKey: ["foundry-attention"] }));
+  }, [seenProject?.key, thread, lastId]);
   if (!q.data) return <Loading />;
   const s = q.data;
   const p = s.projects.find((x) => x.key === projectKey) ?? s.projects[0];
@@ -40,16 +54,20 @@ function Chat({ projectKey, feature, issue, initialThread }: { projectKey?: stri
     <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home, { project: p.key }) }, { label: p.name, onPress: () => go(SCREEN.home, { project: p.key }) }, { label: "Project manager" }]}>
       <Row wrap>
         <Choice value={thread} onChange={setThread} options={threads.map((t) => ({ value: t, label: t === "main" ? "Main" : t === UPDATES ? "Updates" : t }))} />
-        <Field value={newThread} onChange={(t) => setNewThread(t.toLowerCase().replace(/[^a-z0-9-]/g, "-"))} placeholder="new thread" />
+        <Field value={newThread} onChange={(t) => { setNewThread(t); setThreadError(null); }} placeholder="new thread" />
         <Btn
           label="Start thread"
-          disabled={!newThread}
+          disabled={!newThread.trim()}
           onPress={() => {
-            setThread(newThread);
+            const name = newThread.trim().toLowerCase();
+            if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return setThreadError("Use lower case letters, digits and dashes, starting with a letter or digit.");
+            if (name === UPDATES) return setThreadError(`"${UPDATES}" is reserved for Foundry's own posts.`);
+            setThread(name);
             setNewThread("");
           }}
         />
       </Row>
+      {threadError ? <T size={12} style={{ color: c.statusDanger }}>{threadError}</T> : null}
       {thread === UPDATES ? <T muted size={13}>Foundry posts failed and flagged tasks here, and the project manager proposes what to do.</T> : null}
       {msgs.length ? msgs.map((m) => <Message key={m.id} m={m} s={s} />) : <T muted>No messages in this thread yet.</T>}
       {busy ? <T muted>The project manager is replying…</T> : null}

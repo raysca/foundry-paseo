@@ -1,5 +1,5 @@
 // Foundry's server entry: wires the store, the Paseo adapter, settings, hooks and plugin RPC.
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, readdirSync, existsSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
@@ -7,8 +7,8 @@ import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { PluginServerContext, PluginHandlerContext } from "@getpaseo/plugin/server";
 import { Store } from "./server/core/store";
 import { Foundry } from "./server/core/foundry";
-import { featuresOverview } from "./server/core/overview";
-import { adoptRepo } from "./server/core/projects";
+import { attention, featuresOverview } from "./server/core/overview";
+import { adoptRepo, matchRoots } from "./server/core/projects";
 import { FoundryError } from "./server/core/model";
 import { PaseoAdapter, type AdapterConfig } from "./server/adapter/paseo";
 import { buildTools } from "./server/adapter/tools";
@@ -16,6 +16,9 @@ import { actionRpc, bootstrapRpc, setupRpc, stateRpc } from "./shared/rpc";
 import { Install } from "./server/core/install";
 import { CHANGES, VERSION } from "./shared/changes";
 import { foundrySettings, type FoundrySettings } from "./shared/settings";
+
+const RESET_TOKEN_MS = 5 * 60_000;
+let resetToken: { value: string; until: number } | null = null;
 
 /** Event kinds the screens read from the state (the rest come with a task's review). */
 const LEAN_EVENTS = new Set(["pr_closed", "pr_merged", "pr_new_commits"]);
@@ -123,7 +126,7 @@ export default function contribute(server: PluginServerContext) {
         projects: store.projects(),
         overview: featuresOverview(store),
         features: store.features().map((f) => ({ ...f, planning_busy: foundry.planning.isBusy(f.id) })),
-        issues: store.issues(),
+        issues: withWaits(store),
         attempts: store.all("SELECT * FROM attempts ORDER BY id DESC LIMIT 200"),
         runs: store.all("SELECT * FROM runs ORDER BY id DESC LIMIT 200"),
         // Only the versions a screen can show: each loop's latest, and the ones tasks and recent attempts ran (BUGS S15).
@@ -184,6 +187,13 @@ export default function contribute(server: PluginServerContext) {
           if (p.created) install.ackProject(p.id);
           return p;
         }
+        case "attention":
+          return attention(store, !!foundry.tasks.autostartPaused());
+        case "chat.mark_read":
+          store.markChatRead(pid(), String(args.thread ?? "main"));
+          return { ok: true };
+        case "project.match_roots":
+          return matchRoots(store, Array.isArray(args.roots) ? args.roots.map(String) : []);
         case "onboarding.dismiss_welcome":
           return install.dismissWelcome();
         case "onboarding.ack_whats_new":
@@ -221,12 +231,17 @@ export default function contribute(server: PluginServerContext) {
           rmSync(home, { recursive: true, force: true });
           return { deleted: home, backup };
         }
-        case "dev.reset_plan":
+        case "dev.reset_plan": {
           if (!devMode()) throw new FoundryError("UNKNOWN_ACTION", `Unknown action ${action}`);
-          return foundry.devResetPlan();
+          // A reset needs the token from a plan read in the last few minutes: no client can reset blind (BUGS U14).
+          resetToken = { value: randomBytes(12).toString("hex"), until: Date.now() + RESET_TOKEN_MS };
+          return { ...(await foundry.devResetPlan()), token: resetToken.value, expires_in_s: RESET_TOKEN_MS / 1000 };
+        }
         case "dev.reset": {
           if (!devMode()) throw new FoundryError("UNKNOWN_ACTION", `Unknown action ${action}`);
-          if (args.confirm !== "reset") throw new FoundryError("CONFIRM_REQUIRED", 'Pass {"confirm":"reset"} to wipe Foundry back to a fresh install.');
+          const ok = resetToken && resetToken.until > Date.now() && args.token === resetToken.value;
+          if (!ok) throw new FoundryError("CONFIRM_REQUIRED", 'Read the plan first with dev.reset_plan, then pass its token: {"token":"…"}. A token lasts five minutes and works once.');
+          resetToken = null;
           const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "");
           const r = await foundry.devReset(join(tmpdir(), `foundry-reset-${stamp}.db`));
           // Reload so every part of Foundry starts again from the empty database, as on a first install.
@@ -472,6 +487,16 @@ async function seedFeature(foundry: Foundry, a: SeedArgs) {
  * Feature and slice holds, for the screens. A branch that moved outside Foundry carries the head it was
  * found at, so "Adopt current head" can name the SHA it adopts (BUGS S4).
  */
+/** Every issue, with the dependencies it still waits on, so a screen can say why it can't start (BUGS UX9). */
+function withWaits(store: Store) {
+  const waits = new Map<string, string[]>();
+  for (const d of store.all<{ issue_key: string; depends_on: string }>(
+    "SELECT d.issue_key, d.depends_on FROM issue_deps d JOIN issues i ON i.key=d.depends_on WHERE i.status<>'Done' ORDER BY d.depends_on",
+  ))
+    waits.set(d.issue_key, [...(waits.get(d.issue_key) ?? []), d.depends_on]);
+  return store.issues().map((i) => ({ ...i, waits_on: waits.get(i.key) ?? [] }));
+}
+
 function heldBranches(store: Store) {
   return store.all<{ key: string; value: string }>("SELECT key, value FROM settings WHERE (key LIKE 'slice_hold:%' OR key LIKE 'feature_hold:%') AND value<>''").map((h) => {
     if (h.value !== "INTEGRATION_MOVED") return h;

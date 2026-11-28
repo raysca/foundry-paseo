@@ -52,7 +52,7 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
   await step("start using the Paseo project with Foundry from its card", async () => {
     await p.getByText("Not used with Foundry yet", { exact: false }).locator("visible=true").first().click();
     // The first time a repo is used, Foundry says what it will do there and waits for a yes.
-    await see("never merges into your base branch without your OK");
+    await see("Nothing is pushed until you ship a feature");
     await shot("project-notice");
     await press("Start using Foundry here");
     await see("New feature");
@@ -112,7 +112,8 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
         await press("Answer");
       }
       await see("Your review", 240000);
-      await see("Changes against the feature branch");
+      await see("Changes against");
+      await see("where it forked from");
       await shot(`review-${key}`);
       await press(/^Accept /, false);
       await see("Done", 60000);

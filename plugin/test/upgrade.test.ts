@@ -22,6 +22,8 @@ function atVersion(path: string, k: number) {
            INSERT INTO features(id,project_id,slug,title,idea,branch,stage) VALUES(1,1,'shout-mode','Shout mode','Shout','foundry/feature/shout-mode','done');
            INSERT INTO issues(key,project_id,feature_id,origin,title,status) VALUES('SHT-1',1,1,'feature','Add shout()','Done');
            INSERT INTO events(actor,kind,project_id) VALUES('you','project_created',1);`);
+  // Chat from before, once the schema has it: it counts as read after the upgrade (schema 19).
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='chat'").get()) db.exec("INSERT INTO chat(project_id,thread,role,text) VALUES(1,'main','pm','Hello')");
   // A shipped feature's head, once the schema records one.
   if ((db.prepare("SELECT COUNT(*) n FROM pragma_table_info('features') WHERE name='head_sha'").get() as { n: number }).n) db.exec("UPDATE features SET head_sha='abc123'");
   db.close();
@@ -62,6 +64,8 @@ for (let k = 1; k < SCHEMA_VERSION; k++) {
     if (k < 13 && k >= 3) {
       assert.equal(s.slices(1)[0]!.shipped_sha, "abc123");
     }
+    // Schema 19: chat you had before the upgrade is read; nothing shows as unread on the sidebar.
+    assert.deepEqual(s.unreadChat(), []);
     s.close();
     const b = backups(d);
     assert.equal(b.length, 1);

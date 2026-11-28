@@ -10,7 +10,7 @@ import { ScrollView, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { KIND_LABEL, LoopCanvas, stepSummary, type Step } from "./canvas";
 import { Editor } from "./editor";
-import { plural, when, Badge, Btn, Card, Choice, DiffLines, Empty, Field, go, Page, Row, SCREEN, Section, T, Themed, useAct, useFoundry, type ActError } from "./kit";
+import { plural, when, Badge, Btn, Card, Choice, DiffLines, Empty, Failed, Field, go, Page, Row, SCREEN, Section, T, Themed, useAct, useFoundry, type ActError } from "./kit";
 
 export function LoopsScreen(props: PluginScreenProps) {
   return (
@@ -110,7 +110,7 @@ function Library({ projectKey }: { projectKey: string }) {
         {!adding ? <Btn label="New loop" kind="primary" onPress={() => setAdding(true)} /> : null}
       </Row>
       {adding ? <Duplicate projectKey={projectKey} from="backend" names={loops.map((l) => l.name)} onDone={() => setAdding(false)} title="New loop, starting from" pickFrom={loops.filter((l) => l.latest && !l.archived).map((l) => l.name)} /> : null}
-      {list.error ? <T>{String((list.error as Error).message)}</T> : null}
+      {list.error ? <Failed error={list.error} what="the loops" onRetry={() => void list.refetch()} /> : null}
       {(list.data?.new ?? []).map((d) => (
         <Card key={d.name} onPress={() => go(SCREEN.loops, { project: projectKey, loop: d.name })}>
           <Row wrap>
@@ -314,7 +314,7 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
     { label: "Loops", onPress: () => go(SCREEN.loops, { project: projectKey }) },
     { label: name },
   ];
-  if (got.error) return <Page crumbs={crumbs}><T>{String((got.error as Error).message)}</T></Page>;
+  if (got.error) return <Page crumbs={crumbs}><Failed error={got.error} what={`loop ${name}`} onRetry={() => void got.refetch()} /></Page>;
   const g = got.data;
   if (!g) return <Page crumbs={crumbs}><T>Loading…</T></Page>;
   const steps = g.def?.steps ?? [];

@@ -27,7 +27,32 @@ export interface FeatureRow {
   slices: { total: number; front: number | null; front_title: string | null };
   waiting_on_you: number;
   planning_error: string | null;
+  /** What the feature is doing right now, for the feature page and the home card (BUGS UX12). */
+  phase: FeaturePhase;
   updated_at: string;
+}
+
+export interface FeaturePhase {
+  /** drafting: the project manager is writing; awaiting_you: something needs you; failed: the last planning
+   *  turn failed; idle: nothing is happening on the planning side. */
+  state: "drafting" | "awaiting_you" | "failed" | "idle";
+  /** The doc being written or waiting for you, when there is one. */
+  doc: "spec" | "plan" | "tasks" | null;
+  since: string;
+}
+
+/** The doc each kind of planning turn writes (a quick turn writes all three, so none is named). */
+const TURN_DOC: Record<string, FeaturePhase["doc"]> = { clarify: "spec", spec: "spec", spec_change: "spec", plan: "plan", tasks: "tasks", change_set: "tasks" };
+
+export function featurePhase(store: Store, f: Feature, waitingOnYou: number): FeaturePhase {
+  const run = store.get<{ detail: string; started_at: string }>("SELECT detail, started_at FROM runs WHERE feature_id=? AND kind='plan' AND status='running' ORDER BY id DESC LIMIT 1", f.id);
+  if (run) return { state: "drafting", doc: TURN_DOC[parse<{ stage?: string }>(run.detail, {}).stage ?? ""] ?? null, since: run.started_at };
+  if (f.planning_error) return { state: "failed", doc: TURN_DOC[f.stage] ?? null, since: f.updated_at };
+  if (waitingOnYou) {
+    const inReview = store.docs(f.id).find((d) => d.status === "in_review");
+    return { state: "awaiting_you", doc: (inReview?.kind as FeaturePhase["doc"]) ?? null, since: f.updated_at };
+  }
+  return { state: "idle", doc: null, since: f.updated_at };
 }
 
 const weight = (i: Issue) => SIZE_WEIGHT[(i.size as Size | null) ?? "M"] ?? 2;
@@ -69,6 +94,7 @@ export function featureRow(store: Store, f: Feature): FeatureRow {
   const questions = store.get<{ n: number }>("SELECT COUNT(*) n FROM questions WHERE feature_id=? AND status IN ('live','waiting')", f.id)?.n ?? 0;
   const hasTasks = issues.length > 0;
   const delivery = deliveryLabel(store, f);
+  const waitingOnYou = split.in_review + split.waiting + questions + docsInReview + (f.planning_error ? 1 : 0) + (delivery.waiting ? 1 : 0);
   return {
     id: f.id,
     project_id: f.project_id,
@@ -82,8 +108,9 @@ export function featureRow(store: Store, f: Feature): FeatureRow {
     delivery_label: delivery.label,
     progress: { percent: hasTasks && totalW ? Math.round((100 * doneW) / totalW) : null, done: split.done, total: issues.length, split },
     coverage: { covered, total: reqs.length },
-    waiting_on_you: split.in_review + split.waiting + questions + docsInReview + (f.planning_error ? 1 : 0) + (delivery.waiting ? 1 : 0),
+    waiting_on_you: waitingOnYou,
     planning_error: f.planning_error,
+    phase: featurePhase(store, f, waitingOnYou),
     slices: sliceInfo(store, f.id),
     updated_at: f.updated_at,
   };
@@ -142,4 +169,19 @@ function sliceInfo(store: Store, featureId: number) {
   const all = store.slices(featureId).filter((x) => x.status !== "cancelled");
   const front = all.find((x) => x.status !== "shipped");
   return { total: all.length, front: front?.n ?? null, front_title: front?.title ?? null };
+}
+
+/** What Foundry's sidebar row counts: everything waiting on you, cards to decide, unread chat, and a
+ *  paused auto-start (BUGS UX13). */
+export function attention(store: Store, autostartPaused: boolean) {
+  const waiting = store
+    .features()
+    .filter((f) => f.status !== "cancelled" && f.stage !== "done")
+    .reduce((n, f) => n + featureRow(store, f).waiting_on_you, 0);
+  // Quick tasks and discovered work belong to no feature: count the ones in review or waiting for you too.
+  const quick = store.get<{ n: number }>("SELECT COUNT(*) n FROM issues WHERE feature_id IS NULL AND status IN ('In_Review','Awaiting_Human')")?.n ?? 0;
+  const cards = store.get<{ n: number }>("SELECT COUNT(*) n FROM cards WHERE status='proposed'")?.n ?? 0;
+  const unread = store.unreadChat().reduce((n, r) => n + r.n, 0);
+  const paused = autostartPaused ? 1 : 0;
+  return { total: waiting + quick + cards + unread + paused, waiting: waiting + quick, cards, unread, paused };
 }

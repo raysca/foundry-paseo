@@ -6,7 +6,7 @@ import { Loading, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { View } from "react-native";
-import { Badge, Btn, Card, Choice, Empty, Field, go, LoopPick, Page, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, Themed, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
+import { phaseText, Badge, Btn, Card, Choice, Empty, Field, go, LoopPick, Page, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, Themed, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
 import { actionRpc } from "../shared/rpc";
 import { PROFILE_ROLES } from "../shared/roles";
 
@@ -129,6 +129,7 @@ function FeatureCard({ r }: { r: any }) {
         {label}
         {r.coverage.total ? ` · ${r.coverage.covered} of ${r.coverage.total} requirements covered` : ""}
       </T>
+      {r.phase?.state === "drafting" ? <T size={12}>{phaseText(r.phase)}</T> : null}
       <Progress split={r.progress.split} total={r.progress.total} />
     </Card>
   );
@@ -484,8 +485,10 @@ function ProjectCard({ projectRef, s }: { projectRef: ProjectRef; s: State }) {
   const p = useProject(projectRef);
   const act = useAct();
   const [confirming, setConfirming] = useState(false);
+  const match = useRootMatch(p ? [p.rootPath] : [], s);
   if (!p) return null;
-  const f = s.projects.find((x: any) => x.repo === p.rootPath);
+  const id = match?.[p.rootPath];
+  const f = s.projects.find((x: any) => (id !== undefined ? x.id === id : x.repo === p.rootPath));
   const adopt = async () => {
     const r = await act.run("project.adopt", { repo: p.rootPath, name: p.displayName, acknowledged: true });
     if (r?.key) go(SCREEN.home, { project: r.key });
@@ -525,11 +528,27 @@ function ProjectCard({ projectRef, s }: { projectRef: ProjectRef; s: State }) {
   );
 }
 
+/** Which Foundry project each Paseo root path is, compared by realpath on the server. */
+function useRootMatch(roots: string[], s: State): Record<string, number | null> | undefined {
+  const action = useRpc(actionRpc);
+  const key = [...roots].sort();
+  return useQuery({
+    queryKey: ["foundry-root-match", key, s.projects.map((p: any) => `${p.id}:${p.repo}`).join(",")],
+    enabled: roots.length > 0,
+    staleTime: 30_000,
+    queryFn: () => action({ action: "project.match_roots", args: { roots: key } }) as Promise<Record<string, number | null>>,
+  }).data;
+}
+
 /** Foundry projects whose repo isn't (or is no longer) a Paseo project, so they stay reachable. */
 function Orphans({ s, hostId }: { s: State; hostId: string }) {
   // Grouping by root path is the way to read every project's path from one hook.
-  const roots = new Set(useProjects({ hosts: [hostId], groupBy: (p) => p.rootPath }).map((g) => g.key));
-  const orphans = s.projects.filter((p: any) => !roots.has(p.repo));
+  const rootList = useProjects({ hosts: [hostId], groupBy: (p) => p.rootPath }).map((g) => g.key);
+  const match = useRootMatch(rootList, s);
+  // Until the server has compared real paths, fall back to the spelling (BUGS U8).
+  const used = match ? new Set(Object.values(match).filter((x): x is number => x != null)) : null;
+  const roots = new Set(rootList);
+  const orphans = s.projects.filter((p: any) => (used ? !used.has(p.id) : !roots.has(p.repo)));
   if (!orphans.length) return null;
   return (
     <Section title="Other Foundry projects">
@@ -614,8 +633,9 @@ function QuickTasks({ s, project }: { s: any; project: any }) {
             {i.found_in ? <T muted size={12}>found in {i.found_in}</T> : null}
           </Row>
           <T muted size={13}>{i.description.split("\n")[0]}</T>
+          {i.waits_on?.length ? <T size={13}>Waits on {i.waits_on.join(", ")}: it can start once {i.waits_on.length === 1 ? "that is" : "those are"} done.</T> : null}
           <Row wrap>
-            <Btn label="Start it" kind="primary" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} />
+            {!i.waits_on?.length ? <Btn label="Start it" kind="primary" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} /> : null}
             <Btn label="Open" onPress={() => go(SCREEN.issue, { key: i.key })} />
             <Btn label="Drop it" kind="danger" disabled={act.pending} onPress={() => void act.run("issue.cancel", { key: i.key })} />
           </Row>
@@ -630,7 +650,8 @@ function QuickTasks({ s, project }: { s: any; project: any }) {
             {(s.ships ?? []).some((x: any) => x.key === `ship:issue:${i.key}`) ? <Badge label="PR open" tone="info" /> : null}
             {i.status === "In_Review" ? <Badge label="review it" tone="info" /> : null}
             <SupervisionBadges issue={i} attempt={(s.attempts as any[]).find((a) => a.issue_key === i.key)} />
-            {i.status === "Backlog" ? <Btn label="Start" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} /> : null}
+            {i.status === "Backlog" && i.waits_on?.length ? <T muted size={12}>waits on {i.waits_on.join(", ")}</T> : null}
+            {i.status === "Backlog" && !i.waits_on?.length ? <Btn label="Start" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} /> : null}
           </Row>
         </Card>
       ))}
