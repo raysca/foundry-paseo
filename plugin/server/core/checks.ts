@@ -1,5 +1,7 @@
 // What a check step runs. Checks are the project's own paseo.json scripts, read from base so a builder
 // can't change what runs; Foundry keeps no check list of its own. A task's own checks add to its loop's.
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { git } from "./git";
 import type { LoopStep } from "./loops";
 
@@ -93,13 +95,24 @@ export function resolveChecks(step: Extract<LoopStep, { kind: "check" }>, task: 
   return { scripts, paths: [...new Set([...(step.paths ?? []), ...(task.paths ?? [])])], unknown };
 }
 
-/** Files a check must see as they are on base: paseo.json and any file its commands name. */
+/** Files a check must see as they are on base: paseo.json and any file its commands name, when base has them. */
 export async function filesFromBase(repo: string, baseRef: string, scripts: PaseoScript[]): Promise<string[]> {
-  const out = new Set(["paseo.json"]);
-  for (const s of scripts)
-    for (const t of s.command.split(/\s+/))
-      if (t && !t.startsWith("-") && /[/.]/.test(t) && (await git(repo, "cat-file", "-e", `${baseRef}:${t}`).then(() => true, () => false))) out.add(t);
+  const onBase = (t: string) => git(repo, "cat-file", "-e", `${baseRef}:${t}`).then(() => true, () => false);
+  const out = new Set<string>();
+  if (await onBase("paseo.json")) out.add("paseo.json");
+  for (const s of scripts) for (const t of s.command.split(/\s+/)) if (t && !t.startsWith("-") && /[/.]/.test(t) && (await onBase(t))) out.add(t);
   return [...out];
+}
+
+/**
+ * Puts the files from filesFromBase back as they are on base in a check worktree, so a task can't change
+ * what its checks run. A base with no paseo.json has nothing to restore; a paseo.json the task added is
+ * removed instead, because Paseo would run scripts from it. Before, Foundry ran
+ * `git checkout <base> -- paseo.json` regardless, which fails when base has none and blocked the task.
+ */
+export async function restoreFromBase(worktree: string, baseRef: string, files: string[]): Promise<void> {
+  if (files.length) await git(worktree, "checkout", "-q", baseRef, "--", ...files);
+  if (!files.includes("paseo.json")) rmSync(join(worktree, "paseo.json"), { force: true });
 }
 
 export function tail(text: string, chars = 4000) {

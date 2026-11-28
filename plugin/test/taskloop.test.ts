@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Store, parse } from "../server/core/store";
 import { Locks } from "../server/core/locks";
@@ -106,6 +106,35 @@ test("a builder cannot weaken the checks: paseo.json and the files its commands 
   await loop.start(i.key, "you");
   await host.idle();
   assert.equal(attempt(store, i.key).flag, "CHECKS_FAILED");
+});
+
+test("a base with no paseo.json doesn't block the check step, and a paseo.json the task carries isn't used", async () => {
+  const { repo, store, host, loop, issue } = await setup({
+    settings: { maxFixRounds: 0 },
+    builder: (t) => t.write("done.txt", "ok\n"),
+  });
+  run(repo, "git", "rm", "-q", "paseo.json");
+  run(repo, "git", "commit", "-q", "-m", "no paseo.json on base");
+  // The feature branch still has paseo.json from before; base doesn't.
+  const i = issue("Add shout", { checks: { paths: ["done.txt"] } });
+  await loop.start(i.key, "you");
+  await host.idle();
+  const a = attempt(store, i.key);
+  assert.equal(store.issue(i.key)!.status, "In_Review", `blocked: ${a.flag} ${a.outcome}`);
+  assert.equal(a.flag, null);
+  assert.ok(!existsSync(join(a.check_path!, "paseo.json")), "the check worktree has no paseo.json, as on base");
+});
+
+test("a loop that names a script base's missing paseo.json doesn't have fails the check with that reason, not a crash", async () => {
+  const { repo, store, host, loop, issue } = await setup({ settings: { maxFixRounds: 0 } });
+  run(repo, "git", "rm", "-q", "paseo.json");
+  run(repo, "git", "commit", "-q", "-m", "no paseo.json on base");
+  const i = issue("Add shout", { checks: { scripts: ["test"] } });
+  await loop.start(i.key, "you");
+  await host.idle();
+  const a = attempt(store, i.key);
+  assert.equal(a.flag, "CHECKS_FAILED");
+  assert.equal(store.issue(i.key)!.status, "In_Review");
 });
 
 test("a reviewer rework sends findings to the builder and loops back through the checks", async () => {
