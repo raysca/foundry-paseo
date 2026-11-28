@@ -71,8 +71,15 @@ export class Planning {
     if (o.flow && !["standard", "quick"].includes(o.flow)) throw new FoundryError("INVALID_FLOW", "Flow is standard or quick.");
     if (o.grill && !(o.grill in GRILL_ROUNDS)) throw new FoundryError("INVALID_GRILL", "Grill level is none, light or normal.");
     const title = (o.title?.trim() || idea.split("\n")[0]!).slice(0, 80);
-    const slug = await uniqueSlug(this.store, p.id, p.repo, title);
-    const f0 = this.store.createFeature({ projectId: p.id, slug, title, idea, flow: o.flow ?? "standard", branch: "" });
+    // Slug and insert run with no await between them, and the unique index settles any race left (BUGS F5).
+    let f0: Feature;
+    try {
+      f0 = this.store.createFeature({ projectId: p.id, slug: uniqueSlug(this.store, p.id, title), title, idea, flow: o.flow ?? "standard", branch: "" });
+    } catch (e) {
+      if (/UNIQUE constraint failed: features\.project_id, features\.slug/.test(String(e))) throw new FoundryError("SLUG_TAKEN", "Another feature with this title was created at the same moment. Try again.");
+      throw e;
+    }
+    const slug = f0.slug;
     if (o.grill) this.store.updateFeature(f0.id, { grill: o.grill });
     let f: Feature;
     try {
@@ -83,14 +90,15 @@ export class Planning {
       if (half.integration_workspace_id) await this.host.archiveWorkspace(half.integration_workspace_id).catch(() => {});
       if (half.branch) await sh("git", ["branch", "-D", half.branch], { cwd: p.repo });
       this.store.tx(() => {
-        this.store.run("DELETE FROM feature_docs WHERE feature_id=?", f0.id);
-        this.store.run("DELETE FROM events WHERE feature_id=?", f0.id);
+        // Every table that keys rows by feature, so no orphan survives a failed create (BUGS S6).
+        const tables = this.store.all<{ name: string }>("SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type='table' AND c.name='feature_id'");
+        for (const { name } of tables) this.store.run(`DELETE FROM ${name} WHERE feature_id=?`, f0.id);
         this.store.run("DELETE FROM features WHERE id=?", f0.id);
       });
       throw new FoundryError("CREATE_FAILED", `Could not create the feature: ${String(e instanceof Error ? e.message : e)}`);
     }
     this.store.event("feature_ready", { actor, project: p.id, feature: f.id, detail: { slug, branch: f.branch } });
-    await this.runTurn(f.id, this.quick(f) ? "quick" : "clarify", this.clarifySteps(f)).catch((e) => this.failTurn(f.id, String(e instanceof Error ? e.message : e)));
+    await this.runTurn(f.id, this.quick(f) ? "quick" : "clarify", this.clarifySteps(f)).catch((e) => this.failTurn(f.id, e));
     return this.store.feature(f.id)!;
   }
 
@@ -171,7 +179,12 @@ export class Planning {
 
   /** Start (or continue) the feature's planning session. Refused while a turn runs. */
   private async runTurn(featureId: number, stage: TurnKind, message: string) {
-    await this.locks.with(`feature:${featureId}`, async () => {
+    await this.locks.with(`feature:${featureId}`, () => this.startTurn(featureId, stage, message));
+  }
+
+  /** runTurn without the lock, for a caller that already holds feature:<id>. */
+  private async startTurn(featureId: number, stage: TurnKind, message: string) {
+    {
       if (this.turns.has(featureId)) throw new FoundryError("FEATURE_BUSY", "The project manager is working on this feature");
       await this.beforeStart();
       const f = this.store.feature(featureId)!;
@@ -179,8 +192,7 @@ export class Planning {
       this.loops.set(f.project_id, await new LoopVersions(this.store).sync(proj.id).then((r) => r.project).catch(() => ({ loops: {}, invalid: {} })));
       const agentId = f.planner_agent_id ?? randomUUID();
       const runId = this.store.startRun("plan", { feature: f.id, agent: agentId, sha: f.head_sha, detail: { stage } });
-      const timer = this.settings.turnTimeoutMs > 0 ? setTimeout(() => void this.host.interrupt(agentId).catch(() => {}), this.settings.turnTimeoutMs) : null;
-      timer?.unref?.();
+      const timer = this.armTimer(agentId);
       this.turns.set(f.id, { agentId, runId, stage, timer });
       this.store.updateFeature(f.id, { planning_error: null });
       this.store.event("planning_started", { actor: "system", project: f.project_id, feature: f.id, detail: { stage } });
@@ -207,10 +219,18 @@ export class Planning {
         this.store.endRun(runId, "failed", { error: String(e) });
         throw e;
       }
-    });
+    }
   }
 
-  private failTurn(featureId: number, why: string) {
+  private armTimer(agentId: string) {
+    const timer = this.settings.turnTimeoutMs > 0 ? setTimeout(() => void this.host.interrupt(agentId).catch(() => {}), this.settings.turnTimeoutMs) : null;
+    timer?.unref?.();
+    return timer;
+  }
+
+  /** Records why planning stopped. A FoundryError keeps its code, so the UI can react to it (BUGS F6). */
+  private failTurn(featureId: number, e: unknown) {
+    const why = typeof e === "string" ? e : e instanceof FoundryError ? `${e.code}: ${e.message}` : String(e instanceof Error ? e.message : e);
     const f = this.store.feature(featureId)!;
     this.store.updateFeature(featureId, { planning_error: why });
     this.store.event("planning_failed", { actor: "system", project: f.project_id, feature: f.id, detail: { error: why, stage: f.stage } });
@@ -225,6 +245,13 @@ export class Planning {
         // A turn someone started in Paseo: the write guard still applies, but it never moves a stage.
         const r = await this.guardAndCommit(this.store.feature(f0.id)!, HOST_IDENT, "edit from a turn Foundry did not start");
         this.store.event("untracked_planning_turn", { actor: "host-user", project: f0.project_id, feature: f0.id, detail: { reverted: r.reverted, commit: r.commit } });
+        if (turn) {
+          // Foundry's own turn will never report now: release the feature instead of leaving it busy (BUGS F1).
+          if (turn.timer) clearTimeout(turn.timer);
+          this.turns.delete(f0.id);
+          this.store.endRun(turn.runId, "failed", { outcome: "superseded", message: "A turn started in Paseo ended in its place" });
+          this.failTurn(f0.id, `Your ${turn.stage} turn was replaced by a turn started in Paseo, so Foundry did not see it finish. Retry the turn.`);
+        }
         return;
       }
       if (turn.timer) clearTimeout(turn.timer);
@@ -653,8 +680,9 @@ export class Planning {
         this.store.event("doc_approved", { actor, project: f.project_id, feature: f.id, detail: { doc: "spec", sha } });
         this.store.setStage(f.id, "plan", actor);
       });
+      // Started before the lock is released, so nothing can take the feature between approval and turn (BUGS S5).
+      await this.startTurn(f.id, "plan", this.planSteps(this.store.feature(f.id)!)).catch((e) => this.failTurn(f.id, e));
     });
-    await this.runTurn(featureId, "plan", this.planSteps(this.store.feature(featureId)!)).catch((e) => this.failTurn(featureId, String(e)));
     return this.store.feature(featureId)!;
   }
 
@@ -669,8 +697,9 @@ export class Planning {
         this.store.event("doc_approved", { actor, project: f.project_id, feature: f.id, detail: { doc: "plan", sha } });
         this.store.setStage(f.id, "tasks", actor);
       });
+      // Started before the lock is released, so nothing can take the feature between approval and turn (BUGS S5).
+      await this.startTurn(f.id, "tasks", this.tasksSteps(this.store.feature(f.id)!)).catch((e) => this.failTurn(f.id, e));
     });
-    await this.runTurn(featureId, "tasks", this.tasksSteps(this.store.feature(featureId)!)).catch((e) => this.failTurn(featureId, String(e)));
     return this.store.feature(featureId)!;
   }
 
@@ -1043,10 +1072,10 @@ export class Planning {
     if (r.changed && r.quick) {
       const dir = featureDir(this.store.feature(featureId)!.slug);
       const msg = `The developer edited ${dir}/${DOC_FILES[kind]}. Re-read the docs. ${kind === "spec" ? "Call propose_requirements with the requirements as they now stand (keep unchanged refs, never reuse a removed ref), bring plan.md in line, " : "Bring the task graph in line with the plan: "}then call propose_tasks again with the full task graph. Do not write tasks.md. End your turn.`;
-      await this.runTurn(featureId, "quick", msg).catch((e) => this.failTurn(featureId, String(e)));
+      await this.runTurn(featureId, "quick", msg).catch((e) => this.failTurn(featureId, e));
     } else if (r.changed && kind === "spec") {
       const msg = `The developer edited ${featureDir(this.store.feature(featureId)!.slug)}/spec.md. Re-read it and call propose_requirements with the requirements as they now stand. Keep the ref of every requirement you don't change and never reuse a removed ref. Change nothing else, then end your turn.`;
-      await this.runTurn(featureId, r.building ? "spec_change" : "spec", msg).catch((e) => this.failTurn(featureId, String(e)));
+      await this.runTurn(featureId, r.building ? "spec_change" : "spec", msg).catch((e) => this.failTurn(featureId, e));
     }
     return r;
   }
@@ -1136,7 +1165,7 @@ export class Planning {
       "Then add new tasks (ref, tag new) for added requirements, a followup task (depends on the Done task) for each Done task covering a changed requirement, and optionally a removal task for Done work on a removed requirement.",
       "Every current requirement must be covered. Do not write tasks.md. End your turn.",
     ].join("\n");
-    await this.runTurn(featureId, "change_set", msg).catch((e) => this.failTurn(featureId, String(e)));
+    await this.runTurn(featureId, "change_set", msg).catch((e) => this.failTurn(featureId, e));
     return this.store.feature(f.id)!;
   }
 
@@ -1336,7 +1365,7 @@ export class Planning {
         // Its turn.after will arrive; track it so the guard and stage logic run.
         const f = this.store.feature(r.feature_id)!;
         const stage = (parse<{ stage?: TurnKind }>(this.store.get<{ detail: string }>("SELECT detail FROM runs WHERE id=?", r.id)?.detail ?? "{}", {}).stage ?? f.stage) as TurnKind;
-        this.turns.set(r.feature_id, { agentId: r.agent_id, runId: r.id, stage, timer: null });
+        this.turns.set(r.feature_id, { agentId: r.agent_id, runId: r.id, stage, timer: this.armTimer(r.agent_id) }); // a restart does not lift the timeout (BUGS F3)
         continue;
       }
       this.store.endRun(r.id, "failed", { reason: "infra: restarted" });
