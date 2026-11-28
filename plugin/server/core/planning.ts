@@ -11,7 +11,7 @@ import { LoopVersions } from "./loopversions";
 import { firstRemote } from "./github";
 import { changedPaths, commitAll, FOUNDRY_IDENT, git, head, HOST_IDENT, PM_IDENT, sh } from "./git";
 import { checkLoops, diffRequirements, lintRequirements, renumbered, validateChangeSet, type RequirementDiff, renderRequirements, withRequirements, renderTasks, validateTasks, validateSlices, type GraphResult, type ProposedRequirement, type ProposedSlice, type ProposedTask, type SliceResult } from "./graph";
-import type { Host } from "./host";
+import { STATUS_RETRY, type Host } from "./host";
 import type { Locks } from "./locks";
 import { FoundryError, TERMINAL_STATUSES, type Actor, type DocKind, type FeatureStage } from "./model";
 import { parse, type DocComment, type Feature, type Question, type Store } from "./store";
@@ -19,6 +19,8 @@ import { parse, type DocComment, type Feature, type Question, type Store } from 
 export interface PlanningSettings {
   questionWindowMs: number;
   turnTimeoutMs: number;
+  /** Recovery's wait before asking again about an agent whose status was unknown (default STATUS_RETRY). */
+  statusRetryMs?: number;
 }
 
 export interface ClarifyQuestion {
@@ -1327,11 +1329,17 @@ export class Planning {
     if (dropped && dropped !== prev.workspace_id) void this.host.archiveWorkspace(dropped).catch(() => {});
   }
 
-  async recover() {
-    this.store.run("UPDATE questions SET status='waiting' WHERE feature_id IS NOT NULL AND issue_key IS NULL AND status='live'");
+  async recover(retry = 0) {
+    if (!retry) this.store.run("UPDATE questions SET status='waiting' WHERE feature_id IS NOT NULL AND issue_key IS NULL AND status='live'");
+    let unknown = false;
     for (const r of this.store.all<{ id: number; feature_id: number; agent_id: string }>("SELECT id,feature_id,agent_id FROM runs WHERE kind='plan' AND status='running'")) {
       if (this.turns.has(r.feature_id)) continue;
-      const status = await this.host.agentStatus(r.agent_id).catch(() => "gone" as const);
+      const status = await this.host.agentStatus(r.agent_id).catch(() => "unknown" as const);
+      if (status === "unknown" && retry < STATUS_RETRY.tries) {
+        // The daemon didn't answer: ask again later instead of failing a turn that may still be running (BUGS S2).
+        unknown = true;
+        continue;
+      }
       if (status === "running") {
         // Its turn.after will arrive; track it so the guard and stage logic run.
         const f = this.store.feature(r.feature_id)!;
@@ -1341,6 +1349,10 @@ export class Planning {
       }
       this.store.endRun(r.id, "failed", { reason: "infra: restarted" });
       this.failTurn(r.feature_id, "The project manager's last turn was cut off by a restart");
+    }
+    if (unknown) {
+      const t = setTimeout(() => void this.recover(retry + 1).catch(() => {}), this.settings.statusRetryMs ?? STATUS_RETRY.delayMs);
+      t.unref?.();
     }
   }
 }

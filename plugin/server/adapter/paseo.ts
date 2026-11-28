@@ -102,9 +102,14 @@ export function harnessKind(provider: string) {
 export class PaseoAdapter implements Host {
   private events!: HostEvents;
   private tools: ToolSet = {};
-  /** Turns Foundry asked for and has not yet seen start, per agent. */
-  private expected = new Map<string, number>();
-  private trackedTurns = new Set<string>();
+  /**
+   * Turns Foundry asked for and has not yet seen start, per agent: the new agent's first turn, and the
+   * message ids of what Foundry sent. A turn is Foundry's when it carries one of those ids, so a message
+   * you type in Paseo meanwhile can't take Foundry's place (BUGS F2).
+   */
+  private expected = new Map<string, { first: boolean; ids: string[] }>();
+  /** Per agent: the turn Foundry is tracking now, decided once its start is classified. */
+  private trackedTurns = new Map<string, Promise<string | null | false>>();
   /** One-time nonces for agents Foundry is creating (guard on agent.create.before). */
   private nonces = new Set<string>();
   /** Env for the project's scripts in Foundry's workspaces, handed over in terminal.create.before. */
@@ -211,14 +216,44 @@ export class PaseoAdapter implements Host {
   }
 
   // ---------- agents ----------
-  private expect(agentId: string) {
-    this.expected.set(agentId, (this.expected.get(agentId) ?? 0) + 1);
+  private expectation(agentId: string) {
+    let e = this.expected.get(agentId);
+    if (!e) this.expected.set(agentId, (e = { first: false, ids: [] }));
+    return e;
   }
-  private consumeExpected(agentId: string) {
-    const n = this.expected.get(agentId) ?? 0;
-    if (n <= 0) return false;
-    this.expected.set(agentId, n - 1);
+
+  /** Whether the turn that just started is one Foundry asked for. */
+  private async classifyTurn(agentId: string, turnId: string | null): Promise<boolean> {
+    const e = this.expected.get(agentId);
+    if (!e || (!e.first && !e.ids.length)) return false;
+    if (e.first) {
+      // A new agent's first turn is its create prompt: nobody can message it before that.
+      e.first = false;
+      return true;
+    }
+    const id = turnId ? await this.turnMessageId(agentId, turnId) : undefined;
+    if (id !== undefined) {
+      const i = id === null ? -1 : e.ids.indexOf(id);
+      if (i < 0) return false; // someone else's message started this turn
+      e.ids.splice(i, 1);
+      return true;
+    }
+    // The host couldn't say which message started the turn: count it as the oldest one Foundry sent.
+    e.ids.shift();
     return true;
+  }
+
+  /** The client message id of the message that started a turn; null if it has none; undefined if unknown. */
+  private async turnMessageId(agentId: string, turnId: string): Promise<string | null | undefined> {
+    try {
+      const page = await this.paseo.agents.ref(agentId).timeline.refetch({ direction: "tail", limit: 1, wholeTurns: true });
+      const rows = page.entries as { turnId?: string; item: { type: string; clientMessageId?: string; messageId?: string } }[];
+      const msg = rows.filter((r) => r.turnId === turnId && r.item.type === "user_message").at(-1);
+      if (!msg) return undefined;
+      return msg.item.clientMessageId ?? msg.item.messageId ?? null;
+    } catch {
+      return undefined;
+    }
   }
 
   async startAgent(spec: AgentSpec): Promise<StartedAgent> {
@@ -232,7 +267,17 @@ export class PaseoAdapter implements Host {
       attempt_id: spec.attemptId ?? null,
       workspace_id: null,
     });
-    this.expect(spec.agentId);
+    // Expected from now, so a fast first turn isn't missed; given back if the create fails (BUGS S3).
+    this.expectation(spec.agentId).first = true;
+    try {
+      return await this.createAgent(spec, config, prompt, profile);
+    } catch (e) {
+      this.expectation(spec.agentId).first = false;
+      throw e;
+    }
+  }
+
+  private async createAgent(spec: AgentSpec, config: Awaited<ReturnType<PaseoAdapter["agentConfig"]>>["config"], prompt: string, profile: string | null): Promise<StartedAgent> {
     const nonce = randomUUID();
     this.nonces.add(nonce);
 
@@ -283,8 +328,16 @@ export class PaseoAdapter implements Host {
   }
 
   async send(agentId: string, text: string) {
-    this.expect(agentId);
-    await this.paseo.agents.ref(agentId).send(text);
+    const id = `foundry-${randomUUID()}`;
+    const e = this.expectation(agentId);
+    e.ids.push(id);
+    try {
+      await this.paseo.agents.ref(agentId).send(text, { messageId: id });
+    } catch (err) {
+      // Not sent, so no turn will carry it: a later turn of yours must not count as Foundry's (BUGS S3).
+      e.ids = e.ids.filter((x) => x !== id);
+      throw err;
+    }
   }
 
   async interrupt(agentId: string) {
@@ -300,8 +353,9 @@ export class PaseoAdapter implements Host {
       if (s === "running" || s === "initializing") return "running";
       if (s === "error") return "error";
       return "idle";
-    } catch {
-      return "gone";
+    } catch (e) {
+      // Only an answer that the agent doesn't exist means gone; a daemon that didn't answer is unknown (BUGS S2).
+      return /not found|no such agent|unknown agent|does not exist|archived/i.test(String((e as Error)?.message ?? e)) ? "gone" : "unknown";
     }
   }
 
@@ -539,18 +593,22 @@ export class PaseoAdapter implements Host {
 
     // Turns: Foundry knows which turns it asked for; any other turn is recorded as untracked (P1).
     removers.push(
-      add("agent.turn.before", async ({ agent }) => {
+      add("agent.turn.before", async ({ agent, turnId }) => {
         if (!this.store.agent(agent.id)) return;
-        const tracked = this.consumeExpected(agent.id);
-        if (tracked) this.trackedTurns.add(agent.id);
-        else this.trackedTurns.delete(agent.id);
-        this.events.onTurnStart(agent.id, tracked);
+        // turn.after waits on this, so a turn that ends while its start is classified is still matched.
+        const decided = this.classifyTurn(agent.id, turnId).then((t) => (t ? turnId : false));
+        this.trackedTurns.set(agent.id, decided);
+        this.events.onTurnStart(agent.id, (await decided) !== false);
       }),
     );
     removers.push(
-      add("agent.turn.after", async ({ agent, outcome }) => {
+      add("agent.turn.after", async ({ agent, turnId, outcome }) => {
         if (!this.store.agent(agent.id)) return;
-        const tracked = this.trackedTurns.delete(agent.id);
+        const decided = this.trackedTurns.get(agent.id);
+        const mine = decided ? await decided : false;
+        // Foundry's turn is the one it classified; a different turn ending (yours) leaves it tracked.
+        const tracked = mine !== false && (mine === null || turnId === null || mine === turnId);
+        if (tracked || mine === false) this.trackedTurns.delete(agent.id);
         const message = outcome.kind === "failed" ? outcome.error?.message : outcome.kind === "canceled" ? outcome.reason : undefined;
         await this.events
           .onTurnEnd(agent.id, { kind: outcome.kind, message }, tracked)

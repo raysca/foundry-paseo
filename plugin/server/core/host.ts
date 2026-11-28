@@ -35,7 +35,11 @@ export interface StartedAgent {
   branch?: string;
 }
 
-export type AgentStatus = "running" | "idle" | "error" | "gone";
+/** "unknown": the host couldn't say (the daemon didn't answer), which is not the same as "gone" (BUGS S2). */
+export type AgentStatus = "running" | "idle" | "error" | "gone" | "unknown";
+
+/** How long recovery waits before asking again about an agent whose status was unknown, and how often. */
+export const STATUS_RETRY = { delayMs: 30_000, tries: 5 };
 
 export interface ScriptResult {
   code: number;
