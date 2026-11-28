@@ -252,8 +252,9 @@ export class Delivery {
     return { recorded: results.length };
   }
 
+  /** A verifier with a Verify running. A finished one's later turns are ordinary turns, recorded as such (BUGS S7). */
   isVerifier(agentId: string) {
-    return !!this.store.get("SELECT 1 FROM verifications WHERE reviewer_agent_id=?", agentId);
+    return !!this.store.get("SELECT 1 FROM verifications WHERE reviewer_agent_id=? AND status='running'", agentId);
   }
 
   async onTurnEnd(agentId: string, outcome: { kind: string }) {

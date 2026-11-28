@@ -648,9 +648,6 @@ export class Store {
   onboarding(key: string): { value: string; at: string } | undefined {
     return this.get<{ value: string; at: string }>("SELECT value, at FROM onboarding WHERE key=?", key);
   }
-  onboardingAll(): { key: string; value: string; at: string }[] {
-    return this.all("SELECT key, value, at FROM onboarding ORDER BY key");
-  }
   setOnboarding(key: string, value: string) {
     this.run("INSERT INTO onboarding(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, at=datetime('now')", key, value);
   }
