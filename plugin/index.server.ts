@@ -32,13 +32,13 @@ export default function contribute(server: PluginServerContext) {
   } catch (e) {
     // The database couldn't be opened or upgraded. It is left exactly as it was; Foundry starts in safe
     // mode so the screens can say what happened instead of the plugin failing to load.
-    if (e instanceof FoundryError) return safeMode(server, home, e);
-    throw e;
+    return safeMode(server, home, e instanceof FoundryError ? e : new FoundryError("STORE_OPEN_FAILED", String((e as Error)?.message ?? e)));
   }
   const install = new Install(store, VERSION, CHANGES);
   install.onStart();
-  // Development helpers (dev reset): with FOUNDRY_DEV=1, or a dev-mode file that scripts/install-local.sh writes.
-  const devMode = process.env.FOUNDRY_DEV === "1" || existsSync(join(home, "dev-mode"));
+  // Development helpers (dev reset): opt in with FOUNDRY_DEV=1, or a dev-mode file in the data folder
+  // (scripts/install-local.sh --dev writes it). Read on each use, so adding the file needs no reload.
+  const devMode = () => process.env.FOUNDRY_DEV === "1" || existsSync(join(home, "dev-mode"));
 
   // Effective settings: Paseo plugin settings, then an optional overlay file (the e2e kit writes one).
   const settings: FoundrySettings = foundrySettings.schema.parse({}) as FoundrySettings;
@@ -89,7 +89,13 @@ export default function contribute(server: PluginServerContext) {
     store.event("sdk_attached", { detail: { via } });
     void foundry.recover().catch((e) => store.event("recover_error", { detail: { error: String(e?.stack ?? e) } }));
   };
-  const removeHooks = adapter.install(foundry, buildTools(foundry), (p) => attach(p, "hook"));
+  const unhook = adapter.install(foundry, buildTools(foundry), (p) => attach(p, "hook"));
+  let hooked = true;
+  // Called when the data is deleted and again at unload: only the first call removes the hooks.
+  const removeHooks = () => {
+    if (hooked) unhook();
+    hooked = false;
+  };
 
   const handle = server.handle.bind(server) as (c: unknown, h: (i: any, ctx: PluginHandlerContext) => unknown) => void;
   // Set once you delete Foundry's data before uninstalling: from then on Foundry only says so.
@@ -137,7 +143,7 @@ export default function contribute(server: PluginServerContext) {
         events: store.events({ limit: 200 }),
         onboarding: install.status(),
         autostart_paused: foundry.tasks.autostartPaused(),
-        dev: devMode,
+        dev: devMode(),
         safe_mode: null,
       };
       if (input?.lean) {
@@ -191,23 +197,26 @@ export default function contribute(server: PluginServerContext) {
           // Typed confirmation: the data folder's name. A final copy is kept beside the folder unless you say not to.
           if (args.confirm !== basename(home))
             throw new FoundryError("CONFIRM_REQUIRED", `Type ${basename(home)} to confirm deleting Foundry's data in ${home}.`);
+          // Order matters (BUGS S16): stop everything that writes, take the final copy of a quiet database,
+          // and mark the data deleted before the folder goes, so nothing touches a closed or missing store.
+          foundry.stop();
+          removeHooks();
           let backup: string | null = null;
           if (args.keepBackup !== false) {
             const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "");
             backup = join(dirname(home), `${basename(home)}-final-backup-${stamp}.db`);
             store.copyTo(backup);
           }
-          foundry.stop();
+          deleted = home;
           store.close();
           rmSync(home, { recursive: true, force: true });
-          deleted = home;
           return { deleted: home, backup };
         }
         case "dev.reset_plan":
-          if (!devMode) throw new FoundryError("UNKNOWN_ACTION", `Unknown action ${action}`);
+          if (!devMode()) throw new FoundryError("UNKNOWN_ACTION", `Unknown action ${action}`);
           return foundry.devResetPlan();
         case "dev.reset": {
-          if (!devMode) throw new FoundryError("UNKNOWN_ACTION", `Unknown action ${action}`);
+          if (!devMode()) throw new FoundryError("UNKNOWN_ACTION", `Unknown action ${action}`);
           if (args.confirm !== "reset") throw new FoundryError("CONFIRM_REQUIRED", 'Pass {"confirm":"reset"} to wipe Foundry back to a fresh install.');
           const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "");
           const r = await foundry.devReset(join(tmpdir(), `foundry-reset-${stamp}.db`));

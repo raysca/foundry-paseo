@@ -46,14 +46,15 @@ fact project.adopt "{\"repo\":\"$WORK/repo\"}" | python3 -c "import json,sys;d=j
 
 log "install is recorded, and a dev reset brings back a fresh install"
 q "o=d['onboarding'];assert o['installed_version']==o['version'], o;print('installed', o['version'])"
-fact dev.reset_plan | python3 -c "import json,sys;d=json.load(sys.stdin);print(d);assert 'foundry-builder' in d['profiles'], d"
-fact dev.reset '{"confirm":"reset"}' | python3 -c "import json,sys;d=json.load(sys.stdin);print(d);assert 'foundry-builder' in d['removed'], d"
+# Only the profile Foundry created goes; the foundry-* profiles the e2e kit wrote itself stay (BUGS S19).
+fact dev.reset_plan | python3 -c "import json,sys;d=json.load(sys.stdin);print(d);assert d['profiles']==['foundry-reviewer'], d"
+fact dev.reset '{"confirm":"reset"}' | python3 -c "import json,sys;d=json.load(sys.stdin);print(d);assert d['removed']==['foundry-reviewer'], d"
 sleep 4
 wait_for "d['projects']==[] and d['onboarding']['welcome_dismissed']==False and d['onboarding']['installed_version'] is not None" 60 "Foundry reloaded empty, as a first install"
 python3 - "$PHOME/config.json" <<'PY'
 import json, sys
 ps = [x["id"] for x in json.load(open(sys.argv[1]))["daemon"]["agentProfiles"]]
-assert ps == ["users-own"], ps
+assert "users-own" in ps and "foundry-reviewer" not in ps and "foundry-builder" in ps, ps
 print("profiles left:", ps)
 PY
 log "smoke passed"

@@ -108,6 +108,8 @@ export function useAct() {
         return r;
       } catch (e: any) {
         toast.error(e?.code ? `${e.code}: ${e.message}` : String(e?.message ?? e));
+        // A refusal that names where to fix it (a gate's Got it on Foundry's home) takes you there.
+        if (e?.details?.open?.screenId) go(e.details.open.screenId, e.details.open.params ?? {});
         return null;
       }
     },

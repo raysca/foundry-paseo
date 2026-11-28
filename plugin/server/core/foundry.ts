@@ -252,18 +252,20 @@ export class Foundry {
     return { removed, setup: await this.runSetupCheck() };
   }
 
-  /** Development only: what a reset would remove. */
+  /** Development only: what a reset would remove. Only profiles Foundry created and nobody edited go;
+   *  an edited one, or a foundry-* profile you made yourself, stays (BUGS S19). */
   async devResetPlan() {
-    const facts = await this.host.facts();
+    const left = await this.leftovers();
     return {
       workspaces: this.foundryWorkspaces(),
-      profiles: (facts.profiles ?? []).map((p) => p.id).filter((id) => id.startsWith("foundry-")),
+      profiles: left.profiles.filter((p) => p.state === "unedited").map((p) => p.id),
+      kept_profiles: left.profiles.filter((p) => p.state === "edited").map((p) => p.id),
       data: this.cfg.home,
     };
   }
 
-  /** Development only: back to a fresh install. Archives Foundry's workspaces, removes every foundry-*
-   *  profile, copies the database to `backupPath` and empties it, then reloads the plugin. */
+  /** Development only: back to a fresh install. Archives Foundry's workspaces, removes the profiles
+   *  devResetPlan lists (as uninstall does), copies the database to `backupPath` and empties it. */
   async devReset(backupPath: string) {
     const plan = await this.devResetPlan();
     this.stop();
@@ -271,10 +273,10 @@ export class Foundry {
     for (const id of plan.workspaces) {
       await this.host.archiveWorkspace(id).then(() => archived.push(id)).catch(() => {});
     }
-    const removed = await this.host.removeProfiles(plan.profiles);
+    const { removed } = await this.removeOwnProfiles(plan.profiles);
     this.store.wipe(backupPath);
     this.lastSetup = null;
-    return { archived, removed, backup: backupPath };
+    return { archived, removed, kept_profiles: plan.kept_profiles, backup: backupPath };
   }
 
   setupStatus() {

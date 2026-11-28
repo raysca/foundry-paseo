@@ -1,6 +1,7 @@
 // Install and update tracking: which version is installed, what changed since you last looked, the
 // one-time acknowledgements onboarding asks for, and the Got it gate on behaviour changes.
 import type { Change } from "../../shared/changes";
+import { SCREEN } from "../../shared/screens";
 import { FoundryError } from "./model";
 import type { Store } from "./store";
 
@@ -34,7 +35,9 @@ export class Install {
       const existing = (s.get<{ n: number }>("SELECT COUNT(*) n FROM projects")?.n ?? 0) > 0;
       if (existing) {
         s.tx(() => {
-          s.setOnboarding("installed_version", "0.0.0");
+          // Counted as installed at this version: which gates it already followed is unknown, and asking
+          // to acknowledge every change since 0.0.0 blocks actions it has been using all along (BUGS S13).
+          s.setOnboarding("installed_version", this.version);
           s.setOnboarding("version", this.version);
           s.setOnboarding("previous_version", "0.0.0");
           s.setOnboarding("welcome_dismissed", "1");
@@ -81,7 +84,7 @@ export class Install {
   /** Refuses an action a pending gate covers. */
   requireGates(action: string) {
     const g = this.pendingGates().find((x) => x.actions.includes(action));
-    if (g) throw new FoundryError("ACK_REQUIRED", `Foundry changed how this works: ${g.text} Press Got it on Foundry's home first.`, { gate: g.id });
+    if (g) throw new FoundryError("ACK_REQUIRED", `Foundry changed how this works: ${g.text} Press Got it on Foundry's home first.`, { gate: g.id, open: { screenId: SCREEN.home } });
   }
 
   ackWhatsNew() {

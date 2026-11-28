@@ -3,10 +3,20 @@
 #
 #   scripts/install-local.sh            install, or update and reload
 #   scripts/install-local.sh --pull     git pull --ff-only first
+#   scripts/install-local.sh --dev      also turn on Foundry's development helpers (dev reset)
 #
+# Options combine (--pull --dev). Without --dev the data folder is left exactly as it is.
 # PASEO_HOME picks a daemon home other than ~/.paseo; PASEO_BIN a paseo CLI other than the one on PATH.
 # Paseo runs a directory plugin from this checkout, so the checkout must stay where it is.
 set -euo pipefail
+PULL=0 DEV=0
+for a in "$@"; do
+  case "$a" in
+    --pull) PULL=1 ;;
+    --dev) DEV=1 ;;
+    *) printf 'install-local: unknown option %s (use --pull and/or --dev)\n' "$a" >&2; exit 2 ;;
+  esac
+done
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PLUGIN="$ROOT/plugin"
 PASEO_BIN="${PASEO_BIN:-paseo}"
@@ -21,6 +31,11 @@ die() { printf 'install-local: %s\n' "$*" >&2; exit 1; }
 command -v "$PASEO_BIN" >/dev/null || die "no paseo CLI found. Install Paseo, or set PASEO_BIN to its CLI."
 command -v node >/dev/null || die "Node.js is needed (22 or newer)."
 node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' || die "Node.js 22 or newer is needed (node:sqlite); found $(node -v)."
+# Pull first: the new code may need a newer Paseo than the code checked out now (BUGS I3).
+if [ "$PULL" = 1 ]; then
+  say "Pulling the latest code"
+  git -C "$ROOT" pull --ff-only
+fi
 # Foundry needs the Paseo version named in plugin/paseo-plugin.json (requirements.paseo).
 NEED="$(node -e 'const r=require(process.argv[1]).requirements?.paseo??"";process.stdout.write(r.replace(/^[^0-9]*/,""))' "$PLUGIN/paseo-plugin.json")"
 HAVE="$("$PASEO_BIN" --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
@@ -29,11 +44,6 @@ if [ -n "$NEED" ] && [ -n "$HAVE" ]; then
     || die "Foundry needs Paseo $NEED or newer, and this Paseo is $HAVE. Update the Paseo app (it updates the CLI and daemon), then run this again."
 fi
 P plugin ls >/dev/null 2>&1 || die "your Paseo daemon isn't running. Open Paseo (or run: $PASEO_BIN daemon start) and try again."
-
-if [ "${1:-}" = "--pull" ]; then
-  say "Pulling the latest code"
-  git -C "$ROOT" pull --ff-only
-fi
 
 say "Installing the plugin's dependencies"
 (cd "$PLUGIN" && if [ -f package-lock.json ]; then npm ci --no-audit --no-fund --loglevel=error; else npm install --no-audit --no-fund --loglevel=error; fi)
@@ -51,10 +61,15 @@ INSTALLED="$(P plugin ls --json 2>/dev/null | node -e '
     } catch { process.stdout.write(""); }
   });')"
 
-# Mark this as a development install: it turns on Foundry's dev helpers (scripts/dev-reset.sh, and the
-# reset button in Settings). Only adds a file; the data folder is otherwise left as it is.
+# --dev marks this as a development install: it turns on Foundry's dev helpers (scripts/dev-reset.sh, and
+# the reset button in Settings). Opt in only, so a normal install never gets a button that wipes data (BUGS I1).
+# The daemon reads FOUNDRY_HOME from its own environment, not this shell's, so a mismatch is pointed out.
 DATA="${FOUNDRY_HOME:-$HOME/.foundry-paseo}"
-mkdir -p "$DATA" && touch "$DATA/dev-mode"
+if [ "$DEV" = 1 ]; then
+  mkdir -p "$DATA" && touch "$DATA/dev-mode"
+  echo "Development helpers on: wrote $DATA/dev-mode"
+  [ -n "${FOUNDRY_HOME:-}" ] && echo "Note: this uses FOUNDRY_HOME from this shell ($FOUNDRY_HOME). If the Paseo daemon was started without it, Foundry reads ~/.foundry-paseo instead and dev mode stays off."
+fi
 
 if [ -z "$INSTALLED" ]; then
   say "Installing Foundry into Paseo"
@@ -85,4 +100,4 @@ esac
 say "Done."
 echo "In Paseo: open Foundry in the sidebar. On a first install a welcome guide sets up its agents."
 echo "After pulling new code, run this script again; it reloads Foundry without losing its data."
-echo "To test onboarding from scratch: scripts/dev-reset.sh (see its header)."
+if [ "$DEV" = 1 ]; then echo "To test onboarding from scratch: scripts/dev-reset.sh (see its header)."; fi
