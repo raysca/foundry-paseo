@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { filesFromBase, paseoScripts, paseoServices, reproScript, resolveChecks, resolvePage, SHOT_FILE, splitRepro, tail, type TaskChecks } from "./checks";
+import { filesFromBase, restoreFromBase, paseoScripts, paseoServices, reproScript, resolveChecks, resolvePage, SHOT_FILE, splitRepro, tail, type TaskChecks } from "./checks";
 import { assertIntegrationUntouched, featureDir, steering } from "./features";
 import { releaseUntouchedHolds, frontSlice, mergeForward, setTargetHead, sliceAllowsAutoStart, sliceOfIssue, target } from "./slices";
 import { changedPaths, commitAll, FOUNDRY_IDENT, git, head, HOST_IDENT, identEnv, sh, treeOf } from "./git";
@@ -427,7 +427,7 @@ export class TaskLoop {
 
     const { ws, path } = await this.checkWorkspace(a, i, p, sha);
     const fromBase = await filesFromBase(p.repo, p.base_ref, checks.scripts);
-    await git(path, "checkout", "-q", p.base_ref, "--", ...fromBase);
+    await restoreFromBase(path, p.base_ref, fromBase);
 
     const failures: { name: string; code: number; output: string }[] = [];
     for (const name of checks.unknown) failures.push({ name, code: 127, output: `paseo.json has no script "${name}" on ${p.base_ref}.` });
@@ -568,7 +568,7 @@ export class TaskLoop {
     const fromBase = await filesFromBase(p.repo, p.base_ref, [script]);
     const timeoutMs = step.timeout_minutes ? step.timeout_minutes * 60_000 : this.settings.checkTimeoutMs;
     const runOnce = async (label: string, expect: "fail" | "pass") => {
-      await git(path, "checkout", "-q", p.base_ref, "--", ...fromBase);
+      await restoreFromBase(path, p.base_ref, fromBase);
       const runId = this.store.startRun("check", { attempt: a.id, sha, detail: { name: label, command: script.command, repro: expect } });
       const r = await this.host.runScript({ workspaceId: ws, script: script.name, env: {}, timeoutMs });
       const ok = expect === "fail" ? r.code !== 0 : r.code === 0;
@@ -620,7 +620,7 @@ export class TaskLoop {
 
     const { ws, path } = await this.checkWorkspace(a, i, p, sha);
     const fromBase = await filesFromBase(p.repo, p.base_ref, [script]);
-    await git(path, "checkout", "-q", p.base_ref, "--", ...fromBase);
+    await restoreFromBase(path, p.base_ref, fromBase);
     const timeoutMs = step.timeout_minutes ? step.timeout_minutes * 60_000 : this.settings.checkTimeoutMs;
 
     const svcRun = this.store.startRun("check", { attempt: a.id, sha, detail: { name: `${step.name}: start ${service}`, service } });

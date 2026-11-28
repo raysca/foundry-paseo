@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { filesFromBase, paseoScripts, resolveChecks, tail, type ResolvedChecks, type TaskChecks } from "./checks";
+import { filesFromBase, restoreFromBase, paseoScripts, resolveChecks, tail, type ResolvedChecks, type TaskChecks } from "./checks";
 import { assertIntegrationUntouched, featureDir } from "./features";
 import { changedPaths, FOUNDRY_IDENT, git, head, identEnv, sh, treeOf } from "./git";
 import type { Host } from "./host";
@@ -181,7 +181,7 @@ export class Delivery {
       const step = (loop.steps.find((s) => s.kind === "check") as Extract<LoopStep, { kind: "check" }>) ?? { kind: "check", name: "check" };
       const resolved = resolveChecks(step, union, await paseoScripts(p.repo, p.base_ref));
       const fromBase = await filesFromBase(p.repo, p.base_ref, resolved.scripts);
-      await git(ws.path, "checkout", "-q", p.base_ref, "--", ...fromBase);
+      await restoreFromBase(ws.path, p.base_ref, fromBase);
       const results: { name: string; status: string; code: number; tail: string }[] = [];
       for (const n of resolved.unknown) results.push({ name: n, status: "failed", code: 127, tail: `paseo.json has no script "${n}" on ${p.base_ref}.` });
       try {
