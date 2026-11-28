@@ -35,7 +35,7 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
           </View>
         ))}
         {findings.some((f) => f.code === "PROFILE_MISSING") ? (
-          <Text style={{ paddingVertical: 6 }}>Missing profiles are set up in the welcome guide on Foundry's home screen (Foundry in the sidebar).</Text>
+          <Text style={{ paddingVertical: 6 }}>To add the missing profiles, open Foundry in the sidebar: its home screen asks for them first. Until then no Foundry agent can start.</Text>
         ) : null}
         <SettingsAction
           label={check.isFetching ? "Checking" : "Roles come from Paseo agent profiles named foundry-builder, foundry-reviewer, foundry-planner and foundry-pm"}

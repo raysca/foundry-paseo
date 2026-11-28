@@ -134,6 +134,22 @@ function FeatureCard({ r }: { r: any }) {
   );
 }
 
+/** What the setup check found to fix, other than missing profiles (the welcome guide sets those up). */
+function SetupFindings({ setup }: { setup: any }) {
+  const bad = (setup?.findings ?? []).filter((f: any) => (f.level === "error" || f.level === "warn") && f.code !== "PROFILE_MISSING");
+  return (
+    <>
+      {bad.map((f: any) => (
+        <T key={f.code} size={13}>
+          {f.message}
+          {f.fix ? ` ${f.fix}` : ""}
+        </T>
+      ))}
+    </>
+  );
+}
+
+/** The one setup card, on every screen that needs it (BUGS UX11). Missing profiles open the agents step. */
 function Setup({ setup }: { setup: any }) {
   const bad = (setup?.findings ?? []).filter((f: any) => f.level === "error" || f.level === "warn");
   if (!bad.length) return null;
@@ -142,18 +158,15 @@ function Setup({ setup }: { setup: any }) {
     <Card>
       <T bold>Setup needs attention</T>
       {missing ? (
-        <Row>
-          <Btn label="Set up Foundry's agents" kind="primary" onPress={() => go(SCREEN.home)} />
-        </Row>
+        <>
+          <T size={13}>Foundry's agent profiles aren't all set up, so no agent can start.</T>
+          <Row>
+            {/* Foundry's home shows the welcome guide's agents step while a profile is missing (BUGS UX3). */}
+            <Btn label="Set up Foundry's agents" kind="primary" onPress={() => go(SCREEN.home)} />
+          </Row>
+        </>
       ) : null}
-      {bad
-        .filter((f: any) => f.code !== "PROFILE_MISSING")
-        .map((f: any) => (
-          <T key={f.code} size={13}>
-            {f.message}
-            {f.fix ? ` ${f.fix}` : ""}
-          </T>
-        ))}
+      <SetupFindings setup={setup} />
       <T muted size={12}>Settings → Foundry runs the check again.</T>
     </Card>
   );
@@ -210,7 +223,8 @@ function Projects({ hostId }: { hostId: string }) {
   if (s.safe_mode) return <SafeMode info={s.safe_mode} />;
   const ob = s.onboarding;
   const profilesMissing = (s.setup?.findings ?? []).some((f: any) => f.code === "PROFILE_MISSING");
-  const wizard = ob && !ob.welcome_dismissed && (profilesMissing || !s.projects.length || !s.features.length);
+  // The guide stays until the agents are set up, even if it was skipped: nothing runs without them (BUGS UX1).
+  const wizard = ob && (profilesMissing || (!ob.welcome_dismissed && (!s.projects.length || !s.features.length)));
   const cards = refs.length ? (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
       {refs.map((ref) => (
@@ -238,7 +252,6 @@ function Projects({ hostId }: { hostId: string }) {
 /** First open: set up the agents (required), pick a project, start a first feature. */
 function Welcome({ s, cards, profilesMissing }: { s: State; cards: React.ReactNode; profilesMissing: boolean }) {
   const act = useAct();
-  const others = (s.setup?.findings ?? []).filter((f: any) => (f.level === "error" || f.level === "warn") && f.code !== "PROFILE_MISSING");
   return (
     <Page crumbs={[{ label: "Foundry" }]}>
       <T bold size={18}>Welcome to Foundry</T>
@@ -251,12 +264,7 @@ function Welcome({ s, cards, profilesMissing }: { s: State; cards: React.ReactNo
       <T muted size={13}>Three steps: choose the agents Foundry works with, pick a project, and start a first feature.</T>
       <Step n={1} title="Set up your agents" done={!profilesMissing}>
         {profilesMissing ? <AgentsStep setup={s.setup} /> : <T size={13}>Foundry's agent profiles are set up. Change their models any time in Paseo's settings.</T>}
-        {others.map((f: any) => (
-          <T key={f.code} size={13}>
-            {f.message}
-            {f.fix ? ` ${f.fix}` : ""}
-          </T>
-        ))}
+        <SetupFindings setup={s.setup} />
       </Step>
       <Step n={2} title="Pick a project" done={s.projects.length > 0} locked={profilesMissing}>
         {profilesMissing ? <T muted size={13}>Finish step 1 first.</T> : cards}
@@ -275,9 +283,12 @@ function Welcome({ s, cards, profilesMissing }: { s: State; cards: React.ReactNo
           <T muted size={13}>After you pick a project.</T>
         )}
       </Step>
-      <Row>
-        <Btn label="Skip the guide" onPress={() => void act.run("onboarding.dismiss_welcome")} />
-      </Row>
+      {/* No skipping step 1: without the agents nothing in Foundry can run (BUGS UX2). */}
+      {profilesMissing ? null : (
+        <Row>
+          <Btn label="Skip the guide" onPress={() => void act.run("onboarding.dismiss_welcome")} />
+        </Row>
+      )}
     </Page>
   );
 }
@@ -495,9 +506,12 @@ function ProjectCard({ projectRef, s }: { projectRef: ProjectRef; s: State }) {
       ) : confirming ? (
         <>
           <T size={13}>
-            Foundry's agents will work in this repo in their own Paseo workspaces: one per feature, one per task, and one for the project
-            manager. Foundry pushes only when you ship a feature: it opens a GitHub PR when the repo has a remote, and it never merges into
-            your base branch without your OK.
+            Foundry's agents will work in this repo in their own Paseo workspaces, each on its own branch: one per feature, one per task, and
+            one for the project manager. Your checkout and your base branch are left as they are.
+          </T>
+          <T size={13}>
+            Nothing is pushed until you ship a feature. Then Foundry opens a GitHub pull request when the repo has a remote, or merges into
+            your base branch locally once you say so. You can change how each project ships on its page.
           </T>
           <Row wrap>
             <Btn label={act.pending ? "Setting up…" : "Start using Foundry here"} kind="primary" disabled={act.pending} onPress={() => void adopt()} />

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { filesFromBase, paseoScripts, paseoServices, reproScript, resolveChecks, resolvePage, SHOT_FILE, splitRepro, tail, type TaskChecks } from "./checks";
 import { assertIntegrationUntouched, featureDir, steering } from "./features";
-import { frontSlice, mergeForward, setTargetHead, sliceAllowsAutoStart, sliceOfIssue, target } from "./slices";
+import { releaseUntouchedHolds, frontSlice, mergeForward, setTargetHead, sliceAllowsAutoStart, sliceOfIssue, target } from "./slices";
 import { changedPaths, commitAll, FOUNDRY_IDENT, git, head, HOST_IDENT, identEnv, sh, treeOf } from "./git";
 import { STATUS_RETRY, type Host } from "./host";
 import type { Locks } from "./locks";
@@ -102,6 +102,8 @@ export class TaskLoop {
     try {
       do {
         this.retick = false;
+        // A branch put back where Foundry left it no longer holds its tasks (BUGS S4).
+        await releaseUntouchedHolds(this.store).catch(() => 0);
         this.promoteBacklog();
         if (this.autostartPaused()) continue;
         await this.startDueRetries();

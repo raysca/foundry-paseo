@@ -46,6 +46,34 @@ function Feature({ id }: { id: number }) {
   );
 }
 
+/**
+ * A feature or slice whose branch moved outside Foundry: its tasks don't auto-start until you take the
+ * branch as it is now, or put it back (BUGS S4).
+ */
+function HeldBranch({ hold, featureId, slice, branch }: { hold?: { key: string; value: string; head?: string | null }; featureId: number; slice?: number; branch?: string | null }) {
+  const act = useAct();
+  if (!hold || hold.value !== "INTEGRATION_MOVED") return null;
+  return (
+    <Card style={{ borderColor: "#d97706" }}>
+      <T bold>Tasks are paused: {branch ?? "the branch"} changed outside Foundry</T>
+      <T size={13}>
+        Someone committed to it, reset it or left uncommitted changes{hold.head ? ` (it is at ${short(hold.head)} now)` : ""}. Foundry won't merge tasks into a branch it
+        doesn't know. If the change is meant to stay, commit or discard any uncommitted changes, then adopt the current head. If not, put the branch back and Foundry carries on by itself.
+      </T>
+      {hold.head ? (
+        <Row>
+          <Btn
+            label="Adopt current head"
+            kind="primary"
+            disabled={act.pending}
+            onPress={() => void act.run("feature.adopt_head", { id: featureId, ...(slice ? { slice } : {}), head_sha: hold.head }, "Foundry took the branch as it is now")}
+          />
+        </Row>
+      ) : null}
+    </Card>
+  );
+}
+
 function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; projectKey: string }) {
   const act = useAct();
   const idx = STAGES.indexOf(f.stage);
@@ -71,6 +99,7 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
           <Row><Btn label="Retry the planning turn" kind="primary" onPress={() => void act.run("feature.retry", { id: f.id })} /></Row>
         </Card>
       ) : null}
+      <HeldBranch hold={s.holds?.find((x) => x.key === `feature_hold:${f.id}`)} featureId={f.id} branch={f.branch} />
       <Row wrap>
         {f.status === "active" && f.stage !== "done" ? <Btn label="Pause" onPress={() => void act.run("feature.pause", { id: f.id })} /> : null}
         {f.status === "paused" ? <Btn label="Resume" kind="primary" onPress={() => void act.run("feature.resume", { id: f.id })} /> : null}
@@ -564,7 +593,7 @@ function MergeOrder({ s, f }: { s: State; f: any }) {
         const key = isFront ? `ship:${f.id}` : `ship:slice:${sl.id}`;
         const ship = parseJson<any>(s.ships.find((x) => x.key === key)?.value, null);
         const v = s.verifications.find((x) => x.feature_id === f.id && x.slice_id === sl.id);
-        const hold = s.holds?.find((x) => x.key === `slice_hold:${sl.id}`)?.value;
+        const hold = s.holds?.find((x) => x.key === `slice_hold:${sl.id}`);
         const list = issues.filter((i) => (i.slice_id ?? front?.id) === sl.id);
         const before = slices[idx - 1];
         const active = ["building", "verify", "ship"].includes(sl.status);
@@ -576,7 +605,7 @@ function MergeOrder({ s, f }: { s: State; f: any }) {
               <T bold>{sl.title}</T>
               <Badge label={SLICE_STATUS[sl.status] ?? sl.status} tone={sl.status === "shipped" ? "success" : sl.status === "planned" ? "muted" : "info"} />
               {isFront ? <Badge label="front" tone="info" /> : null}
-              {hold ? <Badge label={hold === "MERGE_CONFLICT" ? "held: conflicts with the slice before" : `held: ${hold}`} tone="warning" /> : null}
+              {hold && hold.value !== "INTEGRATION_MOVED" ? <Badge label={hold.value === "MERGE_CONFLICT" ? "held: conflicts with the slice before" : `held: ${hold.value}`} tone="warning" /> : null}
               {v ? <Badge label={v.status === "running" ? "Verify running" : v.status === "passed" ? "verified" : `Verify: ${v.failure}`} tone={v.status === "passed" ? "success" : v.status === "failed" ? "warning" : "info"} /> : null}
               {ship?.pr ? <Btn label={`PR #${ship.pr.number}`} onPress={() => void openExternalUrl(ship.pr.url)} /> : ship ? <Badge label={`local merge prepared at ${short(ship.sha)}`} tone="muted" /> : null}
             </Row>
@@ -586,6 +615,7 @@ function MergeOrder({ s, f }: { s: State; f: any }) {
               {sl.status === "shipped" ? ` · shipped${sl.shipped_sha ? ` at ${short(sl.shipped_sha)}` : ""}` : !before || before.status === "shipped" ? " · merges next" : ` · merges after slice ${before.n}${ship?.pr ? ` (its PR targets slice ${before.n}'s branch until then)` : ""}`}
               {sl.status === "planned" ? ` · starts when slice ${sl.n - 1} reaches Ship` : ""}
             </T>
+            {!isFront ? <HeldBranch hold={hold} featureId={f.id} slice={sl.id} branch={sl.branch} /> : null}
             {active && !isFront && !f.spec_change_open ? (
               <Row wrap>
                 {sl.status === "verify" && v?.status === "failed" ? <Btn label="Ship with the gaps" onPress={() => void act.run("feature.ship_with_gaps", args)} /> : null}
