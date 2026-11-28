@@ -361,6 +361,9 @@ export default function contribute(server: PluginServerContext) {
           return foundry.pm.accept(Number(args.id));
         case "card.reject":
           return foundry.pm.reject(Number(args.id));
+        case "issue.signoff":
+          // A human gate: sign off (or reject with a note) at the commit you looked at.
+          return foundry.tasks.signOff(String(args.key), { decision: args.decision === "reject" ? "reject" : "approve", sha: String(args.sha ?? ""), note: args.note ? String(args.note) : undefined });
         case "question.answer":
           return foundry.tasks.answer(Number(args.id), String(args.text ?? ""));
         case "dev.seed_feature":

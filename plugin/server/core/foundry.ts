@@ -28,7 +28,7 @@ export interface FoundryConfig {
 }
 
 export class Foundry {
-  private lastSetup: { at: string; findings: Finding[] } | null = null;
+  private lastSetup: { at: string; findings: Finding[]; profiles?: { id: string; name: string; provider: string; model: string | null }[] } | null = null;
   readonly locks = new Locks();
   readonly tasks: TaskLoop;
   readonly planning: Planning;
@@ -146,8 +146,11 @@ export class Foundry {
 
   // ---------- setup ----------
   async runSetupCheck() {
-    const findings = checkSetup(await this.host.facts());
-    this.lastSetup = { at: new Date().toISOString(), findings };
+    const facts = await this.host.facts();
+    const findings = checkSetup(facts);
+    // The daemon's agent profiles, for the loop editor's profile picker.
+    const profiles = (facts.profiles ?? []).map((p) => ({ id: p.id, name: p.name ?? p.id, provider: p.provider, model: p.model ?? null }));
+    this.lastSetup = { at: new Date().toISOString(), findings, profiles };
     this.store.event("setup_checked", { detail: { ready: setupReady(findings), errors: findings.filter((f) => f.level === "error").map((f) => f.code) } });
     return this.lastSetup;
   }

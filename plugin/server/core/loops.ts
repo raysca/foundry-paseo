@@ -7,13 +7,16 @@ import { git } from "./git";
 import { FoundryError } from "./model";
 
 export type LoopStep =
-  | { kind: "agent"; name: string; prompt?: string }
+  /** A builder turn. `profile`: the Paseo profile its session runs on (the first agent step starts the session). */
+  | { kind: "agent"; name: string; prompt?: string; profile?: string }
   | { kind: "check"; name: string; scripts?: string[]; paths?: string[]; max_fix_rounds?: number; timeout_minutes?: number }
   /** A bug's reproduction: the test script fails with the fix reverted and passes with it. */
   | { kind: "repro"; name: string; script?: string; max_fix_rounds?: number; timeout_minutes?: number }
   /** The app's pages: start a paseo.json service, run the page check script against it, keep its screenshots. */
   | { kind: "page"; name: string; service?: string; script?: string; max_fix_rounds?: number; timeout_minutes?: number }
-  | { kind: "review"; name: string; prompt?: string; back_to?: string; max_reworks?: number };
+  | { kind: "review"; name: string; prompt?: string; back_to?: string; max_reworks?: number; profile?: string }
+  /** Your sign-off: the task waits for you (SHA-bound); reject sends it back to `back_to` as a rework. */
+  | { kind: "human"; name: string; prompt?: string; back_to?: string; max_reworks?: number };
 
 export interface LoopDef {
   name: string;
@@ -80,10 +83,12 @@ export function validateLoop(def: LoopDef): string[] {
   if (def.steps[0] && def.steps[0].kind !== "agent") errors.push("The first step must be the agent (the builder's turn).");
   const names = new Set<string>();
   def.steps.forEach((s, i) => {
-    if (!["agent", "check", "repro", "page", "review"].includes(s.kind)) errors.push(`Step ${i + 1} has unknown kind "${(s as { kind: string }).kind}".`);
+    if (!["agent", "check", "repro", "page", "review", "human"].includes(s.kind)) errors.push(`Step ${i + 1} has unknown kind "${(s as { kind: string }).kind}".`);
     if (!s.name) errors.push(`Step ${i + 1} needs a name.`);
     if (names.has(s.name)) errors.push(`Step name "${s.name}" is used twice.`);
-    if (s.kind === "review" && s.back_to !== undefined) {
+    if (s.kind === "agent" && s.profile !== undefined && def.steps.findIndex((x) => x.kind === "agent") !== i)
+      errors.push(`Step "${s.name}": only the first agent step can name a profile (later agent steps continue its session).`);
+    if ((s.kind === "review" || s.kind === "human") && s.back_to !== undefined) {
       const target = def.steps.findIndex((x) => x.name === s.back_to);
       if (target < 0 || target >= i) errors.push(`Step "${s.name}" goes back to "${s.back_to}", which is not an earlier step.`);
       else if (def.steps[target]!.kind !== "agent") errors.push(`Step "${s.name}" must go back to an agent step.`);
@@ -140,11 +145,12 @@ export function parseLoopFile(name: string, doc: unknown): { def: LoopDef | null
   for (const k of Object.keys(d)) if (!["name", "steps", "archived"].includes(k)) return { def: null, errors: [`Unknown field "${k}": a loop file has name, steps and archived.`] };
   if (d.name !== undefined && d.name !== name) return { def: null, errors: [`Its name "${String(d.name)}" doesn't match the file name "${name}".`] };
   const allowed: Record<string, string[]> = {
-    agent: ["kind", "name", "prompt"],
+    agent: ["kind", "name", "prompt", "profile"],
     check: ["kind", "name", "scripts", "paths", "max_fix_rounds", "timeout_minutes"],
     repro: ["kind", "name", "script", "max_fix_rounds", "timeout_minutes"],
     page: ["kind", "name", "service", "script", "max_fix_rounds", "timeout_minutes"],
-    review: ["kind", "name", "prompt", "back_to", "max_reworks"],
+    review: ["kind", "name", "prompt", "back_to", "max_reworks", "profile"],
+    human: ["kind", "name", "prompt", "back_to", "max_reworks"],
   };
   const errors: string[] = [];
   d.steps.forEach((st, i) => {
@@ -157,9 +163,9 @@ export function parseLoopFile(name: string, doc: unknown): { def: LoopDef | null
       const v = (st as Record<string, unknown>)[k];
       if (v !== undefined && (!Array.isArray(v) || v.some((x) => typeof x !== "string"))) errors.push(`Step ${i + 1}: ${k} must be a list of names.`);
     }
-    for (const k of ["script", "service"]) {
+    for (const k of ["script", "service", "profile", "prompt"]) {
       const v = (st as Record<string, unknown>)[k];
-      if (v !== undefined && typeof v !== "string") errors.push(`Step ${i + 1}: ${k} must be a script name.`);
+      if (v !== undefined && typeof v !== "string") errors.push(`Step ${i + 1}: ${k} must be ${k === "prompt" ? "text" : k === "profile" ? "a Paseo profile id" : "a script name"}.`);
     }
   });
   const def: LoopDef = { name, source: "project", steps: d.steps as LoopStep[] };
