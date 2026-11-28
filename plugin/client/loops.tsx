@@ -77,6 +77,8 @@ interface LoopRow {
   latest: { id: number; n: number; source: string; author: string | null; note: string; created_at: string } | null;
   steps: { kind: string; name: string }[];
   pinned: { upcoming: string[]; running: string[] };
+  /** Removed from base; its versions (and the tasks pinned to them) are still in Foundry. */
+  deleted?: boolean;
   draft: { status: string; base_version_id: number | null; updated_at: string; pr: { url: string; number: number } | null } | null;
 }
 
@@ -126,7 +128,7 @@ function LoopCard({ projectKey, project, l, isDefault, all }: { projectKey: stri
   const w = useBaseWrite();
   const act = useAct();
   const [mode, setMode] = useState<null | "duplicate" | "delete">(null);
-  const [inUse, setInUse] = useState<{ tasks: string[]; proposals: number[] } | null>(null);
+  const [inUse, setInUse] = useState<{ tasks: string[]; upcoming: string[]; running: string[]; proposals: number[] } | null>(null);
   const [moveTo, setMoveTo] = useState("backend");
   const open = () => go(SCREEN.loops, { project: projectKey, loop: l.name });
   const pinnedTotal = l.pinned.upcoming.length + l.pinned.running.length;
@@ -139,6 +141,7 @@ function LoopCard({ projectKey, project, l, isDefault, all }: { projectKey: stri
         {l.latest ? <Badge label={`v${l.latest.n}`} /> : null}
         {isDefault ? <Badge label="project default" tone="success" /> : null}
         {l.archived ? <Badge label="archived" tone="warning" /> : null}
+        {l.deleted ? <Badge label="deleted from base" tone="warning" /> : null}
         {l.invalid ? <Badge label="invalid" tone="danger" /> : null}
         {l.draft ? <Badge label={l.draft.status === "publishing" ? (l.draft.pr ? `waiting on PR #${l.draft.pr.number}` : "publishing") : "draft pending"} tone="warning" /> : null}
       </Row>
@@ -150,6 +153,7 @@ function LoopCard({ projectKey, project, l, isDefault, all }: { projectKey: stri
         </Row>
       ) : null}
       {l.invalid ? <T size={12}>⚠ {l.invalid.join(" ")}</T> : null}
+      {l.deleted ? <T size={12}>Its file is gone from {project.base_ref}. Tasks pinned to it still run it; move them to another loop when they aren't running.</T> : null}
       <T muted size={12}>
         {pinnedTotal ? `${l.pinned.upcoming.length} waiting and ${l.pinned.running.length} running task(s) on it` : "No tasks on it"}
         {l.latest ? ` · v${l.latest.n} ${l.latest.source === "built-in" ? "ships with Foundry" : `${l.latest.source === "editor" ? "published" : "from a file edit"}${l.latest.author ? ` by ${l.latest.author}` : ""}`} ${new Date(l.latest.created_at + (l.latest.created_at.endsWith("Z") ? "" : "Z")).toLocaleDateString()}` : ""}
@@ -158,9 +162,9 @@ function LoopCard({ projectKey, project, l, isDefault, all }: { projectKey: stri
       <Row wrap>
         <Btn label="Open" onPress={open} />
         {l.latest ? <Btn label="Duplicate" onPress={() => setMode(mode === "duplicate" ? null : "duplicate")} /> : null}
-        {!isDefault && !l.archived && !l.invalid ? <Btn label="Make default" disabled={act.pending} onPress={() => void act.run("project.set_default_loop", { id: project.id, loop: l.name })} /> : null}
-        {l.source === "project" && !l.invalid ? <Btn label={l.archived ? "Unarchive" : "Archive"} disabled={w.pending} onPress={() => void w.run(l.archived ? "loop.unarchive" : "loop.archive", { project: projectKey, name: l.name })} /> : null}
-        {l.source === "project" ? <Btn label="Delete" kind="danger" onPress={() => (setMode(mode === "delete" ? null : "delete"), setInUse(null))} /> : null}
+        {!isDefault && !l.archived && !l.invalid && !l.deleted ? <Btn label="Make default" disabled={act.pending} onPress={() => void act.run("project.set_default_loop", { id: project.id, loop: l.name })} /> : null}
+        {l.source === "project" && !l.invalid && !l.deleted ? <Btn label={l.archived ? "Unarchive" : "Archive"} disabled={w.pending} onPress={() => void w.run(l.archived ? "loop.unarchive" : "loop.archive", { project: projectKey, name: l.name })} /> : null}
+        {l.source === "project" && !l.deleted ? <Btn label="Delete" kind="danger" onPress={() => (setMode(mode === "delete" ? null : "delete"), setInUse(null))} /> : null}
       </Row>
       {w.confirm}
       {mode === "duplicate" ? <Duplicate projectKey={projectKey} from={l.name} names={all.map((x) => x.name)} onDone={() => setMode(null)} /> : null}
@@ -177,7 +181,9 @@ function LoopCard({ projectKey, project, l, isDefault, all }: { projectKey: stri
                   onPress={() =>
                     void w.run("loop.delete", { project: projectKey, name: l.name }, () => setMode(null), (e) => {
                       if (e.code !== "LOOP_IN_USE") return false;
-                      setInUse({ tasks: ((e.details as any)?.tasks ?? []) as string[], proposals: ((e.details as any)?.proposals ?? []) as number[] });
+                      const d = (e.details ?? {}) as any;
+                      const tasks = (d.tasks ?? []) as string[];
+                      setInUse({ tasks, upcoming: (d.upcoming ?? tasks) as string[], running: (d.running ?? []) as string[], proposals: (d.proposals ?? []) as number[] });
                       return true;
                     })
                   }
@@ -193,17 +199,26 @@ function LoopCard({ projectKey, project, l, isDefault, all }: { projectKey: stri
                 {inUse.proposals.length ? `${inUse.tasks.length ? " and" : " by"} ${inUse.proposals.length} proposed task list(s)` : ""}. Move the tasks to another loop and delete it, or archive it: it leaves every picker now, and the tasks on it still finish.
               </T>
               {inUse.proposals.length ? <T muted size={12}>Change the loop on the proposed task list first: open its feature's task list.</T> : null}
-              {inUse.tasks.length && !inUse.proposals.length ? (
+              {inUse.running.length ? (
+                <T muted size={12}>
+                  {inUse.running.join(", ")} {inUse.running.length === 1 ? "is" : "are"} running or waiting on you, so {inUse.running.length === 1 ? "it" : "they"} can't move now. Delete once{" "}
+                  {inUse.running.length === 1 ? "it finishes" : "they finish"}, or archive instead.
+                </T>
+              ) : null}
+              {inUse.upcoming.length && !inUse.proposals.length ? (
                 <Row wrap>
-                  <T muted size={13}>Move them to:</T>
+                  <T muted size={13}>Move the ones not running to:</T>
                   <Choice value={moveTo} onChange={setMoveTo} options={targets.map((n) => ({ value: n, label: n }))} />
                   <Btn
-                    label={`Move ${inUse.tasks.length} and delete`}
+                    label={inUse.running.length ? `Move ${inUse.upcoming.length}` : `Move ${inUse.upcoming.length} and delete`}
                     kind="danger"
                     disabled={w.pending}
                     onPress={async () => {
-                      const moved = await act.run("loop.move_tasks", { keys: inUse.tasks, loop: moveTo });
-                      if (moved) await w.run("loop.delete", { project: projectKey, name: l.name }, () => setMode(null));
+                      // Only movable tasks are moved; the delete follows when nothing else holds the loop (BUGS L4).
+                      const moved = await act.run("loop.move_tasks", { keys: inUse.upcoming, loop: moveTo });
+                      if (!moved) return;
+                      if (inUse.running.length) setInUse({ ...inUse, tasks: inUse.running, upcoming: [] });
+                      else await w.run("loop.delete", { project: projectKey, name: l.name }, () => setMode(null));
                     }}
                   />
                 </Row>

@@ -107,9 +107,10 @@ export class TaskLoop {
         this.promoteBacklog();
         if (this.autostartPaused()) continue;
         await this.startDueRetries();
-        for (const i of this.store.issues({ status: "Ready" })) {
-          if (!this.mayAutoStart(i)) continue;
-          if (this.unmetDeps(i.key).length) continue;
+        const due = this.store.issues({ status: "Ready" }).filter((i) => this.mayAutoStart(i) && !this.unmetDeps(i.key).length);
+        // Setup is checked once per pass, not once per task, and noted only when it changes (BUGS L5).
+        if (due.length && !(await this.setupAllowsAutoStart())) continue;
+        for (const i of due) {
           await this.start(i.key, "system").catch((e) => {
             if (!(e instanceof FoundryError)) this.store.event("start_error", { issue: i.key, detail: { error: String(e) } });
           });
@@ -173,6 +174,23 @@ export class TaskLoop {
       .map((d) => this.store.issue(d.depends_on)!)
       .filter((d) => d.status !== "Done")
       .map((d) => d.key);
+  }
+
+  private setupBlocked = false;
+  /** Whether setup lets tasks start; an event marks each change between blocked and allowed. */
+  private async setupAllowsAutoStart() {
+    let blocked: FoundryError | null = null;
+    try {
+      await this.beforeStart();
+    } catch (e) {
+      if (!(e instanceof FoundryError)) throw e;
+      blocked = e;
+    }
+    if (!!blocked !== this.setupBlocked) {
+      this.setupBlocked = !!blocked;
+      this.store.event(blocked ? "autostart_blocked" : "autostart_unblocked", { actor: "system", detail: blocked ? { code: blocked.code, message: blocked.message } : {} });
+    }
+    return !blocked;
   }
 
   private mayAutoStart(i: Issue) {

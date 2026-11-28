@@ -25,6 +25,23 @@ export interface LoopRegistry {
   latest: Record<string, LoopVersion>;
 }
 
+/**
+ * The project's loops as base has them, read once per base commit: sync runs on every scheduler tick,
+ * and base rarely moves (BUGS L7). Each caller gets its own copy.
+ */
+const loopCache = new Map<string, ProjectLoops>();
+async function readLoops(repo: string, baseRef: string, sha: string | null): Promise<ProjectLoops> {
+  if (!sha) return projectLoops(repo, baseRef);
+  const key = `${repo}\0${sha}`;
+  let hit = loopCache.get(key);
+  if (!hit) {
+    hit = await projectLoops(repo, baseRef);
+    if (loopCache.size > 50) loopCache.clear();
+    loopCache.set(key, hit);
+  }
+  return structuredClone(hit);
+}
+
 export class LoopVersions {
   constructor(private store: Store, private foundryVersion = VERSION) {}
 
@@ -35,8 +52,8 @@ export class LoopVersions {
   async sync(projectId: number): Promise<LoopRegistry> {
     const p = this.store.project(projectId);
     if (!p) throw new FoundryError("NOT_FOUND", `No project ${projectId}`);
-    const project = await projectLoops(p.repo, p.base_ref);
-    const baseSha = Object.keys(project.loops).length ? (await git(p.repo, "rev-parse", p.base_ref).catch(() => "")).trim() || null : null;
+    const baseSha = (await git(p.repo, "rev-parse", p.base_ref).catch(() => "")).trim() || null;
+    const project = await readLoops(p.repo, p.base_ref, baseSha);
     const latest: Record<string, LoopVersion> = {};
     const landed: { draft: LoopDraft; version: LoopVersion }[] = [];
     for (const name of loopNames(project, { archived: true })) {
@@ -55,7 +72,7 @@ export class LoopVersions {
           hash,
           def,
           source: def.source === "built-in" ? "built-in" : mine ? "editor" : "file",
-          ref: def.source === "built-in" ? this.foundryVersion : baseSha,
+          ref: def.source === "built-in" ? this.foundryVersion : Object.keys(project.loops).length ? baseSha : null,
           author: mine?.author ?? null,
           note: mine?.note ?? "",
           archived,
@@ -118,7 +135,8 @@ export class LoopVersions {
    * starting the task reports it.
    */
   async pinUnpinned() {
-    const rows = this.store.all<Issue>("SELECT * FROM issues WHERE loop_version_id IS NULL AND status NOT IN ('Done','Cancelled')");
+    // A task flagged LOOP_MISSING was already reported; trying again on every tick changes nothing (BUGS L6).
+    const rows = this.store.all<Issue>("SELECT * FROM issues WHERE loop_version_id IS NULL AND status NOT IN ('Done','Cancelled') AND COALESCE(flag,'')<>'LOOP_MISSING'");
     const byProject = new Map<number, Issue[]>();
     for (const i of rows) byProject.set(i.project_id, [...(byProject.get(i.project_id) ?? []), i]);
     for (const [projectId, issues] of byProject) {
