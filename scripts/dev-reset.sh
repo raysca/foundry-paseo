@@ -7,7 +7,8 @@
 #   scripts/dev-reset.sh --sandbox   leave your Paseo alone: start a separate, throwaway Paseo daemon with a
 #                                    fresh Foundry, and open its web app in a browser
 #
-# --yes needs a development install (scripts/install-local.sh) or a daemon started with FOUNDRY_DEV=1.
+# --yes and the preview need dev mode: scripts/install-local.sh --dev, or a daemon started with FOUNDRY_DEV=1.
+# Run without dev mode, this offers to turn it on (it writes the dev-mode file in Foundry's data folder).
 # FOUNDRY_DAEMON_URL picks the daemon (default ws://127.0.0.1:6767/ws); PASEO_BIN a paseo CLI not on PATH.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,6 +18,18 @@ trap 'rc=$?; [ $rc -eq 0 ] || printf "dev-reset: stopped (exit code %s); the ste
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 die() { printf 'dev-reset: %s\n' "$*" >&2; exit 1; }
 fact() { (cd "$PLUGIN" && node bin/foundry.mjs act "$1" "${2:-{\}}"); }
+DATA="${FOUNDRY_HOME:-$HOME/.foundry-paseo}"
+# Dev mode on? Foundry reads its dev-mode file on each call, so writing it needs no reload.
+need_dev() {
+  if (cd "$PLUGIN" && node bin/foundry.mjs act dev.reset_plan '{}' 2>&1) | grep -q UNKNOWN_ACTION; then
+    printf 'Foundry is not in dev mode. Turn it on by writing %s/dev-mode? [y/N] ' "$DATA"
+    read -r ok
+    case "$ok" in y|Y|yes) mkdir -p "$DATA" && touch "$DATA/dev-mode" ;; *) die "dev mode is off; nothing changed." ;; esac
+    if (cd "$PLUGIN" && node bin/foundry.mjs act dev.reset_plan '{}' 2>&1) | grep -q UNKNOWN_ACTION; then
+      die "Foundry still isn't in dev mode. The daemon may use another FOUNDRY_HOME than $DATA; set FOUNDRY_HOME here to match it."
+    fi
+  fi
+}
 [ -d "$PLUGIN/node_modules" ] || die "run scripts/install-local.sh first (it installs the plugin's dependencies)."
 
 case "${1:-}" in
@@ -40,12 +53,14 @@ case "${1:-}" in
     echo "Run this again for a clean sandbox."
     ;;
   --yes)
+    need_dev
     say "Resetting Foundry"
     fact dev.reset '{"confirm":"reset"}'
     sleep 2
     say "Done. Open Foundry in Paseo: the welcome guide starts again."
     ;;
   "")
+    need_dev
     say "A reset would remove this (run again with --yes to do it, or --sandbox to leave your Paseo alone):"
     fact dev.reset_plan
     ;;

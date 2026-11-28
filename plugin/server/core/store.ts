@@ -544,6 +544,10 @@ export const MIGRATIONS: readonly string[] = [
      pr TEXT, updated_at TEXT NOT NULL DEFAULT (datetime('now')),
      UNIQUE(project_id, name));
    ALTER TABLE loop_versions ADD COLUMN note TEXT NOT NULL DEFAULT '';`,
+  // 18: slices that migration 13 marked shipped never got a shipped_sha. The feature's head at the time is
+  // the best record of what shipped (BUGS I5).
+  `UPDATE slices SET shipped_sha=COALESCE(head_sha, (SELECT f.head_sha FROM features f WHERE f.id=slices.feature_id))
+     WHERE status='shipped' AND shipped_sha IS NULL;`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -554,6 +558,23 @@ export const BACKUPS_KEPT = 5;
 
 const json = (v: unknown) => JSON.stringify(v ?? null);
 
+/**
+ * Any failure to open the database as a FoundryError, so Foundry starts in safe mode with a code that
+ * says what happened instead of failing to load (BUGS I2). Foundry's own refusals pass through.
+ */
+function openError(path: string, e: unknown): FoundryError {
+  if (e instanceof FoundryError) return e;
+  const msg = String((e as Error)?.message ?? e);
+  const why = (e as { errcode?: number; code?: string })?.errcode;
+  // SQLite primary result codes: 5 BUSY, 6 LOCKED, 11 CORRUPT, 14 CANTOPEN, 26 NOTADB.
+  const primary = typeof why === "number" ? why & 0xff : undefined;
+  if (primary === 5 || primary === 6 || /database is locked|SQLITE_BUSY/i.test(msg))
+    return new FoundryError("STORE_LOCKED", `${path} is locked by another process. Close it (or stop the other Paseo daemon) and reload Foundry. ${msg}`);
+  if (primary === 11 || primary === 26 || /not a database|malformed/i.test(msg))
+    return new FoundryError("STORE_UNREADABLE", `${path} is not a readable SQLite database. Foundry won't change it; restore a backup or move it aside. ${msg}`);
+  return new FoundryError("STORE_OPEN_FAILED", `Foundry couldn't open ${path}: ${msg}`);
+}
+
 export class Store {
   readonly db: DatabaseSync;
   /** Called after every event row is written, so the host can mirror it (timeline rows, badges, notifications). */
@@ -561,15 +582,21 @@ export class Store {
 
   constructor(private readonly path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-    this.db = new DatabaseSync(path);
     try {
-      this.refuseForeign();
+      this.db = new DatabaseSync(path);
     } catch (e) {
-      this.db.close();
-      throw e;
+      throw openError(path, e);
     }
-    this.db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;");
-    this.migrate();
+    try {
+      // Before the first read, so a daemon still closing the database is waited for, not refused (BUGS I2).
+      this.db.exec("PRAGMA busy_timeout=5000;");
+      this.refuseForeign();
+      this.db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
+      this.migrate();
+    } catch (e) {
+      if (this.db.isOpen) this.db.close();
+      throw openError(path, e);
+    }
   }
 
   /** Checks that change nothing: another program's database, or one newer than this plugin, is refused as it is. */
@@ -686,11 +713,14 @@ export class Store {
   /** A consistent copy of the database before an upgrade; keeps the newest BACKUPS_KEPT. */
   private backup(fromVersion: number) {
     if (this.path === ":memory:") return;
+    const dir = dirname(this.path);
+    const prefix = `${basename(this.path)}.backup-`;
+    // One copy per version upgraded from: a migration that fails on every start must not rotate the
+    // good copies out with copies of the same database (BUGS I4).
+    if (readdirSync(dir).some((f) => f.startsWith(`${prefix}v${fromVersion}-`))) return;
     const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "");
     const target = `${this.path}.backup-v${fromVersion}-${stamp}`;
     if (!existsSync(target)) this.db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
-    const dir = dirname(this.path);
-    const prefix = `${basename(this.path)}.backup-`;
     const old = readdirSync(dir)
       .filter((f) => f.startsWith(prefix))
       .map((f) => ({ f, t: statSync(join(dir, f)).mtimeMs }))

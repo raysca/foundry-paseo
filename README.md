@@ -149,6 +149,7 @@ bash e2e/designer.sh              # loop designer exit test: a duplicated loop w
 ```sh
 scripts/install-local.sh          # install, or update and reload after you pull
 scripts/install-local.sh --pull   # git pull --ff-only first
+scripts/install-local.sh --dev    # also turn on the development helpers (scripts/dev-reset.sh, Settings → reset)
 ```
 
 It installs the plugin's dependencies, type-checks, then installs Foundry into your running Paseo

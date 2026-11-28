@@ -242,6 +242,12 @@ function Welcome({ s, cards, profilesMissing }: { s: State; cards: React.ReactNo
   return (
     <Page crumbs={[{ label: "Foundry" }]}>
       <T bold size={18}>Welcome to Foundry</T>
+      {/* A pending gate refuses actions the wizard leads to, so it shows here too (BUGS S13). */}
+      {s.onboarding?.gates?.length ? (
+        <Card>
+          <GateList ob={s.onboarding} />
+        </Card>
+      ) : null}
       <T muted size={13}>Three steps: choose the agents Foundry works with, pick a project, and start a first feature.</T>
       <Step n={1} title="Set up your agents" done={!profilesMissing}>
         {profilesMissing ? <AgentsStep setup={s.setup} /> : <T size={13}>Foundry's agent profiles are set up. Change their models any time in Paseo's settings.</T>}
@@ -379,6 +385,24 @@ function AgentsStep({ setup }: { setup: any }) {
   );
 }
 
+/** Changes you must acknowledge before the actions they cover run again. */
+function GateList({ ob }: { ob: any }) {
+  const act = useAct();
+  return (
+    <>
+      {(ob?.gates ?? []).map((g: any) => (
+        <View key={g.id} style={{ gap: 4 }}>
+          <Badge label="changes how Foundry acts on your code" tone="warning" />
+          <T size={13}>{g.text}</T>
+          <Row>
+            <Btn label="Got it" kind="primary" onPress={() => void act.run("onboarding.ack_gate", { id: g.id })} />
+          </Row>
+        </View>
+      ))}
+    </>
+  );
+}
+
 /** After an update: what changed since you last looked, and any change you must acknowledge. */
 function WhatsNew({ ob }: { ob: any }) {
   const act = useAct();
@@ -394,15 +418,7 @@ function WhatsNew({ ob }: { ob: any }) {
           ))}
         </View>
       ))}
-      {(ob.gates ?? []).map((g: any) => (
-        <View key={g.id} style={{ gap: 4 }}>
-          <Badge label="changes how Foundry acts on your code" tone="warning" />
-          <T size={13}>{g.text}</T>
-          <Row>
-            <Btn label="Got it" kind="primary" onPress={() => void act.run("onboarding.ack_gate", { id: g.id })} />
-          </Row>
-        </View>
-      ))}
+      <GateList ob={ob} />
       {ob.whats_new?.length ? (
         <Row>
           <Btn label="Dismiss" onPress={() => void act.run("onboarding.ack_whats_new")} />

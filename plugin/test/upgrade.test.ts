@@ -19,9 +19,11 @@ function atVersion(path: string, k: number) {
   for (let i = 0; i < k; i++) db.exec(MIGRATIONS[i]!);
   db.prepare("INSERT INTO meta(key,value) VALUES('schema_version',?)").run(String(k));
   db.exec(`INSERT INTO projects(id,key,name,repo,base_ref) VALUES(1,'SHT','Shout','/tmp/shout','main');
-           INSERT INTO features(id,project_id,slug,title,idea,branch) VALUES(1,1,'shout-mode','Shout mode','Shout','foundry/feature/shout-mode');
+           INSERT INTO features(id,project_id,slug,title,idea,branch,stage) VALUES(1,1,'shout-mode','Shout mode','Shout','foundry/feature/shout-mode','done');
            INSERT INTO issues(key,project_id,feature_id,origin,title,status) VALUES('SHT-1',1,1,'feature','Add shout()','Done');
            INSERT INTO events(actor,kind,project_id) VALUES('you','project_created',1);`);
+  // A shipped feature's head, once the schema records one.
+  if ((db.prepare("SELECT COUNT(*) n FROM pragma_table_info('features') WHERE name='head_sha'").get() as { n: number }).n) db.exec("UPDATE features SET head_sha='abc123'");
   db.close();
 }
 
@@ -55,6 +57,11 @@ for (let k = 1; k < SCHEMA_VERSION; k++) {
     assert.equal(s.issue("SHT-1")!.loop_version_id, null);
     // Schema 17: no drafts in the loop designer.
     assert.equal(s.get<{ n: number }>("SELECT COUNT(*) n FROM loop_drafts")!.n, 0);
+    // Schema 18: a slice marked shipped by schema 13 has the feature's head as its shipped_sha.
+    if (k < 13) assert.equal(s.slices(1)[0]!.status, "shipped");
+    if (k < 13 && k >= 3) {
+      assert.equal(s.slices(1)[0]!.shipped_sha, "abc123");
+    }
     s.close();
     const b = backups(d);
     assert.equal(b.length, 1);
@@ -89,9 +96,9 @@ test("a database from a newer plugin is refused byte for byte untouched", () => 
 test("a failing migration rolls back: the version and data stay as they were, and the backup is there", () => {
   const d = dir();
   const path = join(d, "foundry.db");
-  const last = SCHEMA_VERSION - 1;
+  const last = 16;
   atVersion(path, last);
-  // Something in the way of the last migration's second step: its first (the loop_drafts table) must not stay.
+  // Something in the way of the loop designer migration's second step: its first (the loop_drafts table) must not stay.
   const db = new DatabaseSync(path);
   db.exec("ALTER TABLE loop_versions ADD COLUMN note TEXT");
   db.close();
@@ -102,6 +109,18 @@ test("a failing migration rolls back: the version and data stay as they were, an
   assert.ok(!after.prepare("SELECT 1 FROM sqlite_master WHERE name='loop_drafts'").get(), "no part of the failed migration stayed");
   after.close();
   assert.equal(backups(d).length, 1);
+  // Every later start fails the same way, and still makes no second copy of the same database (BUGS I4).
+  assert.throws(() => new Store(path), (e: any) => e.code === "MIGRATION_FAILED");
+  assert.equal(backups(d).length, 1);
+});
+
+test("a file that is not a database is refused with its own code, untouched (BUGS I2)", () => {
+  const d = dir();
+  const path = join(d, "foundry.db");
+  writeFileSync(path, "this is not sqlite, but it is long enough to have a header and then some more bytes".repeat(20));
+  const before = readFileSync(path);
+  assert.throws(() => new Store(path), (e: any) => e.code === "STORE_UNREADABLE");
+  assert.deepEqual(readFileSync(path), before);
 });
 
 test(`only the newest ${BACKUPS_KEPT} backups are kept`, () => {
@@ -112,7 +131,7 @@ test(`only the newest ${BACKUPS_KEPT} backups are kept`, () => {
     writeFileSync(f, "old");
     utimesSync(f, new Date(2026, 0, 1 + i), new Date(2026, 0, 1 + i));
   }
-  atVersion(path, 1);
+  atVersion(path, 2);
   new Store(path).close();
   const b = backups(d);
   assert.equal(b.length, BACKUPS_KEPT);
