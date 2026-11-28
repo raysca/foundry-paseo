@@ -55,6 +55,9 @@ const CLAUDE_READONLY_DENY = [
   "ExitPlanMode",
 ];
 
+/** The shell tools a reviewer gets (BUGS: a reviewer passed LUM-2 without being able to run its gates). */
+const CLAUDE_SHELL = ["Bash", "BashOutput", "KillShell"];
+
 /**
  * Guard rails per harness and role, applied under the role's Paseo profile. The profile decides
  * provider, model, mode and prompt; these only fill what the profile leaves unset.
@@ -69,7 +72,9 @@ export function roleDefaults(kind: string, role: Role, toolNames: string[]): { m
     if (role === "pm") return { modeId: "acceptEdits", options: { extraArgs, allowedTools } };
     if (role === "planner")
       return { modeId: "acceptEdits", options: { extraArgs, allowedTools, disallowedTools: ["Bash", "WebFetch", "WebSearch", "Task", "Agent"] } };
-    return { modeId: "default", options: { extraArgs, allowedTools, disallowedTools: CLAUDE_READONLY_DENY } };
+    // Reviewer: no edits, but a shell, so it can run the project's gates (build, lint, tests) itself.
+    // Whatever a command changes in the worktree is reset after the review.
+    return { modeId: "default", options: { extraArgs, allowedTools: [...allowedTools, ...CLAUDE_SHELL], disallowedTools: CLAUDE_READONLY_DENY.filter((t) => !CLAUDE_SHELL.includes(t)) } };
   }
   if (kind === "opencode") {
     // Paseo's OpenCode schema rejects a "*" key, so every key is listed (scorecard Q9).
@@ -82,13 +87,15 @@ export function roleDefaults(kind: string, role: Role, toolNames: string[]): { m
       return { options: { permission: { ...all, edit: "allow", bash: "deny", webfetch: "deny", websearch: "deny", external_directory: "deny", task: "deny" } } };
     return {
       options: {
-        permission: { ...all, edit: "deny", bash: "deny", webfetch: "deny", websearch: "deny", codesearch: "deny", external_directory: "deny", task: "deny", todowrite: "deny", skill: "deny" },
+        permission: { ...all, edit: "deny", bash: "allow", webfetch: "deny", websearch: "deny", codesearch: "deny", external_directory: "deny", task: "deny", todowrite: "deny", skill: "deny" },
       },
     };
   }
   if (kind === "codex") {
     if (role === "builder") return { options: { sandbox_mode: "workspace-write", approval_policy: "never" } };
     if (role === "pm") return { options: { sandbox_mode: "workspace-write", approval_policy: "on-request" } };
+    // The reviewer's commands (cargo test, npm test) write build output, so its sandbox can write the worktree.
+    if (role === "reviewer") return { options: { sandbox_mode: "workspace-write", approval_policy: "never", web_search: "disabled" } };
     return { options: { sandbox_mode: "read-only", approval_policy: "never", web_search: "disabled" } };
   }
   return { options: {} };
@@ -614,7 +621,7 @@ export class PaseoAdapter implements Host {
     removers.push(add("agent.archive.after", async ({ agent }) => void this.events.onAgentArchived(agent.id)));
 
     // Permissions: the PM's go to the person through Paseo; builders' native questions go to Foundry's
-    // question flow; the planner and reviewer are read-only, so Foundry denies for them.
+    // question flow; the planner and reviewer get no more than their profile allows, so Foundry denies for them.
     removers.push(
       // One hook for a permission request (BUGS S10): a request Foundry answers itself (a read-only role's)
       // never marks the agent as waiting on you; any other pauses supervision until it's answered.

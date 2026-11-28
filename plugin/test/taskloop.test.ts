@@ -137,6 +137,43 @@ test("a loop that names a script base's missing paseo.json doesn't have fails th
   assert.equal(store.issue(i.key)!.status, "In_Review");
 });
 
+test("a reviewer that passes but couldn't run a gate sends the task to you flagged REVIEW_UNVERIFIED", async () => {
+  let prompt = "";
+  const { store, host, loop, issue } = await setup({
+    builder: (t) => t.write("done.txt", "ok\n"),
+    reviewer: (t) => {
+      prompt = t.text;
+      loopOf.get(t.agentId)?.reportVerdict(t.agentId, { decision: "pass", reason: "code looks right", unverified: ["cargo clippy"] });
+    },
+  });
+  const i = issue("Add shout");
+  await loop.start(i.key, "you");
+  await host.idle();
+  const a = attempt(store, i.key);
+  assert.equal(store.issue(i.key)!.status, "In_Review");
+  assert.equal(a.flag, "REVIEW_UNVERIFIED");
+  const ended = store.all<{ detail: string }>("SELECT detail FROM events WHERE kind='attempt_ended' AND attempt_id=?", a.id);
+  assert.match(ended[0]!.detail, /cargo clippy/);
+  assert.match(prompt, /unverified/);
+});
+
+test("with no check scripts on base, the reviewer is told to run the project's gates itself", async () => {
+  let prompt = "";
+  const { repo, host, loop, issue } = await setup({
+    builder: (t) => t.write("done.txt", "ok\n"),
+    reviewer: (t) => {
+      prompt = t.text;
+      loopOf.get(t.agentId)?.reportVerdict(t.agentId, { decision: "pass", reason: "ran the tests" });
+    },
+  });
+  run(repo, "git", "rm", "-q", "paseo.json");
+  run(repo, "git", "commit", "-q", "-m", "no paseo.json on base");
+  const i = issue("Add shout");
+  await loop.start(i.key, "you");
+  await host.idle();
+  assert.match(prompt, /No checks ran for this task.*Run the project's own gates/s);
+});
+
 test("a reviewer rework sends findings to the builder and loops back through the checks", async () => {
   const { store, host, loop, issue } = await setup({
     builder: (t) => t.write("done.txt", t.n === 1 ? "ok\n" : "ok\nwith tests\n"),

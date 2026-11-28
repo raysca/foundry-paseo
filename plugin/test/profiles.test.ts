@@ -69,3 +69,16 @@ test("Foundry's create-profiles action clears the missing-profile errors and rec
   assert.deepEqual(store.owned().map((o) => `${o.kind}:${o.id}`), ["profile:foundry-builder", "profile:foundry-planner", "profile:foundry-pm", "profile:foundry-reviewer", "provider:foundry-claude"]);
   assert.equal((await foundry.createProfiles(all("claude", "x"))).added.length, 0);
 });
+
+test("the reviewer gets a shell to run the project's gates, but still can't edit; the planner gets neither", async () => {
+  const { roleDefaults } = await import("../server/adapter/paseo");
+  const claude = roleDefaults("claude", "reviewer", ["report_verdict"]).options as { allowedTools: string[]; disallowedTools: string[] };
+  assert.ok(claude.allowedTools.includes("Bash") && !claude.disallowedTools.includes("Bash"));
+  assert.ok(claude.disallowedTools.includes("Edit") && claude.disallowedTools.includes("Write"));
+  const planner = roleDefaults("claude", "planner", []).options as { disallowedTools: string[] };
+  assert.ok(planner.disallowedTools.includes("Bash"));
+  const oc = roleDefaults("opencode", "reviewer", []).options as { permission: Record<string, string> };
+  assert.deepEqual([oc.permission.bash, oc.permission.edit], ["allow", "deny"]);
+  assert.equal((roleDefaults("codex", "reviewer", []).options as { sandbox_mode: string }).sandbox_mode, "workspace-write");
+  assert.equal((roleDefaults("codex", "planner", []).options as { sandbox_mode: string }).sandbox_mode, "read-only");
+});
