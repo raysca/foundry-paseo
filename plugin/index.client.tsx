@@ -4,6 +4,7 @@ import { ChatScreen } from "./client/chat";
 import { FeatureScreen } from "./client/feature";
 import { HomeScreen } from "./client/home";
 import { SCREEN, setOpener } from "./client/kit";
+import { LoopsScreen } from "./client/loops";
 import { IssueScreen } from "./client/review";
 import { FoundrySettingsScreen } from "./client/settings";
 
@@ -20,6 +21,7 @@ export default function contribute(client: PluginClientContext) {
     client.addScreen({ id: SCREEN.feature, title: "Feature", Component: FeatureScreen }),
     client.addScreen({ id: SCREEN.issue, title: (p) => p.key ?? "Task", Component: IssueScreen }),
     client.addScreen({ id: SCREEN.chat, title: "Project manager", Component: ChatScreen }),
+    client.addScreen({ id: SCREEN.loops, title: (p) => (p.loop ? `Loop ${p.loop}` : "Loops"), Component: LoopsScreen }),
     client.addSidebarHeaderItem({ id: "foundry", title: "Foundry", Component: FoundrySidebarItem }),
   ];
   return () => cleanups.forEach((c) => c());

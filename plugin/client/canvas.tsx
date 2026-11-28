@@ -1,0 +1,135 @@
+// The loop canvas (after LoopForge's): the loop's steps as nodes in run order, with the edges that go back
+// drawn underneath: a review's rework to the step it sends back to, a check, repro or page step's fix rounds
+// to the agent before it. Laid out automatically, because a Foundry loop is a line with back edges.
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { useColors } from "./kit";
+
+export interface Step {
+  kind: string;
+  name: string;
+  prompt?: string;
+  scripts?: string[];
+  paths?: string[];
+  script?: string;
+  service?: string;
+  back_to?: string;
+  max_reworks?: number;
+  max_fix_rounds?: number;
+  timeout_minutes?: number;
+  profile?: string;
+}
+
+export const KIND_LABEL: Record<string, string> = { agent: "Agent", check: "Checks", repro: "Repro", page: "Page check", review: "Review", human: "Human gate" };
+const KIND_ICON: Record<string, string> = { agent: "◆", check: "</>", repro: "↺", page: "▣", review: "✓", human: "◎" };
+
+/** One line under a step's name: what it runs or what it's told. */
+export function stepSummary(s: Step) {
+  if (s.kind === "agent" || s.kind === "review" || s.kind === "human") return [s.profile ? `profile ${s.profile}` : "", s.prompt ? s.prompt.split("\n")[0]! : ""].filter(Boolean).join(" · ") || (s.kind === "agent" ? "the builder's turn" : s.kind === "review" ? "the reviewer's verdict" : "your sign-off");
+  if (s.kind === "check") return s.scripts ? (s.scripts.length ? s.scripts.join(", ") : "only the task's own checks") : "every paseo.json script";
+  if (s.kind === "repro") return `${s.script ?? "the test script"} without and with the fix`;
+  if (s.kind === "page") return `${s.script ?? "page-check"} against ${s.service ?? "the service"}`;
+  return "";
+}
+
+/** The edges that go back: review rework, and fix rounds of a check, repro or page step. */
+export function backEdges(steps: Step[]) {
+  const out: { from: number; to: number; label: string }[] = [];
+  steps.forEach((s, i) => {
+    if ((s.kind === "review" || s.kind === "human") && s.back_to) {
+      const to = steps.findIndex((x) => x.name === s.back_to);
+      if (to >= 0 && to < i) out.push({ from: i, to, label: s.kind === "review" ? `on rework${s.max_reworks !== undefined ? ` · up to ${s.max_reworks}` : ""}` : "on reject" });
+    }
+    if (["check", "repro", "page"].includes(s.kind)) {
+      let to = -1;
+      for (let j = i - 1; j >= 0; j--) if (steps[j]!.kind === "agent") (to = j), (j = -1);
+      if (to >= 0 && s.max_fix_rounds !== 0) out.push({ from: i, to, label: `on failure${s.max_fix_rounds !== undefined ? ` · ${s.max_fix_rounds} fix round${s.max_fix_rounds === 1 ? "" : "s"}` : ""}` });
+    }
+  });
+  return out;
+}
+
+const W = 168;
+const H = 70;
+const GAP = 44;
+const PAD = 12;
+const LANE = 26;
+
+export function LoopCanvas({ steps, selected, onSelect, active, errors = {} }: { steps: Step[]; selected?: number | null; onSelect?: (i: number) => void; active?: string | null; errors?: Record<number, string[]> }) {
+  const c = useColors();
+  const edges = backEdges(steps);
+  const width = PAD * 2 + steps.length * W + Math.max(0, steps.length - 1) * GAP;
+  const height = PAD * 2 + H + (edges.length ? 18 + edges.length * LANE : 0);
+  const x = (i: number) => PAD + i * (W + GAP);
+  const tone: Record<string, string> = { agent: c.accent, check: c.statusSuccess, repro: c.statusWarning, page: c.statusSuccess, review: c.accent, human: c.statusWarning };
+  const line = (style: object, color = c.foregroundMuted) => <View style={{ position: "absolute", backgroundColor: color, ...style }} />;
+  return (
+    <ScrollView horizontal style={{ backgroundColor: c.surface0, borderColor: c.border, borderWidth: 1, borderRadius: 8 }}>
+      <View style={{ width, height }}>
+        {steps.map((_, i) =>
+          i ? (
+            <View key={`f${i}`}>
+              {line({ left: x(i - 1) + W, top: PAD + H / 2, width: GAP - 6, height: 1.5 })}
+              <Text style={{ position: "absolute", left: x(i) - 9, top: PAD + H / 2 - 9, color: c.foregroundMuted, fontSize: 12 }}>▶</Text>
+            </View>
+          ) : null,
+        )}
+        {edges.map((e, n) => {
+          const y = PAD + H + 18 + n * LANE;
+          const fx = x(e.from) + W / 2 + 8;
+          const tx = x(e.to) + W / 2 - 8;
+          const color = e.label.startsWith("on failure") ? c.statusWarning : c.statusDanger;
+          return (
+            <View key={`b${n}`}>
+              {line({ left: fx, top: PAD + H, width: 1.5, height: y - PAD - H }, color)}
+              {line({ left: tx, top: y, width: fx - tx, height: 1.5 }, color)}
+              {line({ left: tx, top: PAD + H + 8, width: 1.5, height: y - PAD - H - 8 }, color)}
+              <Text style={{ position: "absolute", left: tx - 5, top: PAD + H - 2, color, fontSize: 10 }}>▲</Text>
+              <Text style={{ position: "absolute", left: tx + 8, top: y - 15, color, fontSize: 11 }}>{e.label}</Text>
+            </View>
+          );
+        })}
+        {steps.map((s, i) => {
+          const sel = selected === i;
+          const err = errors[i]?.length;
+          const node = (
+            <View
+              style={{
+                width: W,
+                height: H,
+                borderRadius: 8,
+                borderWidth: sel ? 2 : 1,
+                borderColor: err ? c.statusDanger : sel ? c.accent : c.border,
+                backgroundColor: active === s.name ? c.surface2 : c.surface1,
+                padding: 8,
+                gap: 2,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Text style={{ color: tone[s.kind] ?? c.foreground, fontSize: 12, fontWeight: "700" }}>{KIND_ICON[s.kind] ?? "?"}</Text>
+                <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, fontWeight: "600", flexShrink: 1 }}>
+                  {i + 1}. {s.name}
+                </Text>
+                {err ? <Text style={{ color: c.statusDanger, fontSize: 12 }}>⚠</Text> : null}
+              </View>
+              <Text style={{ color: c.foregroundMuted, fontSize: 11 }}>{KIND_LABEL[s.kind] ?? s.kind}{active === s.name ? " · running" : ""}</Text>
+              <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 11, fontFamily: "monospace" }}>
+                {stepSummary(s)}
+              </Text>
+            </View>
+          );
+          return (
+            <View key={`n${i}`} style={{ position: "absolute", left: x(i), top: PAD }}>
+              {onSelect ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`Step ${i + 1}: ${s.name}`} onPress={() => onSelect(i)}>
+                  {node}
+                </Pressable>
+              ) : (
+                node
+              )}
+            </View>
+          );
+        })}
+      </View>
+    </ScrollView>
+  );
+}

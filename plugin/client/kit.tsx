@@ -12,7 +12,7 @@ import { actionRpc, stateRpc } from "../shared/rpc";
 // ---------- navigation ----------
 let opener: ((input: PluginOpenScreenInput) => void) | null = null;
 export const setOpener = (fn: (input: PluginOpenScreenInput) => void) => (opener = fn);
-export const SCREEN = { home: "foundry", feature: "foundry-feature", issue: "foundry-issue", chat: "foundry-chat" } as const;
+export const SCREEN = { home: "foundry", feature: "foundry-feature", issue: "foundry-issue", chat: "foundry-chat", loops: "foundry-loops" } as const;
 export const go = (screenId: string, params: Record<string, string> = {}) => opener?.({ screenId, params });
 
 // ---------- theme ----------
