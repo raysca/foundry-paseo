@@ -135,3 +135,69 @@ export function splitRepro(changed: { status: string; path: string }[], files?: 
   const isTest = (c: { status: string; path: string }) => c.status !== "D" && (files?.length ? files.includes(c.path) : TEST_FILE.test(c.path));
   return { tests: changed.filter(isTest), fix: changed.filter((c) => !isTest(c)) };
 }
+
+/** The quick task that adds suggested check scripts; one at a time per project. */
+export const ADD_CHECKS_TITLE = "Add check scripts to paseo.json";
+
+/**
+ * Check scripts to suggest for a project whose paseo.json has none, from the toolchain files on base.
+ * Foundry still keeps no check list of its own: these are only offered, and run once they are in
+ * paseo.json on base, like any other script.
+ */
+export async function suggestChecks(repo: string, baseRef: string): Promise<{ detected: string[]; suggested: PaseoScript[] }> {
+  const files = new Set(
+    (await git(repo, "ls-tree", "--name-only", baseRef).catch(() => ""))
+      .split("\n")
+      .map((x) => x.trim())
+      .filter(Boolean),
+  );
+  const detected: string[] = [];
+  const suggested: PaseoScript[] = [];
+  const add = (name: string, command: string) => {
+    if (!suggested.some((s) => s.name === name)) suggested.push({ name, command });
+  };
+  if (files.has("Cargo.toml")) {
+    detected.push("Rust (Cargo.toml)");
+    const ws = /^\s*\[workspace\]/m.test(await git(repo, "show", `${baseRef}:Cargo.toml`).catch(() => ""));
+    add("fmt", "cargo fmt --all -- --check");
+    add("clippy", `cargo clippy ${ws ? "--workspace " : ""}--all-targets -- -D warnings`);
+    add("test", `cargo test${ws ? " --workspace" : ""}`);
+  }
+  if (files.has("package.json")) {
+    detected.push("Node (package.json)");
+    const pm = files.has("pnpm-lock.yaml") ? "pnpm" : files.has("yarn.lock") ? "yarn" : files.has("bun.lockb") || files.has("bun.lock") ? "bun" : "npm";
+    const run = (s: string) => (pm === "npm" ? (s === "test" ? "npm test" : `npm run ${s}`) : `${pm} ${s === "test" ? "test" : `run ${s}`}`);
+    let scripts: Record<string, string> = {};
+    try {
+      scripts = (JSON.parse(await git(repo, "show", `${baseRef}:package.json`)) as { scripts?: Record<string, string> }).scripts ?? {};
+    } catch {
+      scripts = {};
+    }
+    for (const s of ["typecheck", "lint", "test"]) if (scripts[s] && !/no test specified/.test(scripts[s]!)) add(s, run(s));
+  }
+  if (files.has("go.mod")) {
+    detected.push("Go (go.mod)");
+    add("vet", "go vet ./...");
+    add("test", "go test ./...");
+  }
+  if (files.has("pyproject.toml") || files.has("setup.py") || files.has("pytest.ini")) {
+    detected.push("Python");
+    const py = await git(repo, "show", `${baseRef}:pyproject.toml`).catch(() => "");
+    if (/\[tool\.ruff/.test(py) || files.has("ruff.toml")) add("lint", "ruff check .");
+    add("test", "pytest");
+  }
+  return { detected, suggested };
+}
+
+/** paseo.json on base with the suggested scripts added; everything already in it is kept. */
+export async function withSuggested(repo: string, baseRef: string, suggested: PaseoScript[]): Promise<string> {
+  let cfg: { scripts?: Record<string, unknown> } & Record<string, unknown> = {};
+  try {
+    cfg = JSON.parse((await git(repo, "show", `${baseRef}:paseo.json`).catch(() => "")) || "{}");
+  } catch {
+    cfg = {};
+  }
+  const scripts = { ...(cfg.scripts ?? {}) };
+  for (const s of suggested) if (!(s.name in scripts)) scripts[s.name] = { type: "script", command: s.command };
+  return JSON.stringify({ ...cfg, scripts }, null, 2);
+}
