@@ -9,7 +9,7 @@ import { filesFromBase, paseoScripts, paseoServices, reproScript, resolveChecks,
 import { assertIntegrationUntouched, featureDir, steering } from "./features";
 import { frontSlice, mergeForward, setTargetHead, sliceAllowsAutoStart, sliceOfIssue, target } from "./slices";
 import { changedPaths, commitAll, FOUNDRY_IDENT, git, head, HOST_IDENT, identEnv, sh, treeOf } from "./git";
-import type { Host } from "./host";
+import { STATUS_RETRY, type Host } from "./host";
 import type { Locks } from "./locks";
 import { BUILTIN_LOOPS, loopNames, projectLoops, resolveLoop, stepIndex, type LoopDef, type LoopStep } from "./loops";
 import { LoopVersions } from "./loopversions";
@@ -30,6 +30,8 @@ export interface LoopSettings {
   maxRetries?: number;
   /** The first retry's delay (default 1 min); each later one doubles it. */
   retryBackoffMs?: number;
+  /** Recovery's wait before asking again about an agent whose status was unknown (default STATUS_RETRY). */
+  statusRetryMs?: number;
   /** How often a turn's activity is read from the host (default 10 s). */
   activityPollMs?: number;
   /** How long an interrupted turn has to end before Foundry stops the agent (default 30 s). */
@@ -1380,23 +1382,40 @@ export class TaskLoop {
   async recover() {
     for (const a of this.store.activeAttempts()) {
       this.store.run("UPDATE questions SET status='waiting' WHERE attempt_id=? AND status='live'", a.id);
-      if (a.step === "gate") continue; // still waiting for your sign-off
+      await this.recoverAttempt(a, 0);
+    }
+    await this.tick();
+  }
+
+  /** One attempt found active at start. A status the host couldn't give is asked again later (BUGS S2). */
+  private async recoverAttempt(a: Attempt, retry: number): Promise<void> {
+    {
+      if (a.step === "gate") return; // still waiting for your sign-off
       if (a.step === "check") {
         // Checks are Foundry's own and safe to re-run.
         await this.locks.with(`attempt:${a.issue_key}`, () => this.advance(a.id, this.loopOf(a))).catch((e) =>
           this.store.event("recover_error", { issue: a.issue_key, detail: { error: String(e) } }),
         );
-        continue;
+        return;
       }
       const agent = a.step === "review" ? a.reviewer_agent_id : a.builder_agent_id;
-      const status = agent ? await this.host.agentStatus(agent) : "gone";
-      if (status === "running") continue; // its turn.after will arrive
+      const status = agent ? await this.host.agentStatus(agent).catch(() => "unknown" as const) : "gone";
+      if (status === "running") return; // its turn.after will arrive
+      if (status === "unknown" && retry < STATUS_RETRY.tries) {
+        this.store.event("recover_deferred", { issue: a.issue_key, attempt: a.id, detail: { agent, retry } });
+        const t = setTimeout(() => {
+          const now = this.store.activeAttempts().find((x) => x.id === a.id);
+          // Only if nothing moved it meanwhile (its turn ended, or you stopped it).
+          if (now && now.step === a.step) void this.recoverAttempt(now, retry + 1).then(() => this.tick()).catch((e) => this.store.event("recover_error", { issue: a.issue_key, detail: { error: String(e) } }));
+        }, this.settings.statusRetryMs ?? STATUS_RETRY.delayMs);
+        t.unref?.();
+        return;
+      }
       for (const r of this.store.runs(a.id).filter((r) => r.status === "running")) this.store.endRun(r.id, "failed", { reason: "infra: restarted" });
       const waiting = this.store.get("SELECT 1 FROM questions WHERE attempt_id=? AND status='waiting'", a.id);
       if (waiting) this.endAttempt(a.id, "needs_human", { issueStatus: "Awaiting_Human", detail: "waiting for your answer (restarted)" });
       else this.endAttempt(a.id, "failed", { reason: "INTERRUPTED", detail: "infra: restarted" });
     }
-    await this.tick();
   }
 }
 
