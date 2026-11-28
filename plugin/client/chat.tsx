@@ -44,7 +44,11 @@ function Chat({ projectKey, feature, issue, initialThread }: { projectKey?: stri
   if (!p) return <Page><T>Add a project first.</T></Page>;
   const threads = Array.from(new Set(["main", UPDATES, ...s.chat.filter((m) => m.project_id === p.id).map((m) => m.thread), thread]));
   const msgs = s.chat.filter((m) => m.project_id === p.id && m.thread === thread);
-  const busy = !!(s as any).pm_threads?.find((t: any) => t.project_id === p.id && t.thread === thread)?.busy;
+  const pt = (s as any).pm_threads?.find((t: any) => t.project_id === p.id && t.thread === thread);
+  const busy = !!pt?.busy;
+  // The last message is Foundry's note that the PM didn't answer: offer to send the question again.
+  const last = msgs[msgs.length - 1];
+  const canRetry = !busy && !!last && last.role === "system" && parseJson<{ retry?: boolean }>(last.context, {}).retry === true;
   const f = feature ? s.features.find((x) => x.id === Number(feature)) : null;
   const context = { ...(f ? { feature: f.id } : {}), ...(issue ? { issue } : {}) };
   const send = async () => {
@@ -70,7 +74,20 @@ function Chat({ projectKey, feature, issue, initialThread }: { projectKey?: stri
       {threadError ? <T size={12} style={{ color: c.statusDanger }}>{threadError}</T> : null}
       {thread === UPDATES ? <T muted size={13}>Foundry posts failed and flagged tasks here, and the project manager proposes what to do.</T> : null}
       {msgs.length ? msgs.map((m) => <Message key={m.id} m={m} s={s} />) : <T muted>No messages in this thread yet.</T>}
-      {busy ? <T muted>The project manager is replying…</T> : null}
+      {busy ? (
+        pt?.waiting_permission ? (
+          <Card tone="warning">
+            <T size={13}>The project manager is waiting for your permission in Paseo (it wants to run a command). Open its agent in Paseo to allow or deny it, and it carries on.</T>
+          </Card>
+        ) : (
+          <T muted>The project manager is replying… since {when(pt?.last_turn_at, "time")}</T>
+        )
+      ) : null}
+      {canRetry ? (
+        <Row>
+          <Btn label={act.busy("pm.retry") ? "Sending again…" : "Retry"} kind="primary" disabled={act.pending} onPress={() => void act.run("pm.retry", { project: p.key, thread })} />
+        </Row>
+      ) : null}
       {thread !== UPDATES ? (
         <Card>
           {f || issue ? <T muted size={12}>About {f ? f.title : ""}{f && issue ? ", " : ""}{issue ?? ""}</T> : null}

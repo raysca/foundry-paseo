@@ -148,7 +148,12 @@ export default function contribute(server: PluginServerContext) {
         verifications: store.all("SELECT * FROM verifications WHERE id IN (SELECT MAX(id) FROM verifications GROUP BY feature_id, COALESCE(slice_id, 0)) ORDER BY id DESC"),
         chat: store.all("SELECT * FROM (SELECT * FROM chat ORDER BY id DESC LIMIT 300) ORDER BY id"),
         cards: store.all("SELECT * FROM cards ORDER BY id DESC LIMIT 100"),
-        pm_threads: store.all("SELECT project_id, thread, busy, last_turn_at FROM pm_threads"),
+        pm_threads: (() => {
+          const waiting = foundry.pm.waitingThreads();
+          return store
+            .all<{ project_id: number; thread: string; busy: number; last_turn_at: string | null }>("SELECT project_id, thread, busy, last_turn_at FROM pm_threads")
+            .map((t) => ({ ...t, waiting_permission: waiting.some((w) => w.project_id === t.project_id && w.thread === t.thread) }));
+        })(),
         ships: store.all("SELECT key, value FROM settings WHERE key LIKE 'ship:%' AND value<>''"),
         holds: heldBranches(store),
         events: store.events({ limit: 200 }),
@@ -189,6 +194,8 @@ export default function contribute(server: PluginServerContext) {
         }
         case "attention":
           return attention(store, !!foundry.tasks.autostartPaused());
+        case "pm.retry":
+          return foundry.pm.retry(pid(), String(args.thread ?? "main"));
         case "chat.mark_read":
           store.markChatRead(pid(), String(args.thread ?? "main"));
           return { ok: true };

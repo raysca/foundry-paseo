@@ -16,6 +16,13 @@ export const UPDATES_THREAD = "updates";
 const ACTIVE = ["In_Progress", "Awaiting_Human", "In_Review"];
 /** A thread idle this long starts a fresh session (the PM's memory is the project data, not the session). */
 const FRESH_AFTER_MS = 24 * 3600_000;
+/** A PM turn is checked on after this long without its end arriving, then every STUCK_CHECK_MS. */
+const STUCK_CHECK_MS = 30_000;
+/** A PM turn with no activity this long is interrupted; one still running after PM_TURN_MAX_MS too. */
+const PM_IDLE_MS = 5 * 60_000;
+const PM_TURN_MAX_MS = 20 * 60_000;
+/** An interrupted PM turn that hasn't ended after this long: Foundry stops the agent. */
+const PM_STOP_GRACE_MS = 60_000;
 
 export type PmAction =
   | { action: "set_priority"; issue: string; priority: number; reason?: string }
@@ -27,11 +34,19 @@ const ALLOWED = new Set(["set_priority", "retry", "cancel"]);
 export interface ChatContext {
   feature?: number;
   issue?: string;
+  /** A note that the PM didn't answer: the chat offers Retry, and the note itself is never sent to the PM. */
+  retry?: boolean;
 }
 
 export class ProjectManager {
   /** Set by Foundry: quick tasks the PM creates land in Backlog for you to start. */
   quick: QuickTasks | null = null;
+  /** PM agents waiting on a Paseo permission card (shell or network): the chat says so instead of "replying…". */
+  private waiting = new Set<string>();
+  /** Busy turns Foundry is watching: when it started, last activity, and when Foundry interrupted it. */
+  private watch = new Map<string, { since: number; activity: number; marker: string | null | undefined; checked: number; stopping: number | null }>();
+  private stopReasons = new Map<string, string>();
+  private supervising = false;
 
   constructor(
     private store: Store,
@@ -82,7 +97,7 @@ export class ProjectManager {
       const t = this.thread(projectId, thread);
       if (t.busy) return null;
       const fresh = this.store.all<ChatMessage>(
-        "SELECT * FROM chat WHERE project_id=? AND thread=? AND id>? AND role IN ('you','system') ORDER BY id",
+        "SELECT * FROM chat WHERE project_id=? AND thread=? AND id>? AND role IN ('you','system') AND (context IS NULL OR context NOT LIKE '%\"retry\":true%') ORDER BY id",
         projectId,
         thread,
         t.delivered_id,
@@ -99,7 +114,7 @@ export class ProjectManager {
     } catch (e) {
       this.store.run("UPDATE pm_threads SET busy=0 WHERE project_id=? AND thread=?", projectId, thread);
       const msg = e instanceof FoundryError ? `${e.code}: ${e.message}` : String(e instanceof Error ? e.message : e);
-      this.post(projectId, thread, "system", `The project manager could not run: ${msg}`);
+      this.post(projectId, thread, "system", `The project manager could not run: ${msg}`, { context: { retry: true } });
       this.store.event("pm_failed", { project: projectId, detail: { thread, error: msg } });
     }
   }
@@ -167,16 +182,142 @@ export class ProjectManager {
     return !!this.store.get("SELECT 1 FROM pm_threads WHERE agent_id=?", agentId);
   }
 
-  async onTurnEnd(agentId: string, outcome: { kind: string; message?: string }) {
+  /** A turn's end. `unnoticed`: found by supervision, so the agent's last reply may be an older turn's. */
+  async onTurnEnd(agentId: string, outcome: { kind: string; message?: string }, o: { unnoticed?: boolean } = {}) {
     const t = this.store.get<PmThread>("SELECT * FROM pm_threads WHERE agent_id=?", agentId);
     if (!t) return;
     const run = this.store.get<{ id: number }>("SELECT id FROM runs WHERE agent_id=? AND kind='pm' AND status='running' ORDER BY id DESC LIMIT 1", agentId);
     if (run) this.store.endRun(run.id, outcome.kind === "completed" ? "completed" : "failed", { outcome: outcome.kind });
     const reply = await this.host.lastReply(agentId).catch(() => "");
-    if (outcome.kind !== "completed") this.post(t.project_id, t.thread, "system", `The project manager's turn ${outcome.kind}${outcome.message ? `: ${outcome.message}` : ""}.`);
-    if (reply.trim()) this.post(t.project_id, t.thread, "pm", reply.trim());
+    // Supervision may have ended this turn while the reply was read: one ending only.
+    if (!this.isPm(agentId)) return;
+    this.waiting.delete(agentId);
+    this.watch.delete(agentId);
+    const stopped = this.stopReasons.get(agentId);
+    this.stopReasons.delete(agentId);
+    if (stopped && !outcome.message) outcome = { ...outcome, message: `Foundry interrupted it: ${stopped}` };
+    // Found by supervision: not the same text again, since a turn that never ran leaves the last reply as it was.
+    const prev = o.unnoticed ? this.store.get<{ text: string }>("SELECT text FROM chat WHERE project_id=? AND thread=? AND role='pm' ORDER BY id DESC LIMIT 1", t.project_id, t.thread) : undefined;
+    const fresh = !!reply.trim() && reply.trim() !== prev?.text;
+    if (fresh) this.post(t.project_id, t.thread, "pm", reply.trim());
+    if (stopped) this.store.run("UPDATE pm_threads SET agent_id=NULL WHERE project_id=? AND thread=?", t.project_id, t.thread);
+    // No reply to something you wrote leaves you waiting: say so, with Retry. (A turn on Foundry's own
+    // posts may have nothing to say.)
+    const unanswered = !fresh && !!this.store.get("SELECT 1 FROM chat WHERE project_id=? AND thread=? AND role='you' AND id>COALESCE((SELECT MAX(id) FROM chat WHERE project_id=? AND thread=? AND role='pm'),0)", t.project_id, t.thread, t.project_id, t.thread);
+    if (outcome.kind !== "completed" || unanswered)
+      this.post(
+        t.project_id,
+        t.thread,
+        "system",
+        outcome.kind !== "completed"
+          ? `The project manager's turn ${outcome.kind}${outcome.message ? `: ${outcome.message}` : ""}.`
+          : "The project manager ended its turn without replying.",
+        unanswered || stopped ? { context: { retry: true } } : {},
+      );
     this.store.run("UPDATE pm_threads SET busy=0 WHERE project_id=? AND thread=?", t.project_id, t.thread);
     await this.kick(t.project_id, t.thread);
+  }
+
+  // ---------- supervision ----------
+  /** A Paseo permission card for a PM agent is waiting on you (true), or was answered (false). */
+  onPermission(agentId: string, waiting: boolean) {
+    if (!this.isPm(agentId)) return;
+    if (waiting) this.waiting.add(agentId);
+    else this.waiting.delete(agentId);
+  }
+
+  /** Threads whose PM is waiting on a Paseo permission card, for the chat screen. */
+  waitingThreads() {
+    return this.store
+      .all<PmThread>("SELECT * FROM pm_threads WHERE busy=1 AND agent_id IS NOT NULL")
+      .filter((t) => this.waiting.has(t.agent_id!))
+      .map((t) => ({ project_id: t.project_id, thread: t.thread }));
+  }
+
+  /**
+   * A busy thread whose turn never ends stays "replying…" for ever. Seen on a real project: a PM turn
+   * whose shell call never returned, with the agent still "running" and no permission card. Every
+   * STUCK_CHECK_MS Foundry looks at each busy thread: an agent that isn't running any more ends the turn
+   * as it would have; one silent for PM_IDLE_MS, or running past PM_TURN_MAX_MS, is interrupted, then
+   * stopped if it doesn't end. Either way the chat gets a note with Retry, and the next turn starts a
+   * fresh session. Time waiting on your permission card doesn't count.
+   */
+  async supervise(now = Date.now()) {
+    if (this.supervising) return;
+    this.supervising = true;
+    try {
+      for (const t of this.store.all<PmThread>("SELECT * FROM pm_threads WHERE busy=1 AND agent_id IS NOT NULL")) {
+        const agentId = t.agent_id!;
+        const w = this.watch.get(agentId) ?? { since: now, activity: now, marker: undefined as string | null | undefined, checked: 0, stopping: null as number | null };
+        this.watch.set(agentId, w);
+        if (this.waiting.has(agentId)) {
+          w.activity = now;
+          continue;
+        }
+        if (now - w.checked < STUCK_CHECK_MS) continue;
+        w.checked = now;
+        const status = await this.host.agentStatus(agentId).catch(() => "unknown" as const);
+        if (status === "idle" || status === "error" || status === "gone") {
+          // Its turn ended without Foundry hearing about it.
+          await this.endStuck(t, agentId, status === "idle" ? { kind: "completed" } : { kind: "failed", message: status === "gone" ? "its session is gone" : "its session failed" }, status !== "idle");
+          continue;
+        }
+        const marker = await this.host.agentActivity(agentId).catch(() => null);
+        if (marker !== null && marker !== w.marker) {
+          if (w.marker !== undefined) w.activity = now;
+          w.marker = marker;
+        }
+        if (w.stopping !== null) {
+          if (now - w.stopping < PM_STOP_GRACE_MS) continue;
+          this.store.event("pm_agent_killed", { project: t.project_id, detail: { thread: t.thread, agentId } });
+          await this.host.kill(agentId).catch((e) => this.store.event("kill_failed", { detail: { agent: agentId, error: String(e) } }));
+          await this.endStuck(t, agentId, { kind: "stopped", message: "it didn't stop when interrupted, so Foundry stopped it" }, true);
+          continue;
+        }
+        const why = now - w.activity >= PM_IDLE_MS ? `silent for ${Math.round((now - w.activity) / 60_000)} min` : now - w.since >= PM_TURN_MAX_MS ? `running for ${Math.round((now - w.since) / 60_000)} min` : null;
+        if (!why) continue;
+        w.stopping = now;
+        this.store.event("pm_stuck", { project: t.project_id, detail: { thread: t.thread, agentId, why } });
+        await this.host.interrupt(agentId).catch(() => {});
+        this.stopReasons.set(agentId, why);
+      }
+    } finally {
+      this.supervising = false;
+    }
+  }
+
+  /** End a turn Foundry found stuck or finished unnoticed; a broken session isn't reused. */
+  private async endStuck(t: PmThread, agentId: string, outcome: { kind: string; message?: string }, fresh: boolean) {
+    if (fresh) this.store.run("UPDATE pm_threads SET agent_id=NULL WHERE project_id=? AND thread=? AND agent_id=?", t.project_id, t.thread, agentId);
+    await this.onTurnEndFor(t, agentId, outcome);
+  }
+
+  /** onTurnEnd for a thread found stuck (its agent id may have been cleared already). */
+  private async onTurnEndFor(t: PmThread, agentId: string, outcome: { kind: string; message?: string }) {
+    if (this.store.get("SELECT 1 FROM pm_threads WHERE agent_id=?", agentId)) return this.onTurnEnd(agentId, outcome, { unnoticed: true });
+    const run = this.store.get<{ id: number }>("SELECT id FROM runs WHERE agent_id=? AND kind='pm' AND status='running' ORDER BY id DESC LIMIT 1", agentId);
+    if (run) this.store.endRun(run.id, "failed", { outcome: outcome.kind });
+    this.waiting.delete(agentId);
+    this.watch.delete(agentId);
+    this.stopReasons.delete(agentId);
+    this.post(t.project_id, t.thread, "system", `The project manager stopped without replying${outcome.message ? ` (${outcome.message})` : ""}.`, { context: { retry: true } });
+    this.store.run("UPDATE pm_threads SET busy=0 WHERE project_id=? AND thread=?", t.project_id, t.thread);
+  }
+
+  /**
+   * Retry: send the thread's messages since the PM last replied again, to a fresh session. Refused while
+   * a turn runs.
+   */
+  async retry(projectId: number, thread = "main") {
+    const t = this.thread(projectId, thread);
+    if (t.busy) throw new FoundryError("PM_BUSY", "The project manager is still working on this thread.");
+    const lastReply = this.store.get<{ id: number }>("SELECT MAX(id) id FROM chat WHERE project_id=? AND thread=? AND role='pm'", projectId, thread)?.id ?? 0;
+    const pending = this.store.get("SELECT 1 FROM chat WHERE project_id=? AND thread=? AND id>? AND role='you'", projectId, thread, lastReply);
+    if (!pending) throw new FoundryError("NOTHING_TO_RETRY", "The project manager has answered everything in this thread.");
+    this.store.run("UPDATE pm_threads SET agent_id=NULL, delivered_id=? WHERE project_id=? AND thread=?", lastReply, projectId, thread);
+    this.store.event("pm_retry", { actor: "you", project: projectId, detail: { thread } });
+    await this.kick(projectId, thread);
+    return { ok: true };
   }
 
   // ---------- read tools ----------
@@ -450,12 +591,21 @@ export class ProjectManager {
 
   /** After a restart: turns that were running are gone; unanswered threads are picked up. */
   async recover() {
+    // A turn still running in Paseo (a plugin reload doesn't stop agents) is kept: its end arrives as
+    // usual, and supervise() watches it. Before, Foundry dropped it and left its agent running unseen.
     // A turn cut off by the restart never answered: its messages go again, to a fresh session.
-    this.store.run(
-      `UPDATE pm_threads SET busy=0, agent_id=NULL, delivered_id=COALESCE((SELECT MAX(id) FROM chat c
-         WHERE c.project_id=pm_threads.project_id AND c.thread=pm_threads.thread AND c.role='pm'), 0)
-       WHERE busy=1`,
-    );
+    for (const t of this.store.all<PmThread>("SELECT * FROM pm_threads WHERE busy=1")) {
+      const status = t.agent_id ? await this.host.agentStatus(t.agent_id).catch(() => "unknown" as const) : "gone";
+      if (status === "running") continue;
+      if (t.agent_id && status === "unknown") await this.host.interrupt(t.agent_id).catch(() => {});
+      this.store.run(
+        `UPDATE pm_threads SET busy=0, agent_id=NULL, delivered_id=COALESCE((SELECT MAX(id) FROM chat c
+           WHERE c.project_id=pm_threads.project_id AND c.thread=pm_threads.thread AND c.role='pm'), 0)
+         WHERE project_id=? AND thread=?`,
+        t.project_id,
+        t.thread,
+      );
+    }
     for (const t of this.store.all<PmThread>("SELECT * FROM pm_threads"))
       if (this.store.get("SELECT 1 FROM chat WHERE project_id=? AND thread=? AND id>? AND role IN ('you','system')", t.project_id, t.thread, t.delivered_id))
         await this.kick(t.project_id, t.thread);
