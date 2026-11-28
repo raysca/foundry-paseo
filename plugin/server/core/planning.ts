@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { ensureIntegration, featureDir, reopenOnBase, steering, uniqueSlug, type Reopened } from "./features";
 import { activeSlices, setTargetStage, target } from "./slices";
 import { loopNames, projectLoops, type ProjectLoops } from "./loops";
+import { LoopVersions } from "./loopversions";
 import { firstRemote } from "./github";
 import { changedPaths, commitAll, FOUNDRY_IDENT, git, head, HOST_IDENT, PM_IDENT, sh } from "./git";
 import { checkLoops, diffRequirements, lintRequirements, renumbered, validateChangeSet, type RequirementDiff, renderRequirements, withRequirements, renderTasks, validateTasks, validateSlices, type GraphResult, type ProposedRequirement, type ProposedSlice, type ProposedTask, type SliceResult } from "./graph";
@@ -175,7 +176,7 @@ export class Planning {
       await this.beforeStart();
       const f = this.store.feature(featureId)!;
       const proj = this.store.project(f.project_id)!;
-      this.loops.set(f.project_id, await projectLoops(proj.repo, proj.base_ref).catch(() => ({ loops: {}, invalid: {} })));
+      this.loops.set(f.project_id, await new LoopVersions(this.store).sync(proj.id).then((r) => r.project).catch(() => ({ loops: {}, invalid: {} })));
       const agentId = f.planner_agent_id ?? randomUUID();
       const runId = this.store.startRun("plan", { feature: f.id, agent: agentId, sha: f.head_sha, detail: { stage } });
       const timer = this.settings.turnTimeoutMs > 0 ? setTimeout(() => void this.host.interrupt(agentId).catch(() => {}), this.settings.turnTimeoutMs) : null;
@@ -731,6 +732,8 @@ export class Planning {
       const g = validateTasks(tasks, reqs, this.unfinishedIssues(f), cut);
       const sl = validateSlices(f.title, parse<ProposedSlice[]>(prop.slices, []), all, cut).slices;
       const byRef = new Map(tasks.map((t) => [t.ref, t]));
+      // Each task is pinned to the latest version of its loop as it stands at approval.
+      const pin = await new LoopVersions(this.store).pinner(f.project_id);
       return this.store.tx(() => {
         const keyOf = new Map<string, string>();
         // The slices, in merge order. Slice 1 builds on the feature branch; later slices wait their turn.
@@ -764,6 +767,7 @@ export class Planning {
               priority: g.priority[ref],
               size: t.size ?? null,
               loop: t.loop ?? null,
+              loopVersionId: pin(t.loop),
               checks: t.checks ?? {},
               touches: t.touches ?? [],
               requirementRefs: t.requirement_refs ?? [],
@@ -1190,6 +1194,7 @@ export class Planning {
       const entries = parse<ProposedTask[]>(prop.tasks, []);
       const existing = this.store.issues({ featureId: f.id }).map((i) => ({ key: i.key, status: i.status, requirement_refs: parse<string[]>(i.requirement_refs, []), touches: parse<string[]>(i.touches, []) }));
       const g = validateChangeSet(entries, diff, existing, this.unfinishedIssues(f).filter((o) => !existing.some((e) => e.key === o.key)));
+      const pin = await new LoopVersions(this.store).pinner(f.project_id);
       return this.store.tx(() => {
         const keyOf = new Map<string, string>();
         const applied: Record<string, string> = {};
@@ -1197,7 +1202,7 @@ export class Planning {
           const key = e.issue!;
           applied[key] = e.tag!;
           if (e.tag === "update")
-            this.store.updateIssue(key, { title: e.title || this.store.issue(key)!.title, description: e.description ?? "", acceptance: e.exit_criteria ?? "", checks: JSON.stringify(e.checks ?? {}), requirement_refs: JSON.stringify(e.requirement_refs ?? []), touches: JSON.stringify(e.touches ?? []), ...(e.loop !== undefined ? { loop: e.loop || null } : {}) }, actor);
+            this.store.updateIssue(key, { title: e.title || this.store.issue(key)!.title, description: e.description ?? "", acceptance: e.exit_criteria ?? "", checks: JSON.stringify(e.checks ?? {}), requirement_refs: JSON.stringify(e.requirement_refs ?? []), touches: JSON.stringify(e.touches ?? []), ...(e.loop !== undefined ? { loop: e.loop || null, loop_version_id: pin(e.loop || null) } : {}) }, actor);
           else if (e.tag === "flag") this.store.updateIssue(key, { flag: "SPEC_CHANGED" }, actor);
           else if (e.tag === "cancel") this.store.setIssueStatus(key, "Cancelled", actor, null, { why: "spec change", change: change.id });
         }
@@ -1220,6 +1225,7 @@ export class Planning {
               priority: g.priority[ref],
               size: t.size ?? null,
               loop: t.loop ?? null,
+              loopVersionId: pin(t.loop),
               checks: t.checks ?? {},
               touches: t.touches ?? [],
               requirementRefs: t.requirement_refs ?? [],

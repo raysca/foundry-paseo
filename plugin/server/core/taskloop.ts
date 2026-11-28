@@ -12,6 +12,7 @@ import { changedPaths, commitAll, FOUNDRY_IDENT, git, head, HOST_IDENT, identEnv
 import type { Host } from "./host";
 import type { Locks } from "./locks";
 import { BUILTIN_LOOPS, loopNames, projectLoops, resolveLoop, stepIndex, type LoopDef, type LoopStep } from "./loops";
+import { LoopVersions } from "./loopversions";
 import { FoundryError, type Actor, type AttemptOutcome, type IssueStatus, type ReasonCode, type Verdict } from "./model";
 import { parse, type Attempt, type Issue, type Question, type Store } from "./store";
 
@@ -83,7 +84,11 @@ export class TaskLoop {
     private locks: Locks,
     private settings: LoopSettings,
     private beforeStart: () => Promise<void> = async () => {},
-  ) {}
+  ) {
+    this.versions = new LoopVersions(store);
+  }
+  /** Loop versions: what each task is pinned to. */
+  readonly versions: LoopVersions;
 
   // ---------- scheduler ----------
   /** Free Backlog issues whose dependencies are Done, then start Ready ones by priority, then age. */
@@ -122,11 +127,11 @@ export class TaskLoop {
   async loops(projectId: number) {
     const p = this.store.project(projectId);
     if (!p) throw new FoundryError("NOT_FOUND", `No project ${projectId}`);
-    const pl = await projectLoops(p.repo, p.base_ref);
+    const { project: pl, latest } = await this.versions.sync(projectId);
     const all = { ...BUILTIN_LOOPS, ...pl.loops };
     return {
       default: p.default_loop ?? "backend",
-      loops: loopNames(pl).map((n) => ({ name: n, source: all[n]!.source, steps: all[n]!.steps.map((s) => ({ kind: s.kind, name: s.name })) })),
+      loops: loopNames(pl).map((n) => ({ name: n, source: all[n]!.source, version: latest[n]?.n ?? null, steps: all[n]!.steps.map((s) => ({ kind: s.kind, name: s.name })) })),
       invalid: Object.entries(pl.invalid).map(([name, errors]) => ({ name, errors })),
     };
   }
@@ -148,8 +153,14 @@ export class TaskLoop {
     if (!i) throw new FoundryError("NOT_FOUND", `No issue ${key}`);
     if (!["Backlog", "Ready", "Failed", "Blocked"].includes(i.status)) throw new FoundryError("INVALID_TRANSITION", `${key} is ${i.status}; change its loop when it isn't running`, { current: i.status });
     if (loop) await this.assertLoop(i.project_id, loop);
-    this.store.updateIssue(key, { loop: loop || null, ...(i.flag === "LOOP_MISSING" ? { flag: null } : {}) }, actor);
-    this.store.event("issue_loop_set", { actor, issue: key, detail: { from: i.loop, to: loop || null } });
+    // Changing a task's loop pins it to that loop's latest version.
+    const pin = await this.versions.pinner(i.project_id);
+    const versionId = pin(loop || null);
+    this.store.tx(() => {
+      this.store.updateIssue(key, { loop: loop || null, ...(i.flag === "LOOP_MISSING" ? { flag: null } : {}) }, actor);
+      this.store.event("issue_loop_set", { actor, issue: key, detail: { from: i.loop, to: loop || null } });
+    });
+    await this.versions.move([key], { versionId }, actor);
     return this.store.issue(key)!;
   }
 
@@ -187,8 +198,10 @@ export class TaskLoop {
 
     const project = this.store.project(i.project_id)!;
     let loop: LoopDef;
+    let loopVersionId: number;
     try {
-      loop = resolveLoop(i.loop, project.default_loop, await projectLoops(project.repo, project.base_ref));
+      // The task's pinned loop version; a task with none is pinned to the latest from base now.
+      ({ def: loop, versionId: loopVersionId } = await this.versions.forStart(i));
     } catch (e) {
       if (e instanceof FoundryError && e.code === "LOOP_MISSING") {
         this.store.updateIssue(key, { flag: "LOOP_MISSING" });
@@ -209,7 +222,7 @@ export class TaskLoop {
     const agentId = randomUUID();
     const a = this.store.tx(() => {
       // The branch is Paseo's to name (from the issue key); it is recorded once the workspace exists.
-      const a = this.store.createAttempt(key, "", loop);
+      const a = this.store.createAttempt(key, "", loop, loopVersionId);
       this.store.updateAttempt(a.id, { builder_agent_id: agentId, step: "build", step_index: 0 });
       this.store.setIssueStatus(key, "In_Progress", actor, null, { attempt: a.n });
       return a;
@@ -1218,9 +1231,9 @@ export class TaskLoop {
     const waiting = this.unmetDeps(key);
     if (waiting.length) throw new FoundryError("DEPENDENCIES_NOT_DONE", `${key} waits for ${waiting.join(", ")}`, { waiting_for: waiting });
     const project = this.store.project(i.project_id)!;
-    const loop = resolveLoop(i.loop, project.default_loop, await projectLoops(project.repo, project.base_ref));
+    const { def: loop, versionId } = await this.versions.forStart(i);
     const a = this.store.tx(() => {
-      const a = this.store.createAttempt(key, prev.branch, loop);
+      const a = this.store.createAttempt(key, prev.branch, loop, versionId);
       this.store.updateAttempt(a.id, {
         builder_agent_id: prev.builder_agent_id,
         workspace_id: prev.workspace_id,

@@ -60,7 +60,7 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
         {i.description ? <T size={13}>{i.description}</T> : null}
         {i.acceptance ? <T muted size={13}>Exit criteria: {i.acceptance}</T> : null}
         {parseJson<string[]>(i.requirement_refs, []).length ? <T muted size={12}>Covers {parseJson<string[]>(i.requirement_refs, []).join(", ")}</T> : null}
-        <LoopRow issue={i} attempt={a} />
+        <LoopRow issue={i} attempt={a} versions={s.loop_versions ?? []} />
         {a ? (
           <Row wrap>
             <T muted size={12} mono>attempt {a.n} · {a.branch} · step {a.step}{a.head_sha ? ` · head ${short(a.head_sha)}` : ""}</T>
@@ -284,14 +284,23 @@ function Diff({ stat, diff }: { stat: string; diff: string }) {
  * The task's loop: the steps its latest attempt runs (frozen when it started), the step it is on, and
  * a picker while the task isn't running (the next attempt runs the new loop).
  */
-function LoopRow({ issue, attempt }: { issue: any; attempt: any }) {
+function LoopRow({ issue, attempt, versions }: { issue: any; attempt: any; versions: any[] }) {
   const act = useAct();
   const frozen = attempt ? parseJson<any>(attempt.loop, null) : null;
   const idle = ["Backlog", "Ready", "Failed", "Blocked"].includes(issue.status);
+  const v = (id: number | null) => versions.find((x) => x.id === id);
+  const ran = v(attempt?.loop_version_id ?? null);
+  const pinned = v(issue.loop_version_id);
+  const latest = pinned ? versions.find((x) => x.project_id === pinned.project_id && x.name === pinned.name) : null;
   return (
     <View style={{ gap: 4 }}>
       <Row wrap>
-        <T muted size={12}>Loop: {frozen?.name ?? issue.loop ?? "project default"}</T>
+        <T muted size={12}>
+          Loop: {frozen?.name ?? pinned?.name ?? issue.loop ?? "project default"}
+          {ran ? ` v${ran.n}` : ""}
+          {pinned && pinned.id !== ran?.id ? ` (next attempt: ${pinned.name} v${pinned.n})` : ""}
+          {latest && pinned && latest.id !== pinned.id ? ` · v${latest.n} is the latest` : ""}
+        </T>
         {(frozen?.steps ?? []).map((st: any, n: number) => (
           <Badge key={st.name} label={`${n + 1}. ${st.name}`} tone={attempt && !attempt.ended_at && attempt.step === st.name ? "info" : "muted"} />
         ))}
