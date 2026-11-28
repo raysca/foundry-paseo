@@ -1060,7 +1060,7 @@ export class TaskLoop {
     if (!i) throw new FoundryError("NOT_FOUND", `No issue ${key}`);
     const a = this.store.latestAttempt(key);
     const runs = a ? this.store.all<{ id: number; kind: string; status: string; sha: string | null; detail: string; started_at: string; ended_at: string | null }>("SELECT id,kind,status,sha,detail,started_at,ended_at FROM runs WHERE attempt_id=? ORDER BY id", a.id) : [];
-    const events = this.store.all<{ id: number; at: string; actor: string; kind: string; detail: string }>("SELECT id,at,actor,kind,detail FROM events WHERE issue_key=? ORDER BY id DESC LIMIT 50", key);
+    const events = this.store.all<{ id: number; at: string; actor: string; kind: string; attempt_id: number | null; detail: string }>("SELECT id,at,actor,kind,attempt_id,detail FROM events WHERE issue_key=? ORDER BY id DESC LIMIT 50", key);
     const questions = this.store.all("SELECT * FROM questions WHERE issue_key=? ORDER BY id", key);
     let diff = "";
     let stat = "";

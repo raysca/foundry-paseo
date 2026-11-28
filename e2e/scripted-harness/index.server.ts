@@ -216,6 +216,11 @@ async function script(s: Session, text: string): Promise<string> {
     return "Added the Shout button to the home page.";
   }
   if (text.startsWith("Foundry's page check failed")) return "Looked at the page check; ending turn.";
+  // The loop designer e2e test: the second docs task writes its own page.
+  if (task && /^Document the flags/.test(task[2]!)) {
+    write(cwd, "docs/flags.md", "# Flags\n\n--shout and --loud.\n");
+    return "Documented the flags.";
+  }
   if (task && /^Document/.test(task[2]!)) {
     write(cwd, "docs/loud.md", "# --loud\n\nAn alias of --shout.\n");
     return "Documented --loud.";
@@ -263,6 +268,16 @@ async function plan(s: Session, dir: string, text: string): Promise<string> {
       if (ans.startsWith("The developer hasn't answered")) return "Waiting for the developer's answers.";
     }
     return [await plan(s, dir, "Step 2"), await plan(s, dir, "plan.md with"), await plan(s, dir, "call propose_tasks")].join(" ");
+  }
+  if (text.includes("call propose_tasks") && DESIGNER) {
+    // FAKE_DESIGNER: the loop designer exit test's two docs tasks, both on the careful loop.
+    const r = await call(s, "propose_tasks", {
+      tasks: [
+        { ref: "T1", title: "Document the CLI", requirement_refs: ["R1"], touches: ["docs/loud.md"], size: "S", loop: "careful" },
+        { ref: "T2", title: "Document the flags", requirement_refs: ["R2"], depends_on: [{ ref: "T1", reason: "links the CLI page" }], touches: ["docs/flags.md"], size: "S", loop: "careful" },
+      ],
+    });
+    return `Proposed the task graph. ${r}`;
   }
   if (text.includes("call propose_tasks") && FLOWS) {
     // FAKE_FLOWS: the M3 exit test's three tasks. The page task comes back as backend, so the test picks
@@ -327,6 +342,7 @@ const silenced = new Set<string>();
 const reported = new Set<string>();
 const SLICED = process.env.FAKE_SLICES === "1";
 const FLOWS = process.env.FAKE_FLOWS === "1";
+const DESIGNER = process.env.FAKE_DESIGNER === "1";
 
 function implementLoud(cwd: string) {
   const p = join(cwd, "shout/cli.py");

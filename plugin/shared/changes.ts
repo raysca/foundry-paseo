@@ -16,6 +16,7 @@ export const CHANGES: Change[] = [
       "Edit a loop: open a project loop and press Edit. Add steps from the palette, reorder or remove them, and set each step's properties beside the canvas, or edit the YAML; problems show on the step they're about. Your draft saves as you go. Publish writes it to .foundry/loops on base (as a PR when the project ships by PR) with a note, and you tick which waiting tasks move to the new version; if the loop changed on base meanwhile, Foundry shows what changed and lets you rebase your draft.",
       "Human gate: a loop step (kind: human) where the task waits for your sign-off at its commit, with what to check. Sign off and the loop carries on; reject with a note and it goes back to the builder as a rework. The board shows \"waiting on your sign-off\", and supervision doesn't time it.",
       "Profiles per step: a loop's first agent step and its review steps can name the Paseo profile their agent runs on (the executor and model), picked from your profiles in the editor. A task's own profile still wins.",
+      "Replay: a task's review page draws its attempt on the loop's canvas (the steps it finished, the one it's on or stopped at, gate rejections) above a timeline of its runs and sign-offs in order.",
     ],
   },
   {

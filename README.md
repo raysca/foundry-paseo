@@ -17,7 +17,7 @@ SHA-bound reviews, cards and the ledger, in a SQLite store inside the plugin pro
 The behaviour spec and the milestone plan live in the project's Claude Docs. This repo is built
 milestone by milestone: Milestone 1 is a thin vertical slice of both loops and the PM, and Milestone 2
 completes loop 1 (the Quick flow, line comments, editing a spec at any stage, Ship by GitHub PR).
-Milestone 3 adds task flows to loop 2, described below.
+Milestone 3 adds task flows to loop 2, and the loop designer builds on them; both are described below.
 
 ## Task flows
 
@@ -41,6 +41,32 @@ Each task runs through a loop: its steps and their limits, frozen on the attempt
 - **Quick tasks.** One task with no spec, from the project page or the PM, on its own branch from base,
   shipped on its own: its own PR, or a local merge. Discovered work a builder or reviewer reports lands
   in Backlog. Messages to a running builder queue for its next turn and can be taken back until sent.
+
+## Loop designer
+
+Open **Loops** on the project page to manage a project's loops.
+
+- **Versions.** Foundry keeps every version of each loop: a built-in, a file in `.foundry/loops` on base
+  (a hand edit merged on base is a new version too) or a publish from the editor. A task is pinned to
+  the version it was planned with, so changing a loop never changes what an upcoming task runs.
+- **Library.** Every loop with its steps, latest version, the tasks pinned to it and any draft. Open one
+  for its canvas, YAML, history and the diff between versions. Built-ins are read only
+  (`LOOP_READ_ONLY`): duplicate one to make your own. A rename is a duplicate plus archiving the old one.
+- **Editor.** A palette of step kinds, the steps in order, the properties of the selected step and the
+  YAML, with problems shown on their step. The draft saves as you go. Publish commits the file to base
+  the way the project ships (a PR, or a local merge) with a note, and you tick the waiting tasks that
+  move to the new version; the rest stay where they are. A publish from a draft whose loop changed on
+  base meanwhile is `LOOP_STALE`: review the change and rebase.
+- **Protection.** Deleting a loop that unfinished tasks or a proposed task list still use is
+  `LOOP_IN_USE`: move them, or archive it instead. An archived loop (`archived: true` in its file) is
+  left out of every picker (`LOOP_ARCHIVED`) while the tasks pinned to it finish on it.
+- **Human gate.** A `human` step waits for your sign-off at the task's commit. Sign off and the loop
+  carries on; reject with a note and it goes back to `back_to` as a rework, up to `max_reworks`, then
+  the attempt ends `GATE_REJECTED`.
+- **Profiles per step.** The first agent step and review steps can name the Paseo profile their agent
+  runs on. A task's own profile still wins.
+- **Replay.** A task's review page draws the attempt on its loop's canvas (steps done, the one it's on
+  or stopped at) above a timeline of its runs and gate verdicts.
 
 ## Layout
 
@@ -84,6 +110,8 @@ bash e2e/flows.sh                 # M3 exit test: a task list on frontend and bu
 bash e2e/exit.sh                  # M1 exit test: loop 1 with a spec edit during Build, through Verify and Ship
 bash e2e/ui.sh                    # the same scenario clicked through Foundry's screens in Paseo's web app (needs Playwright)
 bash e2e/designer-ui.sh           # the loop designer's screens: library, canvas, an edit published with a task moved
+bash e2e/designer.sh              # loop designer exit test: a duplicated loop with a gate, pinned versions, a task moved
+                                  # to v2, LOOP_STALE, LOOP_IN_USE then archive and delete, a hand edit, LOOP_READ_ONLY
 ```
 
 ## Install on your own Paseo

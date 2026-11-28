@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Image, Text, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
+import { LoopCanvas } from "./canvas";
 import { Badge, Btn, Card, Choice, Field, go, LoopPick, SupervisionBadges, Page, parseJson, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useFoundry, DiffLines } from "./kit";
 
 export function IssueScreen(props: PluginScreenProps) {
@@ -60,7 +61,7 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
         {i.description ? <T size={13}>{i.description}</T> : null}
         {i.acceptance ? <T muted size={13}>Exit criteria: {i.acceptance}</T> : null}
         {parseJson<string[]>(i.requirement_refs, []).length ? <T muted size={12}>Covers {parseJson<string[]>(i.requirement_refs, []).join(", ")}</T> : null}
-        <LoopRow issue={i} attempt={a} versions={s.loop_versions ?? []} />
+        <LoopRow issue={i} attempt={a} versions={s.loop_versions ?? []} events={r?.events ?? []} />
         {a ? (
           <Row wrap>
             <T muted size={12} mono>attempt {a.n} · {a.branch} · step {a.step}{a.head_sha ? ` · head ${short(a.head_sha)}` : ""}</T>
@@ -78,6 +79,7 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
       {i.status === "Done" && i.flag === "SPEC_CHANGED" ? <T muted size={13}>Accepted as is after the spec changed: the requirements it covers stay not covered until another task covers them, and Verify reports them.</T> : null}
       {i.status === "Failed" || i.status === "Blocked" ? <Retry issueKey={i.key} projectKey={p.key} /> : null}
       {r ? <Verdicts events={r.events} /> : null}
+      {r && a ? <Replay attempt={a} runs={r.runs} events={r.events} /> : null}
       {r ? <Runs runs={r.runs} /> : null}
       {i.status === "Done" ? <T muted>{i.feature_id ? "Merged into the feature branch." : "Shipped into base."}</T> : r ? <Diff stat={r.stat} diff={r.diff} /> : review.isLoading ? <Loading /> : null}
     </Page>
@@ -285,29 +287,69 @@ function Diff({ stat, diff }: { stat: string; diff: string }) {
  * The task's loop: the steps its latest attempt runs (frozen when it started), the step it is on, and
  * a picker while the task isn't running (the next attempt runs the new loop).
  */
-function LoopRow({ issue, attempt, versions }: { issue: any; attempt: any; versions: any[] }) {
-  const act = useAct();
+function LoopRow({ issue, attempt, versions, events }: { issue: any; attempt: any; versions: any[]; events: any[] }) {
   const frozen = attempt ? parseJson<any>(attempt.loop, null) : null;
   const idle = ["Backlog", "Ready", "Failed", "Blocked"].includes(issue.status);
+  const act = useAct();
   const v = (id: number | null) => versions.find((x) => x.id === id);
   const ran = v(attempt?.loop_version_id ?? null);
   const pinned = v(issue.loop_version_id);
   const latest = pinned ? versions.find((x) => x.project_id === pinned.project_id && x.name === pinned.name) : null;
+  const steps: any[] = frozen?.steps ?? [];
+  // Per step, what happened in this attempt: gate verdicts and fix rounds.
+  const mine = events.filter((e) => attempt && e.attempt_id === attempt.id);
+  const counts: Record<number, string> = {};
+  steps.forEach((st, n) => {
+    const rejected = mine.filter((e) => e.kind === "gate_rejected" && e.detail?.step === st.name).length;
+    if (st.kind === "human" && rejected) counts[n] = `rejected ${rejected}×`;
+  });
   return (
-    <View style={{ gap: 4 }}>
-      <Row wrap>
-        <T muted size={12}>
-          Loop: {frozen?.name ?? pinned?.name ?? issue.loop ?? "project default"}
-          {ran ? ` v${ran.n}` : ""}
-          {pinned && pinned.id !== ran?.id ? ` (next attempt: ${pinned.name} v${pinned.n})` : ""}
-          {latest && pinned && latest.id !== pinned.id ? ` · v${latest.n} is the latest` : ""}
-        </T>
-        {(frozen?.steps ?? []).map((st: any, n: number) => (
-          <Badge key={st.name} label={`${n + 1}. ${st.name}`} tone={attempt && !attempt.ended_at && attempt.step === st.name ? "info" : "muted"} />
-        ))}
-      </Row>
+    <View style={{ gap: 6 }}>
+      <T muted size={12}>
+        Loop: {frozen?.name ?? pinned?.name ?? issue.loop ?? "project default"}
+        {ran ? ` v${ran.n}` : ""}
+        {pinned && pinned.id !== ran?.id ? ` (next attempt: ${pinned.name} v${pinned.n})` : ""}
+        {latest && pinned && latest.id !== pinned.id ? ` · v${latest.n} is the latest` : ""}
+      </T>
+      {steps.length ? <LoopCanvas steps={steps} progress={{ index: attempt.step_index, ended: !!attempt.ended_at, outcome: attempt.outcome }} counts={counts} /> : null}
       {idle ? <LoopPick projectId={issue.project_id} value={issue.loop} onChange={(loop) => void act.run("issue.set_loop", { key: issue.key, loop })} /> : null}
     </View>
+  );
+}
+
+/**
+ * The replay of the latest attempt: its runs and gate verdicts in order, so you can follow how it went
+ * through the loop drawn above (reworks and fix rounds included).
+ */
+function Replay({ attempt, runs, events }: { attempt: any; runs: any[]; events: any[] }) {
+  const GATE: Record<string, [string, "warning" | "success" | "danger" | "muted"]> = {
+    gate_waiting: ["waiting on sign-off", "warning"],
+    gate_signed_off: ["signed off", "success"],
+    gate_rejected: ["rejected", "danger"],
+    attempt_ended: ["attempt ended", "muted"],
+  };
+  // Times are to the second: within one, a verdict comes before the run it starts, and a wait (or the
+  // end) after the run that led to it.
+  const rank = (x: { key: string; label: string }) => (x.key[0] === "r" ? 1 : x.label === "rejected" || x.label === "signed off" ? 0 : 2);
+  const rows = [
+    ...runs.map((x) => ({ at: x.started_at as string, key: `r${x.id}`, label: x.status, tone: x.status === "passed" || x.status === "completed" ? "success" : x.status === "running" ? "info" : x.status === "failed" ? "danger" : "muted", text: `${x.kind}${x.detail?.name ? ` ${x.detail.name}` : ""}${x.detail?.round ? ` (fix round ${x.detail.round})` : ""}${x.detail?.rework ? ` (rework ${x.detail.rework}${x.detail.gate ? ` from ${x.detail.gate}` : ""})` : ""}`, sha: x.sha as string | null })),
+    ...events
+      .filter((e) => GATE[e.kind] && e.attempt_id === attempt.id)
+      .map((e) => ({ at: e.at as string, key: `e${e.id}`, label: GATE[e.kind]![0], tone: GATE[e.kind]![1], text: [e.detail?.step, e.detail?.outcome, e.detail?.note ?? e.detail?.reason].filter(Boolean).join(" · "), sha: (e.detail?.head ?? null) as string | null })),
+  ].sort((p, q) => (p.at < q.at ? -1 : p.at > q.at ? 1 : rank(p) - rank(q) || (p.key < q.key ? -1 : 1)));
+  if (!rows.length) return null;
+  return (
+    <Section title={`Replay: attempt ${attempt.n}`}>
+      {rows.map((x, n) => (
+        <Row key={x.key} wrap>
+          <T muted size={12} mono>{String(n + 1).padStart(2, " ")}.</T>
+          <Badge label={x.label} tone={x.tone as any} />
+          <T size={13}>{x.text}</T>
+          {x.sha ? <T muted size={12} mono>{short(x.sha)}</T> : null}
+          <T muted size={11}>{x.at}</T>
+        </Row>
+      ))}
+    </Section>
   );
 }
 
