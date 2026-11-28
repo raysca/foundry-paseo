@@ -54,7 +54,25 @@ const GAP = 44;
 const PAD = 12;
 const LANE = 26;
 
-export function LoopCanvas({ steps, selected, onSelect, active, errors = {} }: { steps: Step[]; selected?: number | null; onSelect?: (i: number) => void; active?: string | null; errors?: Record<number, string[]> }) {
+/**
+ * Where an attempt got to, for the replay: steps before `index` are done, the step at `index` is the one it
+ * is on (or stopped at, once it ended without passing). A passed attempt has every step done.
+ */
+export interface Progress {
+  index: number;
+  ended: boolean;
+  outcome?: string | null;
+}
+
+export function stepState(i: number, p?: Progress): "done" | "current" | "stopped" | "pending" | null {
+  if (!p) return null;
+  if (p.ended && p.outcome === "passed") return "done";
+  if (i < p.index) return "done";
+  if (i === p.index) return p.ended ? "stopped" : "current";
+  return "pending";
+}
+
+export function LoopCanvas({ steps, selected, onSelect, active, errors = {}, progress, counts = {} }: { steps: Step[]; selected?: number | null; onSelect?: (i: number) => void; active?: string | null; errors?: Record<number, string[]>; progress?: Progress; counts?: Record<number, string> }) {
   const c = useColors();
   const edges = backEdges(steps);
   const width = PAD * 2 + steps.length * W + Math.max(0, steps.length - 1) * GAP;
@@ -91,15 +109,19 @@ export function LoopCanvas({ steps, selected, onSelect, active, errors = {} }: {
         {steps.map((s, i) => {
           const sel = selected === i;
           const err = errors[i]?.length;
+          const st = stepState(i, progress);
+          const on = active === s.name || st === "current";
+          const border = err || st === "stopped" ? c.statusDanger : sel || st === "current" ? c.accent : st === "done" ? c.statusSuccess : c.border;
           const node = (
             <View
               style={{
                 width: W,
                 height: H,
                 borderRadius: 8,
-                borderWidth: sel ? 2 : 1,
-                borderColor: err ? c.statusDanger : sel ? c.accent : c.border,
-                backgroundColor: active === s.name ? c.surface2 : c.surface1,
+                borderWidth: sel || st === "current" || st === "stopped" ? 2 : 1,
+                borderColor: border,
+                backgroundColor: on ? c.surface2 : c.surface1,
+                opacity: st === "pending" ? 0.6 : 1,
                 padding: 8,
                 gap: 2,
               }}
@@ -110,8 +132,10 @@ export function LoopCanvas({ steps, selected, onSelect, active, errors = {} }: {
                   {i + 1}. {s.name}
                 </Text>
                 {err ? <Text style={{ color: c.statusDanger, fontSize: 12 }}>⚠</Text> : null}
+                {st === "done" ? <Text accessibilityLabel="done" style={{ color: c.statusSuccess, fontSize: 12 }}>✓</Text> : null}
+                {st === "stopped" ? <Text accessibilityLabel="stopped here" style={{ color: c.statusDanger, fontSize: 12 }}>✕</Text> : null}
               </View>
-              <Text style={{ color: c.foregroundMuted, fontSize: 11 }}>{KIND_LABEL[s.kind] ?? s.kind}{active === s.name ? " · running" : ""}</Text>
+              <Text style={{ color: c.foregroundMuted, fontSize: 11 }}>{KIND_LABEL[s.kind] ?? s.kind}{on ? " · running" : st === "stopped" ? " · stopped here" : ""}{counts[i] ? ` · ${counts[i]}` : ""}</Text>
               <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 11, fontFamily: "monospace" }}>
                 {stepSummary(s)}
               </Text>
