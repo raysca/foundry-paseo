@@ -72,11 +72,40 @@ export function stepState(i: number, p?: Progress): "done" | "current" | "stoppe
   return "pending";
 }
 
+/**
+ * Back edges drawn under the steps. Edges that go back to the same step for the same reason share one
+ * line, and lines that don't overlap share a lane, so a loop with many checks stays short (BUGS U12).
+ */
+export function backLanes(edges: { from: number; to: number; label: string }[]) {
+  const groups = new Map<string, { to: number; froms: number[]; labels: string[]; failure: boolean }>();
+  for (const e of edges) {
+    const failure = e.label.startsWith("on failure");
+    const k = `${e.to}:${failure ? "f" : e.label.split(" ")[1]}`;
+    const g = groups.get(k) ?? { to: e.to, froms: [], labels: [], failure };
+    g.froms.push(e.from);
+    if (!g.labels.includes(e.label)) g.labels.push(e.label);
+    groups.set(k, g);
+  }
+  const list = [...groups.values()]
+    .map((g) => ({ ...g, from: Math.max(...g.froms), label: g.labels.length === 1 ? g.labels[0]! : g.labels[0]!.split(" · ")[0]! }))
+    .sort((a, b) => a.from - a.to - (b.from - b.to) || a.to - b.to);
+  const lanes: { to: number; from: number }[][] = [];
+  const out: ((typeof list)[number] & { lane: number })[] = [];
+  for (const g of list) {
+    // Two lines share a lane only if their spans don't meet, not even at one step.
+    let lane = lanes.findIndex((l) => l.every((o) => g.from < o.to || o.from < g.to));
+    if (lane < 0) lane = lanes.push([]) - 1;
+    lanes[lane]!.push(g);
+    out.push({ ...g, lane });
+  }
+  return { lanes: lanes.length, edges: out };
+}
+
 export function LoopCanvas({ steps, selected, onSelect, active, errors = {}, progress, counts = {} }: { steps: Step[]; selected?: number | null; onSelect?: (i: number) => void; active?: string | null; errors?: Record<number, string[]>; progress?: Progress; counts?: Record<number, string> }) {
   const c = useColors();
-  const edges = backEdges(steps);
+  const { lanes, edges } = backLanes(backEdges(steps));
   const width = PAD * 2 + steps.length * W + Math.max(0, steps.length - 1) * GAP;
-  const height = PAD * 2 + H + (edges.length ? 18 + edges.length * LANE : 0);
+  const height = PAD * 2 + H + (lanes ? 18 + lanes * LANE : 0);
   const x = (i: number) => PAD + i * (W + GAP);
   const tone: Record<string, string> = { agent: c.accent, check: c.statusSuccess, repro: c.statusWarning, page: c.statusSuccess, review: c.accent, human: c.statusWarning };
   const line = (style: object, color = c.foregroundMuted) => <View style={{ position: "absolute", backgroundColor: color, ...style }} />;
@@ -92,13 +121,13 @@ export function LoopCanvas({ steps, selected, onSelect, active, errors = {}, pro
           ) : null,
         )}
         {edges.map((e, n) => {
-          const y = PAD + H + 18 + n * LANE;
+          const y = PAD + H + 18 + e.lane * LANE;
           const fx = x(e.from) + W / 2 + 8;
           const tx = x(e.to) + W / 2 - 8;
-          const color = e.label.startsWith("on failure") ? c.statusWarning : c.statusDanger;
+          const color = e.failure ? c.statusWarning : c.statusDanger;
           return (
             <View key={`b${n}`}>
-              {line({ left: fx, top: PAD + H, width: 1.5, height: y - PAD - H }, color)}
+              {e.froms.map((f) => <View key={f}>{line({ left: x(f) + W / 2 + 8, top: PAD + H, width: 1.5, height: y - PAD - H }, color)}</View>)}
               {line({ left: tx, top: y, width: fx - tx, height: 1.5 }, color)}
               {line({ left: tx, top: PAD + H + 8, width: 1.5, height: y - PAD - H - 8 }, color)}
               <Text style={{ position: "absolute", left: tx - 5, top: PAD + H - 2, color, fontSize: 10 }}>▲</Text>

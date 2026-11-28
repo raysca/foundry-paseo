@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { actionRpc } from "../shared/rpc";
 import { Pressable, Text, View } from "react-native";
-import { Badge, Btn, Card, Choice, DiffLines, Empty, Field, go, LoopPick, Page, parseJson, Progress, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useColors, useFoundry, type State, SupervisionBadges } from "./kit";
+import { type Answer, AnswerInput, answerText, phaseText, queryError, Badge, Btn, Failed, Card, Choice, DiffLines, Empty, Field, go, LoopPick, Page, parseJson, Progress, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useColors, useFoundry, type State, SupervisionBadges } from "./kit";
 
 export function FeatureScreen(props: PluginScreenProps) {
   return (
@@ -78,6 +78,7 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
   const act = useAct();
   const [cancelling, setCancelling] = useState(false);
   const idx = STAGES.indexOf(f.stage);
+  const running = s.issues.filter((i) => i.feature_id === f.id && i.status === "In_Progress");
   return (
     <Card>
       <Row wrap>
@@ -89,6 +90,7 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
         {f.status !== "active" ? <Badge label={f.status} tone="warning" /> : null}
         {f.planning_busy ? <Badge label="project manager is working" tone="info" /> : null}
       </Row>
+      {row?.phase && row.phase.state !== "idle" && row.phase.state !== "failed" ? <T size={13}>{phaseText(row.phase)}</T> : null}
       <T muted size={13}>
         {STAGES.map((st, i) => `${i < idx ? "✓" : i === idx ? "●" : "○"} ${STAGE_NAME[st]}`).join("   ")}
       </T>
@@ -102,11 +104,18 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
       ) : null}
       <HeldBranch hold={s.holds?.find((x) => x.key === `feature_hold:${f.id}`)} featureId={f.id} branch={f.branch} />
       <Row wrap>
-        {f.status === "active" && f.stage !== "done" ? <Btn label="Pause" onPress={() => void act.run("feature.pause", { id: f.id })} /> : null}
+        {f.status === "active" && f.stage !== "done" ? <Btn label="Pause new tasks" onPress={() => void act.run("feature.pause", { id: f.id })} /> : null}
         {f.status === "paused" ? <Btn label="Resume" kind="primary" onPress={() => void act.run("feature.resume", { id: f.id })} /> : null}
         {f.status !== "cancelled" && f.stage !== "done" ? <Btn label="Cancel feature" kind="danger" onPress={() => setCancelling(!cancelling)} /> : null}
         <Btn label="Ask the project manager" onPress={() => go(SCREEN.chat, { project: projectKey, feature: String(f.id) })} />
       </Row>
+      {f.status === "paused" ? (
+        // Pausing stops new tasks only: say so, and list what is still running (BUGS UX5).
+        <T muted size={13}>
+          Paused: no new task starts and the feature doesn't move on to Verify or Ship.{" "}
+          {running.length ? `Still running until they finish: ${running.map((i) => `${i.key} ${i.title}`).join(", ")}. Stop one from its task page.` : "Nothing of it is running."}
+        </T>
+      ) : null}
       {cancelling && f.status !== "cancelled" ? (
         // Cancelling can't be undone: say what it does and ask once more (BUGS UX6).
         <Card tone="danger">
@@ -139,7 +148,7 @@ function SpecChange({ s, f }: { s: State; f: any }) {
 function Questions({ s, f }: { s: State; f: any }) {
   const act = useAct();
   const open = s.questions.filter((x) => x.feature_id === f.id && !x.issue_key);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
   if (!open.length) return null;
   return (
     <Section title={`Clarify: ${open.length} question${open.length === 1 ? "" : "s"}`}>
@@ -149,8 +158,7 @@ function Questions({ s, f }: { s: State; f: any }) {
         return (
           <Card key={x.id}>
             <T bold>{x.text}</T>
-            {choices.length ? <Choice value={answers[k] ?? ""} onChange={(v) => setAnswers((a) => ({ ...a, [k]: v }))} options={choices.map((c) => ({ value: c, label: c }))} /> : null}
-            <Field value={answers[k] ?? ""} onChange={(t) => setAnswers((a) => ({ ...a, [k]: t }))} placeholder={x.recommended ? `Leave blank for the recommendation: ${x.recommended}` : "Your answer"} multiline />
+            <AnswerInput choices={choices} value={answers[k]} onChange={(v) => setAnswers((a) => ({ ...a, [k]: v }))} placeholder={x.recommended ? `Leave blank for the recommendation: ${x.recommended}` : "Your answer"} />
           </Card>
         );
       })}
@@ -160,7 +168,7 @@ function Questions({ s, f }: { s: State; f: any }) {
           kind="primary"
           disabled={act.pending}
           onPress={async () => {
-            if (await act.run("feature.answer", { id: f.id, answers })) setAnswers({});
+            if (await act.run("feature.answer", { id: f.id, answers: Object.fromEntries(Object.entries(answers).map(([k, v]) => [k, answerText(v)]).filter(([, v]) => v)) })) setAnswers({});
           }}
         />
       </Row>
@@ -172,7 +180,8 @@ function Docs({ s, f }: { s: State; f: any }) {
   const docs = s.docs.filter((d) => d.feature_id === f.id && d.head_sha);
   const inReview = docs.find((d) => d.status === "in_review");
   const [kind, setKind] = useState<DocKind | null>(null);
-  if (!docs.length) return f.stage === "clarify" ? null : <Section title="Documents"><Empty text="The project manager is writing the spec." /></Section>;
+  const phase = (s.overview.rows as any[]).find((r) => r.id === f.id)?.phase;
+  if (!docs.length) return f.stage === "clarify" ? null : <Section title="Documents"><Empty text={phaseText(phase) ?? (f.planning_error ? "The planning turn failed before writing the spec: retry it above." : "No documents yet.")} /></Section>;
   const shown = (kind && docs.some((d) => d.kind === kind) ? kind : (inReview?.kind ?? docs[docs.length - 1]!.kind)) as DocKind;
   const order: DocKind[] = ["spec", "plan", "tasks"];
   return (
@@ -229,8 +238,16 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
   const docOf = (k: DocKind) => s.docs.find((x) => x.feature_id === f.id && x.kind === k);
   const canApprove = d.status === "in_review" && !f.planning_busy && (kind !== "tasks" || (proposal && proposal.tasks_sha)) && (!quick || kind === "tasks");
   const approveLabel = quick ? `Approve spec ${short(docOf("spec")?.head_sha)}, plan ${short(docOf("plan")?.head_sha)} and tasks ${short(data?.sha)}` : `Approve ${kind}.md at ${short(data?.sha)}`;
+  // While the project manager rewrites this doc, say so over it: what you read is about to change (BUGS UX12).
+  const phase = (s.overview.rows as any[]).find((r) => r.id === f.id)?.phase;
+  const revising = phase?.state === "drafting" && (phase.doc === kind || phase.doc == null);
   return (
     <Card>
+      {revising ? (
+        <Card tone="warning">
+          <T size={13}>Revising… {phaseText(phase)}. This view updates when the turn ends; approving waits until then.</T>
+        </Card>
+      ) : null}
       <Row wrap>
         <Badge label={d.status.replace("_", " ")} tone={d.status === "in_review" ? "info" : d.status === "approved" ? "success" : d.status === "stale" ? "warning" : "muted"} />
         <T muted size={12} mono>at {short(d.head_sha)}{d.approved_sha ? ` · approved ${short(d.approved_sha)}` : ""}</T>
@@ -252,7 +269,7 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
           <T muted size={12}>{EDIT_NOTE[f.stage] ?? "Editing an approved spec opens a spec change: the plan and tasks go stale until you approve a change set."}</T>
         </>
       ) : !data ? (
-        <Loading />
+        queryError(doc) ? <Failed error={queryError(doc)} what={`${kind}.md`} onRetry={() => void doc.refetch()} /> : <Loading />
       ) : mode === "comment" ? (
         <DocLines f={f} kind={kind} sha={data.sha} text={data.text} comments={comments} />
       ) : mode === "history" ? (
@@ -440,14 +457,16 @@ function History({ f, kind, headSha }: { f: any; kind: DocKind; headSha: string 
     enabled: !!a && !!b && a !== b,
     queryFn: () => action({ action: "feature.doc_diff", args: { id: f.id, kind, from: a, to: b } }) as Promise<any>,
   });
+  if (queryError(revs)) return <Failed error={queryError(revs)} what="the revisions" onRetry={() => void revs.refetch()} />;
   if (!revs.data) return <Loading />;
   if (list.length < 2) return <T muted>Only one revision so far.</T>;
   return (
     <>
+      <T muted size={12}>Showing what changed from ● from to ● to. A revision can't be both ends.</T>
       {list.map((r) => (
         <Row key={r.sha} wrap>
-          <Btn label={r.sha === a ? "● from" : "from"} onPress={() => setFrom(r.sha)} />
-          <Btn label={r.sha === b ? "● to" : "to"} onPress={() => setTo(r.sha)} />
+          <Btn label={r.sha === a ? "● from" : "from"} disabled={r.sha === b} onPress={() => setFrom(r.sha)} />
+          <Btn label={r.sha === b ? "● to" : "to"} disabled={r.sha === a} onPress={() => setTo(r.sha)} />
           <T mono size={12}>{short(r.sha)}</T>
           <T size={13}>{r.author}</T>
           <T muted size={12}>{r.subject}</T>
@@ -455,7 +474,7 @@ function History({ f, kind, headSha }: { f: any; kind: DocKind; headSha: string 
           {r.head ? <Badge label="current" tone="info" /> : null}
         </Row>
       ))}
-      {a === b ? <T muted>Pick two different revisions.</T> : diff.data?.diff !== undefined ? <DiffLines diff={diff.data.diff || "(no change)"} /> : <Loading />}
+      {a === b ? <T muted>Pick two different revisions.</T> : queryError(diff) ? <Failed error={queryError(diff)} what="the diff" onRetry={() => void diff.refetch()} /> : diff.data?.diff !== undefined ? <DiffLines diff={diff.data.diff || "(no change)"} /> : <Loading />}
     </>
   );
 }

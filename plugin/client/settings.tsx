@@ -8,6 +8,7 @@ import { Text, View } from "react-native";
 import { actionRpc, setupRpc, stateRpc } from "../shared/rpc";
 import { foundrySettings } from "../shared/settings";
 import { BeforeUninstall } from "./uninstall";
+import { plural } from "./kit";
 
 type Finding = { level: "ok" | "info" | "warn" | "error"; code: string; message: string; fix?: string };
 const MARK: Record<Finding["level"], string> = { ok: "OK", info: "Note", warn: "Check", error: "Fix" };
@@ -17,7 +18,7 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
   const action = useRpc(actionRpc);
   const state = useRpc(stateRpc);
   const dev = useQuery({ queryKey: ["foundry-dev"], queryFn: async () => Boolean(((await state({})) as any)?.dev) });
-  const [reset, setReset] = useState<"idle" | "confirm" | "running" | string>("idle");
+  const [reset, setReset] = useState<"idle" | "planning" | "running" | string | { token: string; workspaces: number; profiles: string[]; kept: string[] }>("idle");
   const qc = useQueryClient();
   const check = useQuery({ queryKey: ["foundry-setup"], queryFn: () => setup({}) as Promise<{ findings: Finding[] }> });
   const st = useSettings(foundrySettings);
@@ -48,19 +49,30 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
           <SettingsAction
             label={
               reset === "idle"
-                ? "Reset Foundry to a fresh install: archive its workspaces, remove the foundry-* profiles, back up and empty its data, reload."
-                : reset === "confirm"
-                  ? "Press again to reset. The data is copied to /tmp first."
-                  : reset === "running"
-                    ? "Resetting…"
-                    : reset
+                ? "Reset Foundry to a fresh install: archive its workspaces, remove the profiles Foundry made, back up and empty its data, reload."
+                : reset === "planning"
+                  ? "Reading what a reset would remove…"
+                  : typeof reset === "object"
+                    ? `Press again to reset. This archives ${plural(reset.workspaces, "workspace")} and removes ${reset.profiles.length ? reset.profiles.join(", ") : "no profiles"}${reset.kept.length ? ` (keeps ${reset.kept.join(", ")}, edited)` : ""}. The data is copied to /tmp first.`
+                    : reset === "running"
+                      ? "Resetting…"
+                      : reset
             }
-            actionLabel={reset === "confirm" ? "Really reset" : "Reset Foundry"}
-            disabled={reset === "running"}
+            actionLabel={typeof reset === "object" ? "Really reset" : "Reset Foundry"}
+            disabled={reset === "running" || reset === "planning"}
             onPress={() => {
-              if (reset !== "confirm") return setReset("confirm");
+              if (typeof reset !== "object") {
+                setReset("planning");
+                void (action({ action: "dev.reset_plan", args: {} }) as Promise<any>)
+                  .then((r) =>
+                    setReset(r?.error ? `${r.error.code}: ${r.error.message}` : { token: r.token, workspaces: r.workspaces.length, profiles: r.profiles, kept: r.kept_profiles ?? [] }),
+                  )
+                  .catch((e) => setReset(String(e?.message ?? e)));
+                return;
+              }
+              const token = reset.token;
               setReset("running");
-              void (action({ action: "dev.reset", args: { confirm: "reset" } }) as Promise<any>)
+              void (action({ action: "dev.reset", args: { token } }) as Promise<any>)
                 .then((r) => setReset(r?.error ? `${r.error.code}: ${r.error.message}` : `Reset. Backup: ${r.backup}. Foundry is reloading.`))
                 .catch((e) => setReset(String(e?.message ?? e)));
             }}

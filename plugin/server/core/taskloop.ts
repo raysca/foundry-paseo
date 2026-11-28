@@ -1126,6 +1126,8 @@ export class TaskLoop {
     let diff = "";
     let stat = "";
     let tree_sha: string | null = null;
+    // The commit the diff is taken from, and what it was compared against (BUGS UX10).
+    let fork: { sha: string; against: string } | null = null;
     if (a?.head_sha) {
       const p = this.store.project(i.project_id)!;
       const f = i.feature_id ? target(this.store, i.feature_id, sliceOfIssue(this.store, i)?.id ?? null).view : null;
@@ -1134,6 +1136,7 @@ export class TaskLoop {
       const against = f ? f.head_sha : p.base_ref;
       const base = against ? await git(cwd, "merge-base", against, a.head_sha).catch(() => "") : "";
       if (base) {
+        fork = { sha: base, against: f ? `${f.branch}` : p.base_ref };
         diff = await git(cwd, "diff", "--no-color", base, a.head_sha).catch(() => "");
         stat = await git(cwd, "diff", "--stat", "--no-color", base, a.head_sha).catch(() => "");
       }
@@ -1145,6 +1148,7 @@ export class TaskLoop {
       attempt: a ?? null,
       head_sha: a?.head_sha ?? null,
       tree_sha,
+      fork,
       stat,
       diff: diff.length > MAX ? diff.slice(0, MAX) + "\n… diff cut at 200 KB" : diff,
       runs: runs.map((r) => ({ ...r, detail: parse(r.detail, {}) })),

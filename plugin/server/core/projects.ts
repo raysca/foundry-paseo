@@ -39,6 +39,13 @@ const same = (a: string, b: string) => {
   }
 };
 
+/** For each path Paseo shows, the Foundry project using that repo, if any. Paths are compared by
+ * realpath, so a symlinked or differently spelled checkout still matches (BUGS U8). */
+export function matchRoots(store: Store, roots: string[]): Record<string, number | null> {
+  const projects = store.projects();
+  return Object.fromEntries(roots.map((r) => [r, projects.find((p) => same(p.repo, r))?.id ?? null]));
+}
+
 /** The Foundry project for a repository, creating it on first use. */
 export async function adoptRepo(store: Store, o: { repo: string; name?: string }): Promise<Project & { created: boolean }> {
   const existing = store.projects().find((p) => same(p.repo, o.repo));

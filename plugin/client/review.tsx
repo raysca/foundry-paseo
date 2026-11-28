@@ -3,12 +3,12 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
 import { Loading, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { AppState, Image, Text, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { LoopCanvas } from "./canvas";
-import { epoch, when, Badge, Btn, Card, Choice, Field, go, LoopPick, SupervisionBadges, Page, parseJson, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useFoundry, DiffLines } from "./kit";
+import { epoch, when, type Answer, AnswerInput, answerText, Failed, queryError, Badge, Btn, Card, Choice, Field, go, LoopPick, SupervisionBadges, Page, parseJson, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useFoundry, DiffLines } from "./kit";
 
 export function IssueScreen(props: PluginScreenProps) {
   return (
@@ -33,6 +33,8 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
     // Runs and events change inside a step (a check finishing, a fix round): read them again while the
     // attempt runs and the app is in front (BUGS U3).
     refetchInterval: () => (a && !a.ended_at && AppState.currentState === "active" ? 4000 : false),
+    // A decision moves the step and re-keys the query: keep showing the diff you read meanwhile (BUGS U1).
+    placeholderData: keepPreviousData,
   });
   if (!q.data) return <Loading />;
   if (!i) return <Page><T>No task {issueKey}.</T></Page>;
@@ -73,7 +75,7 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
           </Row>
         ) : null}
       </Card>
-      {a && !a.ended_at && a.step === "gate" ? <SignOff issueKey={i.key} attempt={a} /> : null}
+      {a && !a.ended_at && a.step === "gate" ? <SignOff issueKey={i.key} attempt={a} review={r} /> : null}
       <Questions questions={(r?.questions ?? []).filter((x: any) => x.status === "live" || x.status === "waiting")} />
       {i.status === "In_Review" && r ? (
         <Decide issueKey={i.key} head={r.head_sha} tree={r.tree_sha} flagged={i.flag === "SPEC_CHANGED"} quick={!i.feature_id} ship={parseJson<any>((s.ships ?? []).find((x: any) => x.key === `ship:issue:${i.key}`)?.value, null)} />
@@ -84,14 +86,14 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
       {r ? <Verdicts events={r.events} /> : null}
       {r && a ? <Replay attempt={a} runs={r.runs} events={r.events} /> : null}
       {r ? <Runs runs={r.runs} /> : null}
-      {i.status === "Done" ? <T muted>{i.feature_id ? "Merged into the feature branch." : "Shipped into base."}</T> : r ? <Diff stat={r.stat} diff={r.diff} /> : review.isLoading ? <Loading /> : null}
+      {i.status === "Done" ? <T muted>{i.feature_id ? "Merged into the feature branch." : "Shipped into base."}</T> : r ? <Diff stat={r.stat} diff={r.diff} fork={r.fork} head={r.head_sha} /> : queryError(review) ? <Failed error={queryError(review)} what="the review" onRetry={() => void review.refetch()} /> : review.isLoading ? <Loading /> : null}
     </Page>
   );
 }
 
 function Questions({ questions }: { questions: any[] }) {
   const act = useAct();
-  const [text, setText] = useState<Record<number, string>>({});
+  const [text, setText] = useState<Record<number, Answer>>({});
   if (!questions.length) return null;
   return (
     <Section title="Waiting on your answer">
@@ -100,10 +102,9 @@ function Questions({ questions }: { questions: any[] }) {
         return (
           <Card key={x.id}>
             <T bold>{x.text}</T>
-            {choices.length ? <Choice value={text[x.id] ?? ""} onChange={(v) => setText((t) => ({ ...t, [x.id]: v }))} options={choices.map((c) => ({ value: c, label: c }))} /> : null}
-            <Field value={text[x.id] ?? ""} onChange={(v) => setText((t) => ({ ...t, [x.id]: v }))} placeholder="Your answer" multiline />
+            <AnswerInput choices={choices} value={text[x.id]} onChange={(v) => setText((t) => ({ ...t, [x.id]: v }))} />
             <Row>
-              <Btn label="Answer" kind="primary" disabled={!(text[x.id] ?? "").trim() || act.pending} onPress={() => void act.run("question.answer", { id: x.id, text: text[x.id] })} />
+              <Btn label="Answer" kind="primary" disabled={!answerText(text[x.id]) || act.pending} onPress={() => void act.run("question.answer", { id: x.id, text: answerText(text[x.id]) })} />
             </Row>
           </Card>
         );
@@ -278,10 +279,12 @@ function Shot({ runId, file }: { runId: number; file: string }) {
   );
 }
 
-function Diff({ stat, diff }: { stat: string; diff: string }) {
-  if (!diff) return <Section title="Changes"><T muted>No changes against the feature branch yet.</T></Section>;
+function Diff({ stat, diff, fork, head }: { stat: string; diff: string; fork?: { sha: string; against: string } | null; head?: string | null }) {
+  if (!diff) return <Section title="Changes"><T muted>No changes against {fork?.against ?? "the feature branch"} yet.</T></Section>;
   return (
-    <Section title="Changes against the feature branch">
+    <Section title={`Changes against ${fork?.against ?? "the feature branch"}`}>
+      {/* Which commits the diff is between, so you know what you're accepting (BUGS UX10). */}
+      {fork ? <T mono size={12} muted>{short(fork.sha)} (where it forked from {fork.against}) → {short(head ?? "")}</T> : null}
       <T mono size={12} muted>{stat}</T>
       <DiffLines diff={diff} />
     </Section>
@@ -362,7 +365,7 @@ function Replay({ attempt, runs, events }: { attempt: any; runs: any[]; events: 
  * A human gate in the task's loop: it waits for you at its current commit. Sign off to continue the loop,
  * or reject with a note to send it back for a rework. The diff below is what you're signing off.
  */
-function SignOff({ issueKey, attempt }: { issueKey: string; attempt: any }) {
+function SignOff({ issueKey, attempt, review }: { issueKey: string; attempt: any; review: any }) {
   const act = useAct();
   const [note, setNote] = useState("");
   const loop = parseJson<any>(attempt.loop, null);
@@ -374,7 +377,14 @@ function SignOff({ issueKey, attempt }: { issueKey: string; attempt: any }) {
         <T bold>{step?.name ?? "sign-off"}</T>
         <T muted size={12} mono>at {short(attempt.head_sha)}</T>
       </Row>
-      {step?.prompt ? <T size={13}>{step.prompt}</T> : <T size={13}>Look over the change below, then sign off to continue the loop.</T>}
+      {step?.prompt ? <T size={13}>{step.prompt}</T> : <T size={13}>Look over the change, then sign off to continue the loop.</T>}
+      {/* The change itself, in the card you decide in, so it can't scroll away or vanish on the tap (BUGS U1). */}
+      {review?.head_sha === attempt.head_sha && review.diff ? (
+        <>
+          <T mono size={12} muted>{review.stat}</T>
+          <DiffLines diff={review.diff} max={300} />
+        </>
+      ) : null}
       <Field value={note} onChange={setNote} placeholder="What needs to change (needed to reject)" multiline />
       <Row>
         <Btn label={act.busy("issue.signoff") ? "Sending…" : "Sign off"} kind="primary" disabled={act.pending} onPress={() => void act.run("issue.signoff", { key: issueKey, decision: "approve", sha: attempt.head_sha, note }, "Signed off")} />
