@@ -25,9 +25,11 @@ export async function ensureIntegration(store: Store, host: Host, featureId: num
   const ws = exists
     ? await host.createWorktreeWorkspace({ repo: p.repo, title, branch: f.branch, purpose: "integration", visible: false })
     : await host.createWorktreeWorkspace({ repo: p.repo, title, slug: f.slug, from: p.base_ref, purpose: "integration", visible: false });
+  // Recorded at once, so a failure below leaves a row that points at what to clean up (BUGS F4).
+  store.updateFeature(f.id, { branch: ws.branch, integration_workspace_id: ws.workspaceId, integration_path: ws.path });
   if (!exists) store.recordBranch(p.repo, ws.branch, "feature");
   const sha = await head(ws.path);
-  store.updateFeature(f.id, { branch: ws.branch, integration_workspace_id: ws.workspaceId, integration_path: ws.path, head_sha: sha });
+  store.updateFeature(f.id, { head_sha: sha });
   store.event("integration_ready", { project: f.project_id, feature: f.id, detail: { path: ws.path, head: sha } });
   return store.feature(f.id)!;
 }
@@ -54,8 +56,16 @@ export async function reopenOnBase(store: Store, host: Host, featureId: number, 
   if (!from) throw new FoundryError("BASE_BEHIND", `${p.base_ref} does not have this feature's shipped docs yet. Pull ${p.base_ref}, then edit again.`, { base: p.base_ref });
   const round = (f.round ?? 1) + 1;
   const ws = await host.createWorktreeWorkspace({ repo: p.repo, title: `Foundry: ${f.title} (round ${round})`, slug: `${f.slug}-r${round}`, from, purpose: "integration", visible: false });
-  store.recordBranch(p.repo, ws.branch, "feature");
-  const sha = await head(ws.path);
+  let sha: string;
+  try {
+    store.recordBranch(p.repo, ws.branch, "feature");
+    sha = await head(ws.path);
+  } catch (e) {
+    // Nothing recorded points at the new workspace yet: remove it and its branch (BUGS F4).
+    await host.archiveWorkspace(ws.workspaceId).catch(() => {});
+    await git(p.repo, "branch", "-D", ws.branch).catch(() => "");
+    throw e;
+  }
   const previous: Reopened = { round: f.round ?? 1, branch: f.branch, workspace_id: f.integration_workspace_id, path: f.integration_path, head_sha: f.head_sha, planner_agent_id: f.planner_agent_id };
   store.tx(() => {
     // A new planner session starts in the new workspace; the old one stays with the old branch.
@@ -114,8 +124,11 @@ export async function steering(repo: string, baseRef: string): Promise<string> {
   return parts.length ? `Project steering (from .foundry/steering on ${baseRef}):\n\n${parts.join("\n\n")}` : "";
 }
 
-/** A slug from a title, unique among the project's features. (Paseo makes the branch name unique.) */
-export async function uniqueSlug(store: Store, projectId: number, repo: string, title: string): Promise<string> {
+/**
+ * A slug from a title, unique among the project's features. (Paseo makes the branch name unique.)
+ * Synchronous, so a caller can insert the feature before anything else runs (BUGS F5).
+ */
+export function uniqueSlug(store: Store, projectId: number, title: string): string {
   const base =
     title
       .toLowerCase()
