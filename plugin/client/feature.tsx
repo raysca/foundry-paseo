@@ -468,6 +468,11 @@ function Proposal({ s, f }: { s: State; f: any }) {
       {list.map((t, i) => {
         const id = t.issue ?? t.ref;
         const isCut = cut.includes(t.ref);
+        // The version approving pins it to: the loop's latest.
+        const loopV = (name: string) => {
+          const v = ((s as any).loop_versions ?? []).find((x: any) => x.project_id === f.project_id && x.name === name);
+          return v ? ` v${v.n}` : "";
+        };
         return (
           <Card key={i} style={{ opacity: isCut ? 0.5 : 1, marginLeft: slices.length > 1 ? 16 : 0 }}>
             <Row wrap>
@@ -475,7 +480,7 @@ function Proposal({ s, f }: { s: State; f: any }) {
               <T bold>{id}</T>
               <T>{t.title || s.issues.find((x) => x.key === t.issue)?.title || ""}</T>
               {t.size ? <Badge label={t.size} /> : null}
-              {t.loop ? <Badge label={`${t.loop} loop`} tone="muted" /> : null}
+              {t.loop ? <Badge label={`${t.loop} loop${loopV(t.loop)}`} tone="muted" /> : null}
               {isCut ? <Badge label="cut" tone="warning" /> : null}
             </Row>
             {t.description ? <T muted size={13}>{t.description}</T> : null}

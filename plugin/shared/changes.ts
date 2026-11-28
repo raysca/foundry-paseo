@@ -9,6 +9,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    version: "0.6.0",
+    notes: [
+      "Loops are versioned: Foundry keeps every version of each loop (built-in or in .foundry/loops), and a task keeps the version it was planned with. Editing or deleting a loop file no longer changes what an upcoming task runs; changing a task's loop moves it to that loop's latest version. Tasks you already have keep the version on base when you update.",
+    ],
+  },
+  {
     version: "0.5.0",
     notes: [
       "Task loops for each kind of work: backend, frontend, bugfix (reproduce the bug with a test first) and docs (no project checks, only the task's own). The project manager picks one for each task; change it on the proposed task list, or on a task that isn't running. Set the project's default loop on the project page.",

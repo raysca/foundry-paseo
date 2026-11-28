@@ -38,7 +38,8 @@ export class QuickTasks {
     const title = o.title.trim();
     if (!title) throw new FoundryError("TITLE_REQUIRED", "A quick task needs a title");
     if (o.loop) await this.tasks.assertLoop(p.id, o.loop);
-    const i = this.store.createIssue({ projectId: p.id, featureId: null, origin: "quick", title, description: o.description ?? "", status: "Backlog", loop: o.loop || null, checks: o.checks ?? {}, actor });
+    const loopVersionId = (await this.tasks.versions.pinner(p.id))(o.loop || null);
+    const i = this.store.createIssue({ projectId: p.id, featureId: null, origin: "quick", title, description: o.description ?? "", status: "Backlog", loop: o.loop || null, loopVersionId, checks: o.checks ?? {}, actor });
     this.store.event("quick_created", { actor, project: p.id, issue: i.key, detail: { title } });
     if (o.start) await this.tasks.start(i.key, actor);
     return this.store.issue(i.key)!;

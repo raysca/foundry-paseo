@@ -109,6 +109,8 @@ export class Foundry {
    * 30 seconds post failed and flagged tasks to the PM. */
   async tick() {
     await this.tasks.supervise();
+    // Tasks from before loop versions, and any made without a pin, get the latest version of their loop.
+    await this.tasks.versions.pinUnpinned();
     await this.tasks.tick();
     await this.delivery.checkBuildDone();
     if (Date.now() - this.lastPrCheck >= (this.cfg.prPollMs ?? 5 * 60_000)) {

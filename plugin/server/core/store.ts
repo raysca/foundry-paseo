@@ -107,6 +107,22 @@ export interface Requirement {
   retired: number;
 }
 
+/** One version of a loop a project can use. `def` is the frozen definition (JSON). */
+export interface LoopVersion {
+  id: number;
+  project_id: number;
+  name: string;
+  n: number;
+  hash: string;
+  def: string;
+  /** built-in: Foundry's own (ref is the Foundry version); file: a .foundry/loops file on base (ref is base's commit); editor: published from the designer. */
+  source: "built-in" | "file" | "editor";
+  ref: string | null;
+  author: string | null;
+  archived: number;
+  created_at: string;
+}
+
 export interface Issue {
   key: string;
   project_id: number;
@@ -134,6 +150,8 @@ export interface Issue {
   retry_at: string | null;
   /** Discovered work: the task whose agent reported it. */
   found_in: string | null;
+  /** The loop version the task runs (pinned when it was planned or its loop changed); null until pinned. */
+  loop_version_id: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -156,6 +174,8 @@ export interface Attempt {
   check_workspace_id: string | null;
   check_path: string | null;
   loop: string | null; // JSON: the loop definition frozen from base at start
+  /** The loop version the attempt ran. */
+  loop_version_id: number | null;
   step: AttemptStep;
   step_index: number;
   outcome: AttemptOutcome | null;
@@ -484,6 +504,15 @@ export const MIGRATIONS: readonly string[] = [
      created_at TEXT NOT NULL DEFAULT (datetime('now')), sent_at TEXT);
    CREATE INDEX followups_issue ON followups(issue_key, status);
    ALTER TABLE issues ADD COLUMN found_in TEXT;`,
+  // 16: loop versions. Every loop a project can use (a built-in, or a file in .foundry/loops on base) is kept
+  // as numbered versions; a task pins the version it was given, and an attempt records the one it ran.
+  `CREATE TABLE loop_versions (
+     id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), name TEXT NOT NULL,
+     n INTEGER NOT NULL, hash TEXT NOT NULL, def TEXT NOT NULL, source TEXT NOT NULL, ref TEXT, author TEXT,
+     archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')),
+     UNIQUE(project_id, name, n));
+   ALTER TABLE issues ADD COLUMN loop_version_id INTEGER REFERENCES loop_versions(id);
+   ALTER TABLE attempts ADD COLUMN loop_version_id INTEGER REFERENCES loop_versions(id);`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -910,13 +939,14 @@ export class Store {
     profile?: string | null;
     sliceId?: number | null;
     foundIn?: string | null;
+    loopVersionId?: number | null;
     actor?: Actor;
   }): Issue {
     return this.tx(() => {
       const key = this.nextIssueKey(i.projectId);
       this.run(
-        `INSERT INTO issues(key,project_id,feature_id,origin,title,description,acceptance,status,priority,size,loop,checks,touches,requirement_refs,profile,slice_id,found_in)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO issues(key,project_id,feature_id,origin,title,description,acceptance,status,priority,size,loop,checks,touches,requirement_refs,profile,slice_id,found_in,loop_version_id)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         key,
         i.projectId,
         i.featureId ?? null,
@@ -934,6 +964,7 @@ export class Store {
         i.profile ?? null,
         i.sliceId ?? null,
         i.foundIn ?? null,
+        i.loopVersionId ?? null,
       );
       this.event("issue_created", { actor: i.actor ?? "system", project: i.projectId, feature: i.featureId ?? null, issue: key, detail: { status: i.status, origin: i.origin } });
       return this.issue(key)!;
@@ -974,11 +1005,33 @@ export class Store {
     this.run("INSERT OR REPLACE INTO issue_deps(issue_key,depends_on,reason) VALUES(?,?,?)", key, dependsOn, reason);
   }
 
+  // ---------- loop versions ----------
+  loopVersion(id: number) {
+    return this.get<LoopVersion>("SELECT * FROM loop_versions WHERE id=?", id);
+  }
+  /** A project's loop versions, newest first (one loop's, when named). */
+  loopVersions(projectId: number, name?: string) {
+    return name === undefined
+      ? this.all<LoopVersion>("SELECT * FROM loop_versions WHERE project_id=? ORDER BY name, n DESC", projectId)
+      : this.all<LoopVersion>("SELECT * FROM loop_versions WHERE project_id=? AND name=? ORDER BY n DESC", projectId, name);
+  }
+  latestLoopVersion(projectId: number, name: string) {
+    return this.get<LoopVersion>("SELECT * FROM loop_versions WHERE project_id=? AND name=? ORDER BY n DESC LIMIT 1", projectId, name);
+  }
+  addLoopVersion(v: { projectId: number; name: string; hash: string; def: unknown; source: LoopVersion["source"]; ref?: string | null; author?: string | null }) {
+    return this.tx(() => {
+      const n = (this.get<{ n: number }>("SELECT COALESCE(MAX(n),0) n FROM loop_versions WHERE project_id=? AND name=?", v.projectId, v.name)?.n ?? 0) + 1;
+      const r = this.run("INSERT INTO loop_versions(project_id,name,n,hash,def,source,ref,author) VALUES(?,?,?,?,?,?,?,?)", v.projectId, v.name, n, v.hash, json(v.def), v.source, v.ref ?? null, v.author ?? null);
+      this.event("loop_version_added", { project: v.projectId, detail: { loop: v.name, n, source: v.source, ref: v.ref ?? null } });
+      return this.loopVersion(Number(r.lastInsertRowid))!;
+    });
+  }
+
   // ---------- attempts and runs ----------
-  createAttempt(issueKey: string, branch: string, loop: unknown): Attempt {
+  createAttempt(issueKey: string, branch: string, loop: unknown, loopVersionId: number | null = null): Attempt {
     return this.tx(() => {
       const n = (this.get<{ n: number }>("SELECT COALESCE(MAX(n),0) n FROM attempts WHERE issue_key=?", issueKey)?.n ?? 0) + 1;
-      const r = this.run("INSERT INTO attempts(issue_key,n,branch,loop) VALUES(?,?,?,?)", issueKey, n, branch.replace("{n}", String(n)), json(loop));
+      const r = this.run("INSERT INTO attempts(issue_key,n,branch,loop,loop_version_id) VALUES(?,?,?,?,?)", issueKey, n, branch.replace("{n}", String(n)), json(loop), loopVersionId);
       return this.attempt(Number(r.lastInsertRowid))!;
     });
   }

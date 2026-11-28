@@ -115,6 +115,7 @@ export default function contribute(server: PluginServerContext) {
       issues: store.issues(),
       attempts: store.all("SELECT * FROM attempts ORDER BY id DESC LIMIT 200"),
       runs: store.all("SELECT * FROM runs ORDER BY id DESC LIMIT 200"),
+      loop_versions: store.all("SELECT id,project_id,name,n,hash,source,ref,author,archived,created_at FROM loop_versions ORDER BY project_id, name, n DESC"),
       comments: store.all("SELECT * FROM doc_comments ORDER BY id"),
       docs: store.all("SELECT * FROM feature_docs ORDER BY feature_id, kind"),
       requirements: store.all("SELECT * FROM requirements WHERE retired=0 ORDER BY feature_id, ref"),
@@ -303,6 +304,9 @@ export default function contribute(server: PluginServerContext) {
           return foundry.tasks.loops(Number(args.id ?? store.projectByKey(String(args.project))?.id));
         case "project.set_default_loop":
           return foundry.tasks.setDefaultLoop(Number(args.id ?? store.projectByKey(String(args.project))?.id), args.loop ? String(args.loop) : null);
+        case "loop.move_tasks":
+          // Move tasks that aren't running to a loop's latest version, or to a version by id.
+          return foundry.tasks.versions.move((args.keys as string[] | undefined)?.map(String) ?? [], { loop: args.loop ? String(args.loop) : undefined, versionId: args.version_id !== undefined ? Number(args.version_id) : undefined });
         case "issue.set_loop":
           return foundry.tasks.setIssueLoop(String(args.key), args.loop ? String(args.loop) : null);
         case "project.set_ship_mode":

@@ -50,6 +50,9 @@ for (let k = 1; k < SCHEMA_VERSION; k++) {
     assert.deepEqual([s.issue("SHT-1")!.retries, s.issue("SHT-1")!.retry_at], [0, null]);
     assert.equal(s.issue("SHT-1")!.found_in, null);
     assert.equal(s.get<{ n: number }>("SELECT COUNT(*) n FROM followups")!.n, 0);
+    // Schema 16: no loop versions recorded yet; tasks are unpinned until Foundry next reads their loops.
+    assert.equal(s.get<{ n: number }>("SELECT COUNT(*) n FROM loop_versions")!.n, 0);
+    assert.equal(s.issue("SHT-1")!.loop_version_id, null);
     s.close();
     const b = backups(d);
     assert.equal(b.length, 1);
@@ -86,15 +89,15 @@ test("a failing migration rolls back: the version and data stay as they were, an
   const path = join(d, "foundry.db");
   const last = SCHEMA_VERSION - 1;
   atVersion(path, last);
-  // Something in the way of the last migration's second step: its first (the followups table) must not stay.
+  // Something in the way of the last migration's second step: its first (the loop_versions table) must not stay.
   const db = new DatabaseSync(path);
-  db.exec("ALTER TABLE issues ADD COLUMN found_in TEXT");
+  db.exec("ALTER TABLE issues ADD COLUMN loop_version_id INTEGER");
   db.close();
   assert.throws(() => new Store(path), (e: any) => e.code === "MIGRATION_FAILED" && new RegExp(`unchanged at schema ${last}`).test(e.message));
   const after = new DatabaseSync(path);
   assert.equal((after.prepare("SELECT value FROM meta WHERE key='schema_version'").get() as any).value, String(last));
   assert.equal((after.prepare("SELECT COUNT(*) n FROM issues").get() as any).n, 1);
-  assert.ok(!after.prepare("SELECT 1 FROM sqlite_master WHERE name='followups'").get(), "no part of the failed migration stayed");
+  assert.ok(!after.prepare("SELECT 1 FROM sqlite_master WHERE name='loop_versions'").get(), "no part of the failed migration stayed");
   after.close();
   assert.equal(backups(d).length, 1);
 });
