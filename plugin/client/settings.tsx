@@ -1,4 +1,5 @@
-// Settings → Foundry: the setup check first (what is missing and how to fix it), then Foundry's few settings.
+// Settings → Foundry: the setup check first (one line when healthy, else what to fix), then Foundry's few
+// settings with the rarely changed ones folded, then the development reset and uninstall.
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsInput, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
@@ -23,7 +24,9 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
   const check = useQuery({ queryKey: ["foundry-setup"], queryFn: () => setup({}) as Promise<{ findings: Finding[] }> });
   const st = useSettings(foundrySettings);
   const [draft, setDraft] = useState<Record<string, unknown>>({});
-  const findings = check.data?.findings ?? [];
+  // A healthy check is one line; only what needs a look is listed.
+  const findings = (check.data?.findings ?? []).filter((f) => f.level !== "ok");
+  const [advanced, setAdvanced] = useState(false);
   return (
     <View>
       <SettingsSection title="Setup check" info="Plugin settings. Agents, providers and notifications stay in Paseo's own settings.">
@@ -36,12 +39,66 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
           />
         ))}
         <SettingsAction
-          label={check.isFetching ? "Checking…" : "Roles come from Paseo agent profiles. Foundry only reads them."}
-          hint="foundry-builder, foundry-reviewer, foundry-planner and foundry-pm"
+          label={check.isFetching ? "Checking…" : !check.data ? "Not checked yet" : findings.some((f) => f.level === "warn" || f.level === "error") ? plural(findings.filter((f) => f.level === "warn" || f.level === "error").length, "thing") + " to fix" : "✓ Ready to run work"}
           actionLabel="Check again"
           onPress={() => void qc.invalidateQueries({ queryKey: ["foundry-setup"] })}
         />
       </SettingsSection>
+      {st.status === "ready" ? (
+        <SettingsSection title="Task loop">
+          <SettingsInput
+            label="Stop a silent agent turn after"
+            hint="Minutes with no output. 0 = never."
+            initialValue={String(st.values.idleMinutes)}
+            onChangeText={(t) => setDraft((d) => ({ ...d, idleMinutes: Number(t) }))}
+          />
+          <SettingsInput
+            label="Automatic retries before a task is Blocked"
+            initialValue={String(st.values.retries)}
+            onChangeText={(t) => setDraft((d) => ({ ...d, retries: Number(t) }))}
+          />
+          <SettingsAction
+            label="Advanced"
+            hint="Fix rounds, the live question window, the longest turn and the first retry delay."
+            actionLabel={advanced ? "Hide" : "Show"}
+            onPress={() => setAdvanced(!advanced)}
+          />
+          {advanced ? (
+          <>
+          <SettingsInput
+            label="Fix rounds per check step"
+            hint="Default when a loop doesn't set max_fix_rounds."
+            initialValue={String(st.values.maxFixRounds)}
+            onChangeText={(t) => setDraft((d) => ({ ...d, maxFixRounds: Number(t) }))}
+          />
+          <SettingsInput
+            label="Live question window"
+            hint="Seconds an agent waits for your answer before it carries on."
+            initialValue={String(st.values.questionWindowSeconds)}
+            onChangeText={(t) => setDraft((d) => ({ ...d, questionWindowSeconds: Number(t) }))}
+          />
+          <SettingsInput
+            label="Stop an agent turn running longer than"
+            hint="Minutes. 0 = never."
+            initialValue={String(st.values.turnMinutes)}
+            onChangeText={(t) => setDraft((d) => ({ ...d, turnMinutes: Number(t) }))}
+          />
+          <SettingsInput
+            label="First retry after"
+            hint="Seconds; doubles each time."
+            initialValue={String(st.values.retryBackoffSeconds)}
+            onChangeText={(t) => setDraft((d) => ({ ...d, retryBackoffSeconds: Number(t) }))}
+          />
+          </>
+          ) : null}
+          <SettingsAction
+            label={st.saveError ?? "Applies to new attempts. Running ones keep their settings."}
+            actionLabel={st.saving ? "Saving" : "Save"}
+            disabled={st.saving}
+            onPress={() => void st.save({ ...st.values, ...draft } as never, st.revision).then((ok) => ok && setDraft({}))}
+          />
+        </SettingsSection>
+      ) : null}
       {dev.data ? (
         <SettingsSection title="Development">
           <SettingsAction
@@ -74,51 +131,6 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
                 .then((r) => setReset(r?.error ? `${r.error.code}: ${r.error.message}` : `Reset. Backup: ${r.backup}. Foundry is reloading.`))
                 .catch((e) => setReset(String(e?.message ?? e)));
             }}
-          />
-        </SettingsSection>
-      ) : null}
-      {st.status === "ready" ? (
-        <SettingsSection title="Task loop">
-          <SettingsInput
-            label="Fix rounds per check step"
-            hint="Default when a loop doesn't set max_fix_rounds."
-            initialValue={String(st.values.maxFixRounds)}
-            onChangeText={(t) => setDraft((d) => ({ ...d, maxFixRounds: Number(t) }))}
-          />
-          <SettingsInput
-            label="Live question window"
-            hint="Seconds an agent waits for your answer before it carries on."
-            initialValue={String(st.values.questionWindowSeconds)}
-            onChangeText={(t) => setDraft((d) => ({ ...d, questionWindowSeconds: Number(t) }))}
-          />
-          <SettingsInput
-            label="Stop a silent agent turn after"
-            hint="Minutes with no output. 0 = never."
-            initialValue={String(st.values.idleMinutes)}
-            onChangeText={(t) => setDraft((d) => ({ ...d, idleMinutes: Number(t) }))}
-          />
-          <SettingsInput
-            label="Stop an agent turn running longer than"
-            hint="Minutes. 0 = never."
-            initialValue={String(st.values.turnMinutes)}
-            onChangeText={(t) => setDraft((d) => ({ ...d, turnMinutes: Number(t) }))}
-          />
-          <SettingsInput
-            label="Automatic retries before a task is Blocked"
-            initialValue={String(st.values.retries)}
-            onChangeText={(t) => setDraft((d) => ({ ...d, retries: Number(t) }))}
-          />
-          <SettingsInput
-            label="First retry after"
-            hint="Seconds; doubles each time."
-            initialValue={String(st.values.retryBackoffSeconds)}
-            onChangeText={(t) => setDraft((d) => ({ ...d, retryBackoffSeconds: Number(t) }))}
-          />
-          <SettingsAction
-            label={st.saveError ?? "Applies to new attempts. Running ones keep their settings."}
-            actionLabel={st.saving ? "Saving" : "Save"}
-            disabled={st.saving}
-            onPress={() => void st.save({ ...st.values, ...draft } as never, st.revision).then((ok) => ok && setDraft({}))}
           />
         </SettingsSection>
       ) : null}

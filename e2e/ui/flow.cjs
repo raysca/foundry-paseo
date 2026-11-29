@@ -55,7 +55,7 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
     await shot("project-notice");
     await press("Yes, start here");
     await see("New feature");
-    await see("base main");
+    await see("Nothing is being built here yet");
     await shot("home");
   });
 
@@ -69,11 +69,12 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
 
   await step("answer Clarify with the recommendation", async () => {
     await press("Send answers");
-    await see("Approve spec.md at");
+    await see("Approve the spec");
     await shot("spec");
   });
 
   await step("comment on a line of the spec", async () => {
+    await press("More document actions");
     await press("Comment on lines");
     await main().getByText("## Goal", { exact: true }).locator("visible=true").first().click();
     await p.getByPlaceholder(/Comment on line/).locator("visible=true").first().fill("Say who shouts: the CLI.");
@@ -84,18 +85,18 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
   });
 
   await step("approve the spec", async () => {
-    await press(/^Approve spec\.md at/, false);
-    await see("Approve plan.md at");
+    await press("Approve the spec");
+    await see("Approve the plan");
   });
 
   await step("approve the plan", async () => {
-    await press(/^Approve plan\.md at/, false);
-    await see("Approve tasks.md at");
+    await press("Approve the plan");
+    await see("Approve the task list");
     await shot("tasks");
   });
 
   await step("approve the task list", async () => {
-    await press(/^Approve tasks\.md at/, false);
+    await press("Approve the task list");
     await see("Build", 30000);
   });
 
@@ -114,7 +115,7 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
       await see("Changes against");
       await see("where it forked from");
       await shot(`review-${key}`);
-      await press(/^Accept /, false);
+      await press("Accept");
       await see("Done", 60000);
       await p.getByText("Shout mode", { exact: true }).locator("visible=true").first().click();
     });

@@ -9,8 +9,8 @@
 ## Purpose
 
 One task: where it is in its loop, what supervision did, questions waiting on you, a human sign-off, and
-**your review** of the change (accept or send back), with the runs, verdicts, replay and diff to judge it
-by. This is where users spend most of their review time, often on a phone.
+**your review** of the change (accept or send back), with the diff and the agents' verdicts to judge it
+by. How the loop ran is one folded line. This is where users spend most of their review time, often on a phone.
 
 ## Entry points
 
@@ -21,8 +21,8 @@ by. This is where users spend most of their review time, often on a phone.
 
 ## Layout
 
-A header, then two columns: the work in a wide main column, what waits on you in a narrower aside.
-On a phone they stack, aside below.
+A header, then two columns: what waits on you and the change in a wide main column, the loop folded to
+one line in a narrower aside. On a phone they stack, so the decision comes first.
 
 1. **Breadcrumb:** `Foundry › Project › Feature › Slice 2: title › SHT-3` (feature and slice only when they apply).
 2. **Header** (no card)
@@ -37,53 +37,52 @@ On a phone they stack, aside below.
 
 ### Main column
 
-3. **Loop card:** the loop's name and version as a label ("BACKEND · V2"), "Attempt 2", **Open the
-   builder** and **Open the reviewer** (open the agent in Paseo); "Next attempt: careful v1. v3 is the
-   latest." when they differ; the attempt line (mono) `<branch> · step review · head 84cae6d`; the
-   **loop canvas** showing progress (done steps ✓ in success colour, current step highlighted "·
-   running", the step it stopped at ✕ "· stopped here", later steps at 60% opacity, "rejected 2×" on a
-   gate); and a loop picker when the task isn't running.
+3. **The builder has a question** (or "questions"): one card per question, with choices and/or text
+   and **Answer**.
 4. **Sign-off card** (warning border, when the loop waits at a human gate): badge "waiting on your
    sign-off", step name, `at <sha>`, the step's prompt (or "Look over the change, then sign off to
    continue the loop."), the diff (up to 300 lines), a note field, **Sign off** (primary) and **Reject**
    (danger, needs a note).
-5. **Verdicts at 84cae6d:** one card of rows. A row per run (status badge, kind and name in mono, fix
-   round or rework, sha; a page check shows its screenshots as 320×200 thumbnails) and per agent
-   verdict (badge "approve" success / "rework" danger / "human" warning, the role in mono, the reason,
-   sha and time). **Replay** opens the attempt's numbered timeline at the top of the card: runs and gate
-   events, each a badge (passed, failed, running, waiting on sign-off, signed off, rejected, attempt
-   ended), a description ("check test (fix round 1)", "agent build (rework 1 from sign-off)"), sha and
-   time. **Hide the replay** closes it.
-6. **Changes against <feature branch>** (card): `<fork sha> (where it forked from main) → <head sha>`, the
-   diff stat, then the coloured diff (added lines success, removed danger, hunk headers accent). Long
-   diffs are cut at 4,000 lines with "… N more lines not shown. Open the branch in Paseo for the whole
-   diff." Done tasks show "Merged into the feature branch." / "Shipped into base." instead.
-
-### Aside
-
-7. **The builder has a question** (or "questions"): one card per question, with choices and/or text
-   and **Answer**.
-8. **Your review** (accent border, when In Review):
+5. **Your review** (accent border, when In Review):
    - If flagged `SPEC_CHANGED`: a warning and **Draft the rework for the new requirements** (fills the
      feedback) and **Cancel this task** (danger).
    - Quick task with an open PR: "PR #4 open", "Accepted at <sha>. Foundry moves it to Done when the
      PR merges.", **Open the PR**, **Check the PR now**.
-   - Explanation of what Accept does (merge into the feature branch, or ship a quick task on its own),
-     and that a moved head is refused.
-   - Base checked out: the message and **Merge there**.
-   - A refusal line when Accept was refused.
-   - "Feedback for the builder" field ("Needed to send it back. Optional when accepting.").
-   - **Accept 84cae6d** (primary, full width; "Accept 84cae6d as is" when flagged; "Accepting…"), then
-     **Send back for rework** (disabled until there is feedback; "Sending back…") and, while the field
-     is empty, "Write feedback first so the builder knows what to change…".
-9. **Nothing for you yet** (while it runs, with no question or sign-off): "The builder is on attempt 2.
-   Foundry tells you if it fails, asks a question, or needs a sign-off."
-10. Done and flagged: a note that the covered requirements stay uncovered.
-11. **Failed or Blocked:** card "This task stopped. Ask the project manager to retry or cancel it…" and
-    **Ask the project manager**.
-12. **Message the builder** (card): queued messages (badge "waiting for its next turn", **Take back**),
-    a field ("It's working: your message waits for its next turn" or "A follow-up starts a new turn in
-    the same session") and **Queue for its next turn** / **Send**. Hidden once Done or Cancelled.
+   - The agents' verdicts at this head: a badge ("approve", "rework", "human") and "The reviewer: <reason>".
+   - "Accept merges it into the feature branch." (a quick task: "Accept ships this quick task on its own.").
+   - Base checked out: the message and **Merge there**. A refusal line when Accept was refused.
+   - The feedback field ("Feedback for the builder (needed to send it back)").
+   - **Accept** (primary, full width; "Accept as is" when flagged; "Accepting…"), then **Send back for
+     rework** (disabled until there is feedback; "Sending back…"). No commit hash on the buttons: Accept
+     still names the head it was read at and is refused if it moved.
+6. **Failed or Blocked:** "This task stopped. Ask the project manager to retry or cancel it…" and
+   **Ask the project manager**.
+7. **Changes against <feature branch>** (card): `<fork sha> (where it forked from main) → <head sha>`, the
+   diff stat, then the coloured diff (added lines success, removed danger, hunk headers accent). Long
+   diffs are cut at 4,000 lines with "… N more lines not shown. Open the branch in Paseo for the whole
+   diff." Done tasks show "Merged into the feature branch." / "Shipped into base." instead (plus a note
+   when it was accepted as is after a spec change). Hidden before the task has run.
+
+### Aside
+
+8. **Nothing for you yet** while it runs with no question or sign-off ("The builder is on attempt 2.
+   Foundry tells you if it fails, asks a question, or needs a sign-off."), or **Not started** for a
+   Ready task ("Starts when a builder is free.") or one in Backlog ("Starts once SHT-2 is done.").
+9. **Loop line** (card): "▸ **backend** loop · attempt 2 · on review" (or "all steps passed", "sent back
+   for rework", "flagged for you", "failed", "not run yet"; the version only from v2). It opens by itself
+   when a run failed or the task is Failed or Blocked. Open:
+   - **Open the builder** and **Open the reviewer** (the agent in Paseo);
+   - the **loop canvas** with progress (done steps ✓, current step highlighted, the step it stopped at
+     ✕, "rejected 2×" on a gate);
+   - the numbered **replay** of the attempt: runs and gate events with a badge, a description ("check
+     test (fix round 1)"), sha and time;
+   - page check screenshots (320×200);
+   - the branch and head (mono, muted).
+   "Next attempt: careful v1. v3 is the latest." when they differ. While the task isn't running,
+   **Change loop** opens the loop picker.
+10. **Message the builder** (card), once the task has run and isn't In Review, Done or Cancelled: queued
+    messages (badge "waiting for its next turn", **Take back**), a field and **Queue for its next turn**
+    / **Send**. In Review, the feedback field in Your review covers it.
 
 ## States
 
@@ -93,19 +92,19 @@ On a phone they stack, aside below.
 | Unknown key | "No task SHT-9." |
 | Review data loading | Spinner where the diff goes |
 | Review failed to load | "Could not load the review" with Retry |
-| No changes yet | "No changes against <branch> yet." |
+| No changes yet | "No changes against <branch> yet." (hidden before the first attempt) |
 | Running | Runs, events and replay refresh every 4 s; the diff you're reading stays while a new one loads |
 
 ## Statuses and what the page offers
 
 | Status | Main things on the page |
 |--------|------------------------|
-| Backlog / Ready | Header, loop picker, Message the builder |
-| In Progress | Live loop canvas, runs, supervision badges, Message the builder (queued) |
+| Backlog / Ready | Header, Not started, the loop line with Change loop |
+| In Progress | Nothing for you yet, the loop line ("on build"), supervision badges, Message the builder (queued) |
 | Awaiting Human | Questions and/or Sign-off card |
 | In Review | Your review card |
-| Failed / Blocked | Reason, Ask the project manager, loop picker for the next attempt |
-| Done | "Merged…" / "Shipped…", verdicts, replay, runs |
+| Failed / Blocked | Reason, Ask the project manager, the loop line open, Change loop |
+| Done | "Merged…" / "Shipped…", the loop line (replay inside) |
 
 ## Flows to other screens
 
@@ -116,8 +115,6 @@ On a phone they stack, aside below.
 
 ## Desktop and phone
 
-- Desktop: main column and aside side by side, so Your review sits beside the diff. The canvas fits
-  several steps.
-- Phone: the columns stack, so Your review comes after the diff, at the end of the page (as in the
-  phone design). The canvas scrolls sideways (each step 168 px). Diffs are mono 12 px and long lines
-  wrap.
+- Desktop: Your review sits above the diff in the main column, the folded loop line beside it.
+- Phone: one column. Questions, sign-off and Your review come first, then the diff, then the loop line.
+  The canvas scrolls sideways (each step 168 px). Diffs are mono 12 px and long lines wrap.

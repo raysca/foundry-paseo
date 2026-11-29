@@ -23,32 +23,38 @@ the app's theme.
 ### Setup check
 
 The section's ⓘ says: "Plugin settings. Agents, providers and notifications stay in Paseo's own
-settings." One row per finding: "OK · …", "Note · …", "Check · …", "Fix · …", with the fix as its
-hint. A missing profile's hint: "To add the missing profiles, open Foundry in the sidebar and finish
-creating agent profiles…". Then "Roles come from Paseo agent profiles. Foundry only reads them." (the
-four profile names as its hint) with **Check again**.
-
-### Development (developers only)
-
-**Reset Foundry**: first press reads what a reset would remove ("Reading what a reset would
-remove…"), then asks "Press again to reset. This archives 3 workspaces and removes …" with **Really
-reset**; then "Resetting…" and the result.
+settings." Healthy, it is one line: "✓ Ready to run work" with **Check again**. Otherwise one row per
+finding that isn't OK ("Note · …", "Check · …", "Fix · …", with the fix as its hint; a missing
+profile's hint: "To add the missing profiles, open Foundry in the sidebar and finish creating agent
+profiles…"), then "2 things to fix" ("Checking…" while it runs) with **Check again**.
 
 ### Task loop
 
-Six number inputs, each a short label with its unit or meaning as the hint:
+The two settings people change, then the rest folded:
+
+| Label | Hint |
+|-------|------|
+| Stop a silent agent turn after | Minutes with no output. 0 = never. |
+| Automatic retries before a task is Blocked | |
+| **Advanced** (**Show** / **Hide**) | Fix rounds, the live question window, the longest turn and the first retry delay. |
+
+Advanced, when shown:
 
 | Label | Hint |
 |-------|------|
 | Fix rounds per check step | Default when a loop doesn't set max_fix_rounds. |
 | Live question window | Seconds an agent waits for your answer before it carries on. |
-| Stop a silent agent turn after | Minutes with no output. 0 = never. |
 | Stop an agent turn running longer than | Minutes. 0 = never. |
-| Automatic retries before a task is Blocked | |
 | First retry after | Seconds; doubles each time. |
 
 Then "Applies to new attempts. Running ones keep their settings." (or the save error) with **Save**
 ("Saving").
+
+### Development (developers only)
+
+Under Task loop. **Reset Foundry**: first press reads what a reset would remove ("Reading what a reset
+would remove…"), then asks "Press again to reset. This archives 3 workspaces and removes …" with
+**Really reset**; then "Resetting…" and the result.
 
 ### Before you uninstall
 
@@ -59,7 +65,7 @@ Numbered rows:
    Asks first ("Archive 3 Foundry workspaces…?" → **Yes, stop everything** / **Don't stop**), then
    shows the result.
 2. **Remove Foundry's profiles:** profiles Foundry added and nobody changed, with **Remove N
-   profiles**; edited ones are kept and listed.
+   profiles** ("Nothing to remove", disabled, when there are none); edited ones are kept and listed.
 3. **Providers:** a plugin can't remove providers; remove any added for Foundry in Paseo → Settings →
    Providers.
 4. **Branches are yours:** Foundry never deletes branches. Then a row per project with its

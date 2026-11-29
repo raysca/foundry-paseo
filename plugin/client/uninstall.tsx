@@ -83,7 +83,7 @@ export function BeforeUninstall() {
               ? `Foundry's profiles were changed since it added them, so they stay: ${edited.map((p) => p.id).join(", ")}.`
               : "No profiles added by Foundry.")
         }
-        actionLabel={`Remove ${plural(removable.length, "profile")}`}
+        actionLabel={removable.length ? `Remove ${plural(removable.length, "profile")}` : "Nothing to remove"}
         disabled={!removable.length}
         onPress={() => run("profiles", "uninstall.remove_profiles", { ids: removable.map((p) => p.id) }, (r) => `Removed ${r.removed.join(", ") || "nothing"}.`)}
       />
