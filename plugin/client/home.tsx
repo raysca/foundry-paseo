@@ -13,7 +13,8 @@ import { PROFILE_ROLES } from "../shared/roles";
 export function HomeScreen(props: PluginScreenProps) {
   return (
     <Themed theme={props.theme}>
-      <ScrollView>
+      {/* A tap on a button with the keyboard up acts at once, not only closing it (BUGS UI12). */}
+      <ScrollView keyboardShouldPersistTaps="handled">
         {props.params.project ? <Home projectKey={props.params.project} /> : <Projects hostId={props.host.id} />}
       </ScrollView>
     </Themed>

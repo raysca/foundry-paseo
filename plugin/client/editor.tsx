@@ -219,7 +219,7 @@ function StepItem({ s, i, last, selected, errors, onSelect, onUp, onDown, onRemo
         <T size={13} bold>{`${i + 1}. ${s.name}`}</T>
         <T muted size={12}>{KIND_LABEL[s.kind] ?? s.kind}</T>
       </Row>
-      <Row gap={4}>
+      <Row gap={8} wrap>
         {!selected ? <Btn label="Edit" onPress={onSelect} /> : null}
         <Btn label="↑" disabled={i === 0} onPress={onUp} />
         <Btn label="↓" disabled={last} onPress={onDown} />
@@ -354,7 +354,7 @@ function Publish({ projectKey, name, base, pinnedElsewhere, onRebase, onDone, on
   const [move, setMove] = useState<string[]>([]);
   const [stale, setStale] = useState<{ id: number; n: number } | null>(null);
   const [result, setResult] = useState<any>(null);
-  const diff = useLoopQuery<{ diff: string }>("loop.diff", { project: projectKey, name, from: base ?? 0, to: stale?.id ?? 0 }, !!stale && !!base);
+  const diff = useLoopQuery<{ diff: string }>("loop.diff", { project: projectKey, name, from: base ?? 0, to: stale?.id ?? 0 }, !!stale && !!base, { immutable: true });
   if (result)
     return (
       <Card>

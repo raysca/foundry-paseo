@@ -199,11 +199,16 @@ export function Page({ children, crumbs }: { children: ReactNode; crumbs?: { lab
       {crumbs?.length ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           {crumbs.map((x, i) => (
-            <View key={i} style={{ flexDirection: "row", gap: 6 }}>
+            <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               {i ? <Text style={{ color: c.foregroundMuted }}>›</Text> : null}
-              <Text onPress={x.onPress} style={{ color: x.onPress ? c.accent : c.foregroundMuted }}>
-                {x.label}
-              </Text>
+              {x.onPress ? (
+                // A tap target a finger can hit: 44px tall with the slop (BUGS UI5).
+                <Pressable accessibilityRole="link" onPress={x.onPress} hitSlop={{ top: 12, bottom: 12, left: 4, right: 4 }} style={{ minHeight: 24, justifyContent: "center" }}>
+                  <Text style={{ color: c.accent }}>{x.label}</Text>
+                </Pressable>
+              ) : (
+                <Text style={{ color: c.foregroundMuted }}>{x.label}</Text>
+              )}
             </View>
           ))}
         </View>
@@ -275,8 +280,11 @@ export function Btn({ label, onPress, kind = "secondary", disabled }: { label: s
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
       onPress={disabled ? undefined : onPress}
-      style={{ backgroundColor: bg, opacity: disabled ? 0.5 : 1, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 6 }}
+      // 36px drawn, 44px to touch (BUGS UI5): wrapped rows of buttons stay compact on a desktop.
+      hitSlop={{ top: 4, bottom: 4 }}
+      style={{ backgroundColor: bg, opacity: disabled ? 0.5 : 1, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8, minHeight: 36, justifyContent: "center" }}
     >
       <Text style={{ color: fg, fontSize: 13, fontWeight: "500" }}>{label}</Text>
     </Pressable>
@@ -341,8 +349,11 @@ export function Choice<V extends string>({ value, options, onChange }: { value: 
       {options.map((o) => (
         <Pressable
           key={o.value}
+          accessibilityRole="button"
+          accessibilityState={{ selected: o.value === value }}
           onPress={() => onChange(o.value)}
-          style={{ borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: o.value === value ? c.accent : c.border, backgroundColor: o.value === value ? c.surface2 : "transparent" }}
+          hitSlop={{ top: 4, bottom: 4 }}
+          style={{ borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6, minHeight: 36, justifyContent: "center", borderWidth: 1, borderColor: o.value === value ? c.accent : c.border, backgroundColor: o.value === value ? c.surface2 : "transparent" }}
         >
           <Text style={{ color: o.value === value ? c.accent : c.foreground, fontSize: 13 }}>{o.label}</Text>
         </Pressable>
