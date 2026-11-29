@@ -252,7 +252,9 @@ This two-phase pattern MUST work on every host: it is what lets an agent wait fo
   feature branch becomes a **card** with warnings that waits for your yes. All actions of one call apply
   together or not at all.
 - No tool exists for approving docs, accepting reviews, merging or shipping. The PM periodically triages
-  new failures and discovered work into chat posts.
+  new failures and discovered work into chat posts: one post per task in the Updates thread, carrying
+  the task, a status (Failed, Flagged or Done) and a one-line summary for the developer, with the full
+  report for the PM. A task reaching Done is posted for the developer only and starts no PM turn.
 
 ## 7. Invariants
 

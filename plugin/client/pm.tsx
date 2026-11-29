@@ -3,8 +3,8 @@
 // project, feature or task it is about with usePm; the chat starts with that as its context.
 import type { PluginTheme } from "@getpaseo/plugin";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Pressable, Text, View, useWindowDimensions, type ScrollView as NativeScrollView } from "react-native";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Chat } from "./chat";
 import { go, SCREEN, Themed, useColors, useFoundry } from "./kit";
 
@@ -56,7 +56,6 @@ function Pm({ target, open, setOpen }: { target: Target; open: boolean; setOpen:
   const { width, height } = useWindowDimensions();
   const phone = width < 600;
   const s = useFoundry().data;
-  const scroller = useRef<NativeScrollView>(null);
   const p = s?.projects?.find((x: any) => x.key === target.project);
   const cards = p ? (s!.cards ?? []).filter((x: any) => x.project_id === p.id && x.status === "proposed").length : 0;
   if (!open)
@@ -82,7 +81,10 @@ function Pm({ target, open, setOpen }: { target: Target; open: boolean; setOpen:
   return (
     <View accessibilityRole="none" style={{ ...panel, backgroundColor: c.surface0, borderWidth: phone ? 0 : 1, borderColor: c.border, overflow: "hidden", shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderColor: c.border }}>
-        <Text style={{ color: c.foreground, fontWeight: "600", fontSize: 15, flex: 1 }}>Project manager</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.foreground, fontWeight: "600", fontSize: 15 }}>Project manager</Text>
+          {p ? <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{p.name}</Text> : null}
+        </View>
         <Pressable accessibilityRole="link" onPress={() => (setOpen(false), go(SCREEN.chat, { project: target.project, ...(target.feature ? { feature: target.feature } : {}), ...(target.issue ? { issue: target.issue } : {}) }))} hitSlop={8} style={{ minHeight: 32, justifyContent: "center" }}>
           <Text style={{ color: c.accent, fontSize: 13 }}>Full screen</Text>
         </Pressable>
@@ -90,9 +92,9 @@ function Pm({ target, open, setOpen }: { target: Target; open: boolean; setOpen:
           <Text style={{ color: c.foregroundMuted, fontSize: 20 }}>×</Text>
         </Pressable>
       </View>
-      <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
-        <Chat embedded projectKey={target.project} feature={target.feature} issue={target.issue} toNewest={(animated) => scroller.current?.scrollToEnd({ animated })} />
-      </ScrollView>
+      <View style={{ flex: 1 }}>
+        <Chat embedded projectKey={target.project} feature={target.feature} issue={target.issue} />
+      </View>
     </View>
   );
 }

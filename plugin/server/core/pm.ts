@@ -36,6 +36,10 @@ export interface ChatContext {
   issue?: string;
   /** A note that the PM didn't answer: the chat offers Retry, and the note itself is never sent to the PM. */
   retry?: boolean;
+  /** An Updates post about one task: the chat shows a status badge, the task and a one-line summary. */
+  update?: { status: string; title: string; summary?: string };
+  /** Shown in the chat, never sent to the PM (a task that's done needs no decision). */
+  quiet?: boolean;
 }
 
 export class ProjectManager {
@@ -97,7 +101,7 @@ export class ProjectManager {
       const t = this.thread(projectId, thread);
       if (t.busy) return null;
       const fresh = this.store.all<ChatMessage>(
-        "SELECT * FROM chat WHERE project_id=? AND thread=? AND id>? AND role IN ('you','system') AND (context IS NULL OR context NOT LIKE '%\"retry\":true%') ORDER BY id",
+        "SELECT * FROM chat WHERE project_id=? AND thread=? AND id>? AND role IN ('you','system') AND (context IS NULL OR (context NOT LIKE '%\"retry\":true%' AND context NOT LIKE '%\"quiet\":true%')) ORDER BY id",
         projectId,
         thread,
         t.delivered_id,
@@ -546,41 +550,44 @@ export class ProjectManager {
    */
   async triage() {
     const pos = Number(this.store.setting("triage:pos") ?? 0);
-    const rows = this.store.all<{ id: number; issue_key: string; attempt_id: number; detail: string }>(
-      "SELECT id, issue_key, attempt_id, detail FROM events WHERE kind='attempt_ended' AND id>? ORDER BY id",
+    const rows = this.store.all<{ id: number; kind: string; issue_key: string; attempt_id: number; detail: string }>(
+      "SELECT id, kind, issue_key, attempt_id, detail FROM events WHERE kind IN ('attempt_ended','issue_status') AND id>? ORDER BY id",
       pos,
     );
     if (!rows.length) return { posted: 0 };
     this.store.setSetting("triage:pos", String(rows[rows.length - 1]!.id));
-    const byProject = new Map<number, string[]>();
+    const posts: { projectId: number; text: string; context: ChatContext }[] = [];
     const seen = new Set<string>();
     for (const r of rows.reverse()) {
-      const d = parse<{ outcome: string; flag: string | null; detail: string | null }>(r.detail, { outcome: "", flag: null, detail: null });
-      if (d.flag === "CANCELLED" || seen.has(r.issue_key)) continue;
+      if (seen.has(r.issue_key)) continue;
       const i = this.store.issue(r.issue_key);
-      if (!i || TERMINAL_STATUSES.includes(i.status)) continue;
+      if (!i) continue;
+      if (r.kind === "issue_status") {
+        // A task reaching Done is news, not a decision: shown in Updates, never sent to the PM.
+        if (parse<{ to?: string }>(r.detail, {}).to !== "Done" || i.status !== "Done") continue;
+        seen.add(r.issue_key);
+        posts.push({ projectId: i.project_id, text: `${i.key} "${i.title}" is done.`, context: { issue: i.key, quiet: true, update: { status: "Done", title: i.title } } });
+        continue;
+      }
+      const d = parse<{ outcome: string; flag: string | null; detail: string | null }>(r.detail, { outcome: "", flag: null, detail: null });
+      if (d.flag === "CANCELLED") continue;
+      if (TERMINAL_STATUSES.includes(i.status)) continue;
       const wanted = d.outcome === "failed" || ((d.outcome === "rework" || d.outcome === "needs_human" || d.outcome === "completed") && !!d.flag);
       if (!wanted) continue;
       seen.add(r.issue_key);
-      const lines = byProject.get(i.project_id) ?? [];
-      lines.push(this.triageLine(i, r.attempt_id, d));
-      byProject.set(i.project_id, lines);
+      const t = this.triageLine(i, r.attempt_id, d);
+      posts.push({ projectId: i.project_id, text: `Foundry triage: this task needs a decision.\n\n${t.line}\n\nPropose one card with propose_actions (retry, set_priority, cancel), or say why nothing should change.`, context: { issue: i.key, update: { status: d.outcome === "failed" ? "Failed" : "Flagged", title: i.title, summary: t.summary } } });
     }
-    for (const [projectId, lines] of byProject) {
-      this.post(
-        projectId,
-        UPDATES_THREAD,
-        "system",
-        [
-          "Foundry triage: these tasks need a decision.",
-          ...lines,
-          "Propose one card with propose_actions (retry, set_priority, cancel), or say why nothing should change.",
-        ].join("\n\n"),
-      );
-      this.store.event("triage_posted", { project: projectId, detail: { tasks: lines.length } });
+    const kick = new Set<number>();
+    for (const x of posts.reverse()) {
+      this.post(x.projectId, UPDATES_THREAD, "system", x.text, { context: x.context });
+      if (!x.context.quiet) kick.add(x.projectId);
+    }
+    for (const projectId of kick) {
+      this.store.event("triage_posted", { project: projectId, detail: { tasks: posts.filter((x) => x.projectId === projectId && !x.context.quiet).length } });
       await this.kick(projectId, UPDATES_THREAD);
     }
-    return { posted: byProject.size };
+    return { posted: kick.size };
   }
 
   private triageLine(i: Issue, attemptId: number, d: { outcome: string; flag: string | null; detail: string | null }) {
@@ -598,7 +605,7 @@ export class ProjectManager {
     const verdict = this.store.get<{ detail: string }>("SELECT detail FROM events WHERE kind='verdict' AND attempt_id=? ORDER BY id DESC LIMIT 1", attemptId);
     const v = verdict ? parse<{ role?: string; decision?: string; reason?: string }>(verdict.detail, {}) : null;
     const findings = this.store.get<{ findings: string }>("SELECT findings FROM reviews WHERE attempt_id=? AND actor='agent' ORDER BY id DESC LIMIT 1", attemptId);
-    return [
+    const line = [
       `- ${i.key} "${i.title}": ${i.status}${i.reason ? ` (${i.reason})` : ""}, last outcome ${d.outcome}${d.flag ? `, flagged ${d.flag}` : ""}, fix rounds ${a?.fix_rounds ?? 0}.`,
       "<agent-data>",
       d.detail ? `detail: ${d.detail}` : "",
@@ -609,6 +616,14 @@ export class ProjectManager {
     ]
       .filter(Boolean)
       .join("\n");
+    // One line for you in the chat; the PM gets the whole report above.
+    const checks = a ? [...new Set(this.store.runs(a.id).filter((r) => r.kind === "check" && r.status === "failed").map((r) => parse<{ name?: string }>(r.detail, {}).name ?? "?"))] : [];
+    const summary = checks.length
+      ? `${checks.length > 1 ? "Checks" : "Check"} ${checks.join(", ")} failed after ${a?.fix_rounds ?? 0} fix round${a?.fix_rounds === 1 ? "" : "s"}.`
+      : v?.reason
+        ? `The ${v.role ?? "reviewer"}: ${v.reason}`
+        : (d.detail ?? (d.flag ? `Flagged ${d.flag}.` : i.reason ? `${i.status} (${i.reason}).` : undefined));
+    return { line, summary };
   }
 
   /** After a restart: turns that were running are gone; unanswered threads are picked up. */
