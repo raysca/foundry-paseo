@@ -81,7 +81,9 @@ test("triage posts a failed task to the Updates thread; the PM's retry touches n
     t.write("done.txt", "ok\n");
   };
   let reply: unknown;
+  let pmTurns = 0;
   host.behaviours.pm = async (t) => {
+    pmTurns++;
     if (!t.text.includes("Foundry triage")) return;
     reply = await foundry.pm.proposeActions(t.agentId, [{ action: "retry", issue: "SHT-1" }], "The builder crashed once; retry it.");
     t.reply("Retried SHT-1 (agent error on its first run).");
@@ -95,6 +97,8 @@ test("triage posts a failed task to the Updates thread; the PM's retry touches n
   const updates = chat(UPDATES_THREAD);
   assert.match(updates[0]!.text, /SHT-1 "Add shout\(\)": Failed \(AGENT_ERROR\), last outcome failed/);
   assert.match(updates[0]!.text, /<agent-data>\ndetail: builder turn failed\n<\/agent-data>/);
+  // The chat shows a badge, the task and one line; the PM gets the whole report.
+  assert.deepEqual(parse(updates[0]!.context, {}), { issue: "SHT-1", update: { status: "Failed", title: "Add shout()", summary: "builder turn failed" } });
   assert.deepEqual((reply as { status: string }).status, "applied");
   const c = cards()[0]!;
   assert.equal([c.status, c.decided_by, c.thread].join(" "), "applied pm updates");
@@ -105,6 +109,18 @@ test("triage posts a failed task to the Updates thread; the PM's retry touches n
 
   // The position is kept: nothing new, nothing posted.
   assert.deepEqual(await foundry.pm.triage(), { posted: 0 });
+
+  // A task reaching Done is a quiet post: shown in Updates, never sent to the PM.
+  const r = await foundry.tasks.review("SHT-1");
+  await foundry.accept("SHT-1", r.head_sha!, r.tree_sha!, "you", "", { confirmCheckedOut: true });
+  assert.equal(store.issue("SHT-1")!.status, "Done");
+  const turns = pmTurns;
+  assert.deepEqual(await foundry.pm.triage(), { posted: 0 });
+  await host.idle();
+  const done = chat(UPDATES_THREAD).at(-1)!;
+  assert.equal(done.text, 'SHT-1 "Add shout()" is done.');
+  assert.deepEqual(parse(done.context, {}), { issue: "SHT-1", quiet: true, update: { status: "Done", title: "Add shout()" } });
+  assert.equal(pmTurns, turns);
 });
 
 test("warn-first: cancelling a running task is a card that waits for your yes, then stops the run", async () => {
