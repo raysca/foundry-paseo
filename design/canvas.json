@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "agents": {
+    "onboarding-and-notices": "a78671e9-9617-41aa-8e39-af9bf1f16bce",
+    "create-feature-flow": "a78671e9-9617-41aa-8e39-af9bf1f16bce",
+    "build-review-ship-flow": "468b69c7-1b6b-4fb7-9e33-ab5489ba27eb",
+    "welcome-and-projects": "468b69c7-1b6b-4fb7-9e33-ab5489ba27eb"
+  }
+}

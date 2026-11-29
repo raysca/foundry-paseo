@@ -1,0 +1,9 @@
+.grid{display:flex;flex-wrap:wrap;gap:16px}.grid .pc{width:300px}
+.pc{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:8px;cursor:pointer}
+.pc:hover{border-color:var(--accent)}.pc.open{border-color:var(--accent);width:100%}
+.pc.dim{border-style:dashed}
+.prow{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding:14px 16px;border-top:1px solid var(--line)}
+.prow:first-child{border-top:0}
+.chip{padding:4px 12px;border-radius:99px;border:1px solid var(--line);font-size:12px;color:var(--muted);cursor:pointer}.chip.on{color:var(--fg);border-color:var(--accent)}
+.phone{max-width:390px}.phone .app{display:block}.phone .main{padding:14px;gap:14px}
+.sec{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}

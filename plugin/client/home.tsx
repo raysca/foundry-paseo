@@ -6,7 +6,7 @@ import { Loading, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { View } from "react-native";
-import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, LoopPick, Page, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, Themed, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
+import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, LoopPick, Page, Pick, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, Themed, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
 import { actionRpc } from "../shared/rpc";
 import { PROFILE_ROLES } from "../shared/roles";
 
@@ -216,104 +216,87 @@ function NewFeature({ projectKey }: { projectKey: string }) {
   );
 }
 
-/** Foundry's first screen: the git projects registered in Paseo, as cards. One already used with Foundry
- * opens its features; any other starts with one tap (key, name and base branch come from the repo). */
+/** Foundry's first screen. Until every agent profile exists it asks for them, since nothing runs without
+ * them; then it lists the git projects registered in Paseo, those used with Foundry first. */
 function Projects({ hostId }: { hostId: string }) {
   const q = useFoundry();
-  const refs = useProjects({ hosts: [hostId], where: (p) => p.kind === "git", orderBy: "displayName" });
+  const groups = useProjects({ hosts: [hostId], where: (p) => p.kind === "git", orderBy: "displayName", groupBy: (p) => p.rootPath });
+  const match = useRootMatch(groups.map((g) => g.key), q.data);
+  const [created, setCreated] = useState<Created[] | null>(null);
   if (!q.data) return q.error ? <Page><T>Foundry isn't reachable: {String(q.error)}</T></Page> : <Loading />;
   const s = q.data;
   if (s.deleted) return <DataDeleted home={s.deleted} />;
   if (s.safe_mode) return <SafeMode info={s.safe_mode} />;
-  const ob = s.onboarding;
   const profilesMissing = (s.setup?.findings ?? []).some((f: any) => f.code === "PROFILE_MISSING");
-  // The guide stays until the agents are set up, even if it was skipped: nothing runs without them (BUGS UX1).
-  const wizard = ob && (profilesMissing || (!ob.welcome_dismissed && (!s.projects.length || !s.features.length)));
-  const cards = refs.length ? (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-      {refs.map((ref) => (
-        <ProjectCard key={ref.id} projectRef={ref} s={s} />
-      ))}
-    </View>
-  ) : (
-    <Card>
-      <T>Paseo has no git projects yet.</T>
-      <T muted size={13}>Add one with "Add project" in Paseo's sidebar, then come back here.</T>
-    </Card>
-  );
-  if (wizard) return <Welcome s={s} cards={cards} profilesMissing={profilesMissing} />;
+  // Nothing runs without the agents, so this can't be skipped (BUGS UX1, UX2).
+  if (profilesMissing) return <Welcome s={s} onCreated={setCreated} />;
+  if (created) return <ProfilesCreated created={created} onDone={() => setCreated(null)} />;
+  // Until the server has compared real paths, fall back to the spelling (BUGS U8).
+  const foundryFor = (root: string) => s.projects.find((x: any) => (match && root in match ? x.id === match[root] : x.repo === root));
+  const cards = (used: boolean) =>
+    groups
+      .filter((g) => !!foundryFor(g.key) === used)
+      .flatMap((g) => g.items.map((ref) => <ProjectCard key={ref.id} projectRef={ref} f={foundryFor(g.key)} s={s} />));
+  const used = cards(true);
+  const fresh = cards(false);
   return (
     <Page crumbs={[{ label: "Foundry" }]}>
-      <WhatsNew ob={ob} />
+      <View style={{ gap: 4 }}>
+        <T bold size={22}>Projects</T>
+        <T muted size={13}>Your Paseo projects. Pick one to plan and build features in it.</T>
+      </View>
+      <WhatsNew ob={s.onboarding} />
       <Setup setup={s.setup} />
-      <T muted size={13}>Your Paseo projects. Pick one to plan and build features in it.</T>
-      {cards}
+      {groups.length ? null : (
+        <Card>
+          <T>Paseo has no git projects yet.</T>
+          <T muted size={13}>Add one with "Add project" in Paseo's sidebar, then come back here.</T>
+        </Card>
+      )}
+      {used.length ? (
+        <Section title="Using Foundry">
+          <Grid>{used}</Grid>
+        </Section>
+      ) : null}
+      {fresh.length ? (
+        <Section title="Not used yet">
+          <Grid>{fresh}</Grid>
+        </Section>
+      ) : null}
       <Orphans s={s} hostId={hostId} />
     </Page>
   );
 }
 
-/** First open: set up the agents (required), pick a project, start a first feature. */
-function Welcome({ s, cards, profilesMissing }: { s: State; cards: React.ReactNode; profilesMissing: boolean }) {
-  const act = useAct();
+const Grid = ({ children }: { children: React.ReactNode }) => <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>{children}</View>;
+
+/** First open: create the agent profiles. One screen, one card, one row per role. */
+function Welcome({ s, onCreated }: { s: State; onCreated: (c: Created[]) => void }) {
   return (
     <Page crumbs={[{ label: "Foundry" }]}>
-      <T bold size={18}>Welcome to Foundry</T>
-      {/* A pending gate refuses actions the wizard leads to, so it shows here too (BUGS S13). */}
+      <View style={{ gap: 4 }}>
+        <T bold size={22}>Welcome to Foundry</T>
+        <T muted size={14}>Foundry works through four Paseo agent profiles, one per role. Choose the harness and model for each. Nothing can run until they exist.</T>
+      </View>
+      {/* A pending gate refuses actions this screen leads to, so it shows here too (BUGS S13). */}
       {s.onboarding?.gates?.length ? (
         <Card>
           <GateList ob={s.onboarding} />
         </Card>
       ) : null}
-      <T muted size={13}>Three steps: choose the agents Foundry works with, pick a project, and start a first feature.</T>
-      <Step n={1} title="Set up your agents" done={!profilesMissing}>
-        {profilesMissing ? <AgentsStep setup={s.setup} /> : <T size={13}>Foundry's agent profiles are set up. Change their models any time in Paseo's settings.</T>}
-        <SetupFindings setup={s.setup} />
-      </Step>
-      <Step n={2} title="Pick a project" done={s.projects.length > 0} locked={profilesMissing}>
-        {profilesMissing ? <T muted size={13}>Finish step 1 first.</T> : cards}
-      </Step>
-      <Step n={3} title="Start a first feature" done={s.features.length > 0} locked={profilesMissing || !s.projects.length}>
-        {s.projects.length && !profilesMissing ? (
-          <>
-            <T size={13}>Open your project and press New feature. Foundry clarifies the idea with you, writes a spec and a plan for your approval, then builds it task by task.</T>
-            <Row wrap>
-              {s.projects.map((p: any) => (
-                <Btn key={p.key} label={`Open ${p.name}`} kind="primary" onPress={() => go(SCREEN.home, { project: p.key })} />
-              ))}
-            </Row>
-          </>
-        ) : (
-          <T muted size={13}>After you pick a project.</T>
-        )}
-      </Step>
-      {/* No skipping step 1: without the agents nothing in Foundry can run (BUGS UX2). */}
-      {profilesMissing ? null : (
-        <Row>
-          <Btn label="Skip the guide" onPress={() => void act.run("onboarding.dismiss_welcome")} />
-        </Row>
-      )}
+      <AgentProfiles setup={s.setup} onCreated={onCreated} />
+      <SetupFindings setup={s.setup} />
     </Page>
   );
 }
 
-function Step({ n, title, done, locked, children }: { n: number; title: string; done: boolean; locked?: boolean; children: React.ReactNode }) {
-  const c = useColors();
-  return (
-    <Card style={{ opacity: locked ? 0.6 : 1 }}>
-      <Row>
-        <T bold style={{ color: done ? c.statusSuccess : c.foreground }}>{done ? "✓" : `${n}.`} {title}</T>
-        {n === 1 && !done ? <Badge label="required" tone="warning" /> : null}
-      </Row>
-      {children}
-    </Card>
-  );
-}
-
 type Harness = { id: string; label: string; status: string; models: { id: string; label: string; isDefault?: boolean }[] };
+/** What the confirmation lists: a role and, when it was just created, what it runs on. */
+type Created = { name: string; id: string; runs?: string };
 
-/** Each missing profile gets a harness and a model from what Paseo has here. Nothing is written until Continue. */
-function AgentsStep({ setup }: { setup: any }) {
+/** Each missing profile gets a harness and a model from what Paseo has here. Nothing is written until Create. */
+function AgentProfiles({ setup, onCreated }: { setup: any; onCreated: (c: Created[]) => void }) {
+  const c = useColors();
   const action = useRpc(actionRpc);
   const act = useAct();
   const h = useQuery({
@@ -331,72 +314,163 @@ function AgentsStep({ setup }: { setup: any }) {
       .filter(Boolean),
   );
   const [picked, setPicked] = useState<Record<string, { harness?: string; model?: string }>>({});
-  if (h.isLoading) return <T muted size={13}>Asking Paseo which agents are available…</T>;
-  if (h.error) return <T size={13}>Couldn't read Paseo's agents: {String(h.error)}</T>;
+  const header = (
+    <Row>
+      <T bold size={15}>Agent profiles</T>
+      <Badge label="required" tone="warning" />
+    </Row>
+  );
+  if (h.isLoading)
+    return (
+      <Card>
+        {header}
+        <T muted size={13}>Asking Paseo which agents are available…</T>
+      </Card>
+    );
+  if (h.error)
+    return (
+      <Card tone="danger">
+        {header}
+        <T size={13}>Couldn't read Paseo's agents: {String(h.error)}</T>
+        <Row>
+          <Btn label="Try again" onPress={() => void h.refetch()} />
+        </Row>
+      </Card>
+    );
   const ready = (h.data ?? []).filter((x) => x.status === "ready");
   if (!ready.length)
     return (
-      <>
+      <Card tone="warning">
+        {header}
         <T size={13}>Paseo reports no ready agent harness on this machine. Install or enable one (Claude Code, Codex, OpenCode or another) in Paseo's settings, then refresh.</T>
         <Row>
           <Btn label="Refresh" onPress={() => void h.refetch()} />
         </Row>
-      </>
+      </Card>
     );
   const choiceFor = (id: string) => {
     const p = picked[id] ?? {};
     const harness = ready.find((x) => x.id === p.harness) ?? ready[0]!;
+    // A picked model only counts on the harness it was picked for.
     const model = harness.models.find((m) => m.id === p.model) ?? harness.models.find((m) => m.isDefault) ?? harness.models[0];
     return { harness, model };
   };
   const roles = PROFILE_ROLES.filter((r) => missing.has(r.id));
-  const complete = roles.every((r) => choiceFor(r.id).model);
+  const noModel = roles.filter((r) => !choiceFor(r.id).model);
+  const first = roles[0];
+  const copyAll = () => {
+    if (!first) return;
+    const { harness, model } = choiceFor(first.id);
+    setPicked(Object.fromEntries(roles.map((r) => [r.id, { harness: harness.id, model: model?.id }])));
+  };
+  const create = async () => {
+    const choices = roles.map((r) => ({ r, ...choiceFor(r.id) }));
+    const res = await act.run("setup.create_profiles", { choices: choices.map(({ r, harness, model }) => ({ role: r.role, harness: harness.id, model: model!.id })) });
+    if (res === null) return;
+    onCreated(PROFILE_ROLES.map((r) => {
+      const c = choices.find((x) => x.r.id === r.id);
+      return { name: r.name, id: r.id, runs: c ? `${c.harness.label} · ${c.model!.label}` : undefined };
+    }));
+  };
   return (
-    <>
-      <T size={13}>Foundry runs four kinds of agent, each as a Paseo agent profile. Choose the harness and model for each. Foundry suggests the harness's default model; models change often, so check it.</T>
+    <Card style={{ gap: 0, padding: 0 }}>
+      <View style={{ padding: 14 }}>{header}</View>
       {PROFILE_ROLES.map((r) => {
+        const head = (
+          <View style={{ flexBasis: 200, flexGrow: 1, gap: 1 }}>
+            <T bold size={14}>{r.name}</T>
+            <T muted size={12}>{r.does}</T>
+            <T muted size={11} mono>{r.id}</T>
+          </View>
+        );
         if (!missing.has(r.id))
           return (
-            <View key={r.id} style={{ gap: 2 }}>
-              <T bold size={13}>{r.name} ✓</T>
-              <T muted size={12}>{r.does} Already set up as {r.id}; change it in Paseo's settings.</T>
-            </View>
+            <RoleRow key={r.id}>
+              {head}
+              <View style={{ flexBasis: 330, flexGrow: 2, gap: 2 }}>
+                <T size={13}>Already set up as {r.id}.</T>
+                <T muted size={12}>Change it in Paseo's settings.</T>
+              </View>
+            </RoleRow>
           );
         const { harness, model } = choiceFor(r.id);
         return (
-          <View key={r.id} style={{ gap: 4, paddingVertical: 4 }}>
-            <T bold size={13}>{r.name}</T>
-            <T muted size={12}>{r.does}</T>
-            <Choice value={harness.id} options={ready.map((x) => ({ value: x.id, label: x.label }))} onChange={(v) => setPicked((o) => ({ ...o, [r.id]: { harness: v } }))} />
+          <RoleRow key={r.id}>
+            {head}
+            <Pick label={`${r.name} harness`} value={harness.id} options={ready.map((x) => ({ value: x.id, label: x.label }))} onChange={(v) => setPicked((o) => ({ ...o, [r.id]: { harness: v } }))} />
             {harness.models.length ? (
-              <Choice
-                value={model?.id ?? ""}
-                options={harness.models.map((m) => ({ value: m.id, label: m.label }))}
+              <Pick
+                label={`${r.name} model`}
+                value={model?.id}
+                options={harness.models.map((m) => ({ value: m.id, label: m.isDefault ? `${m.label} (default)` : m.label }))}
                 onChange={(v) => setPicked((o) => ({ ...o, [r.id]: { harness: harness.id, model: v } }))}
               />
             ) : (
-              <T muted size={12}>Paseo lists no models for {harness.label}.</T>
+              <View style={{ flexBasis: 160, flexGrow: 1 }}>
+                <T size={12} style={{ color: c.statusWarning }}>Paseo lists no models for {harness.label}. Pick another harness, or add a model to {harness.label} in Paseo.</T>
+              </View>
             )}
-          </View>
+          </RoleRow>
         );
       })}
-      <T muted size={12}>Continue adds only these profiles to Paseo's settings, plus a foundry-&lt;harness&gt; provider that hides Paseo's own agent tools from Foundry's agents. Profiles you already have are never changed.</T>
-      <Row>
-        <Btn
-          label={act.pending ? "Saving…" : "Continue"}
-          kind="primary"
-          disabled={!complete || act.pending}
-          onPress={() =>
-            void act.run("setup.create_profiles", {
-              choices: roles.map((r) => {
-                const { harness, model } = choiceFor(r.id);
-                return { role: r.role, harness: harness.id, model: model!.id };
-              }),
-            })
-          }
-        />
-      </Row>
-    </>
+      {roles.length > 1 && first ? <CopyRow name={first.name} onPress={copyAll} /> : null}
+      <Footer>
+        <View style={{ flexBasis: 280, flexGrow: 1, gap: 2 }}>
+          {noModel.length ? (
+            <T size={12} style={{ color: c.statusWarning }}>Pick a model for {noModel.map((r) => r.name).join(", ")} to continue.</T>
+          ) : (
+            <T muted size={12}>Creates the missing profiles in Paseo, plus a foundry-&lt;harness&gt; provider that hides Paseo's own agent tools from Foundry's agents. Profiles you already have are never changed.</T>
+          )}
+        </View>
+        <Btn label={act.pending ? "Creating profiles…" : "Create agent profiles"} kind="primary" disabled={!!noModel.length || act.pending} onPress={() => void create()} />
+      </Footer>
+    </Card>
+  );
+}
+
+function RoleRow({ children }: { children: React.ReactNode }) {
+  const c = useColors();
+  return <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderTopWidth: 1, borderColor: c.border }}>{children}</View>;
+}
+
+function CopyRow({ name, onPress }: { name: string; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderColor: c.border }}>
+      <T muted size={13}>Want one setup everywhere?</T>
+      <Btn label={`Copy ${name}'s choice to all roles`} onPress={onPress} />
+    </View>
+  );
+}
+
+function Footer({ children }: { children: React.ReactNode }) {
+  const c = useColors();
+  return <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, padding: 14, borderTopWidth: 1, borderColor: c.border, backgroundColor: c.surface0, borderBottomLeftRadius: 8, borderBottomRightRadius: 8 }}>{children}</View>;
+}
+
+/** Right after the profiles are created: what each role runs on, and the way on to the projects. */
+function ProfilesCreated({ created, onDone }: { created: Created[]; onDone: () => void }) {
+  const c = useColors();
+  return (
+    <Page crumbs={[{ label: "Foundry" }]}>
+      <Card style={{ gap: 0, padding: 0 }}>
+        <View style={{ padding: 14, gap: 2 }}>
+          <T bold size={16} style={{ color: c.statusSuccess }}>✓ Foundry's agent profiles are set up</T>
+          <T muted size={13}>Change their models any time in Paseo's settings.</T>
+        </View>
+        {created.map((r) => (
+          <RoleRow key={r.id}>
+            <T bold size={14} style={{ flexBasis: 140 }}>{r.name}</T>
+            <T size={13} style={{ flexGrow: 1, flexBasis: 160 }}>{r.runs ?? "Already set up"}</T>
+            <T muted size={12} mono>{r.id}</T>
+          </RoleRow>
+        ))}
+        <Footer>
+          <T size={13} style={{ flexGrow: 1, flexBasis: 240 }}>Foundry is ready. Open any Paseo project to plan and build features in it.</T>
+          <Btn label="Go to projects" kind="primary" onPress={onDone} />
+        </Footer>
+      </Card>
+    </Page>
   );
 }
 
@@ -486,32 +560,35 @@ const projectStats = (s: State, id: number) => {
   };
 };
 
-function ProjectCard({ projectRef, s }: { projectRef: ProjectRef; s: State }) {
+/** A Paseo project: one used with Foundry opens its home; any other asks before Foundry starts work in it. */
+function ProjectCard({ projectRef, f, s }: { projectRef: ProjectRef; f: any; s: State }) {
   const p = useProject(projectRef);
   const act = useAct();
   const [confirming, setConfirming] = useState(false);
-  const match = useRootMatch(p ? [p.rootPath] : [], s);
   if (!p) return null;
-  const id = match?.[p.rootPath];
-  const f = s.projects.find((x: any) => (id !== undefined ? x.id === id : x.repo === p.rootPath));
   const adopt = async () => {
     const r = await act.run("project.adopt", { repo: p.rootPath, name: p.displayName, acknowledged: true });
     if (r?.key) go(SCREEN.home, { project: r.key });
   };
   const st = f ? projectStats(s, f.id) : null;
-  return (
-    <Card onPress={confirming ? undefined : () => (f ? go(SCREEN.home, { project: f.key }) : setConfirming(true))} style={{ width: 300 }}>
-      <Row wrap>
-        <T bold>{p.displayName}</T>
-        {f ? <Badge label={f.key} tone="info" /> : null}
-      </Row>
-      <T muted size={12} mono>{p.rootPath}</T>
-      {st ? (
+  const box = { flexBasis: 300, flexGrow: 1, maxWidth: 520 } as const;
+  if (f && st)
+    return (
+      <Card onPress={() => go(SCREEN.home, { project: f.key })} style={box}>
         <Row wrap>
-          <T size={13}>{st.inProgress} in progress · {st.pending} pending · {st.done} done</T>
+          <T bold size={15}>{p.displayName}</T>
+          <Badge label={f.key} tone="info" />
           {st.waiting ? <Badge label={`${st.waiting} waiting on you`} tone="warning" /> : null}
         </Row>
-      ) : confirming ? (
+        <T muted size={12} mono>{p.rootPath}</T>
+        <T size={13}>{st.inProgress} in progress · {st.pending} pending · {st.done} done</T>
+      </Card>
+    );
+  return (
+    <Card style={box}>
+      <T bold size={15}>{p.displayName}</T>
+      <T muted size={12} mono>{p.rootPath}</T>
+      {confirming ? (
         <>
           <T size={13}>
             Foundry's agents will work in this repo in their own Paseo workspaces, each on its own branch: one per feature, one per task, and
@@ -522,24 +599,26 @@ function ProjectCard({ projectRef, s }: { projectRef: ProjectRef; s: State }) {
             your base branch locally once you say so. You can change how each project ships on its page.
           </T>
           <Row wrap>
-            <Btn label={act.pending ? "Setting up…" : "Start using Foundry here"} kind="primary" disabled={act.pending} onPress={() => void adopt()} />
+            <Btn label={act.pending ? "Setting up…" : "Yes, start here"} kind="primary" disabled={act.pending} onPress={() => void adopt()} />
             <Btn label="Cancel" onPress={() => setConfirming(false)} />
           </Row>
         </>
       ) : (
-        <T muted size={13}>Not used with Foundry yet. Tap to start.</T>
+        <Row>
+          <Btn label="Start using Foundry here" onPress={() => setConfirming(true)} />
+        </Row>
       )}
     </Card>
   );
 }
 
 /** Which Foundry project each Paseo root path is, compared by realpath on the server. */
-function useRootMatch(roots: string[], s: State): Record<string, number | null> | undefined {
+function useRootMatch(roots: string[], s: State | undefined): Record<string, number | null> | undefined {
   const action = useRpc(actionRpc);
   const key = [...roots].sort();
   return useQuery({
-    queryKey: ["foundry-root-match", key, s.projects.map((p: any) => `${p.id}:${p.repo}`).join(",")],
-    enabled: roots.length > 0,
+    queryKey: ["foundry-root-match", key, (s?.projects ?? []).map((p: any) => `${p.id}:${p.repo}`).join(",")],
+    enabled: roots.length > 0 && !!s,
     staleTime: 30_000,
     queryFn: () => action({ action: "project.match_roots", args: { roots: key } }) as Promise<Record<string, number | null>>,
   }).data;

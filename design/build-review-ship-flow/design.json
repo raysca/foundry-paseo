@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "title": "Build, review and ship flow",
+  "kind": "prototype",
+  "description": "Loop 2 and beyond: tasks running through their loop, a human sign-off, reviewing a task (two layout variants), Verify and Ship, and the project manager's cards when something fails. Complements the onboarding and create-feature designs.",
+  "artboards": [
+    {
+      "id": "feature-building",
+      "title": "1 Feature: building",
+      "file": "feature-building.html",
+      "width": 1100,
+      "height": 860
+    },
+    {
+      "id": "signoff",
+      "title": "2 Task: needs your sign-off",
+      "file": "signoff.html",
+      "width": 1100,
+      "height": 900
+    },
+    {
+      "id": "review-a",
+      "title": "3 Task review A: sticky decision bar",
+      "file": "review-a.html",
+      "width": 1100,
+      "height": 1000,
+      "group": "Task review"
+    },
+    {
+      "id": "review-b",
+      "title": "3 Task review B: decision rail",
+      "file": "review-b.html",
+      "width": 1100,
+      "height": 1000,
+      "group": "Task review"
+    },
+    {
+      "id": "review-phone",
+      "title": "3 Task review (phone)",
+      "file": "review-phone.html",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "id": "verify-ship",
+      "title": "4 Verify and ship",
+      "file": "verify-ship.html",
+      "width": 1100,
+      "height": 900
+    },
+    {
+      "id": "failed-pm",
+      "title": "5 Failed task and PM card",
+      "file": "failed-pm.html",
+      "width": 1100,
+      "height": 900
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "title": "Welcome and projects",
+  "kind": "prototype",
+  "description": "Foundry's first screen beyond the welcome layouts already in onboarding-and-notices: the projects list (two variants), adopting a project, agents-step states, the phone welcome, and empty and blocked states. Follows ux/01-welcome-and-projects.md.",
+  "artboards": [
+    {
+      "id": "projects-grid",
+      "title": "1 Projects A: card grid",
+      "file": "projects-grid.html",
+      "width": 1100,
+      "height": 820,
+      "group": "Projects list"
+    },
+    {
+      "id": "projects-inbox",
+      "title": "1 Projects B: waiting-on-you first",
+      "file": "projects-inbox.html",
+      "width": 1100,
+      "height": 820,
+      "group": "Projects list"
+    },
+    {
+      "id": "adopt",
+      "title": "2 Adopt a project",
+      "file": "adopt.html",
+      "width": 1100,
+      "height": 700
+    },
+    {
+      "id": "agent-states",
+      "title": "3 Agents step: states",
+      "file": "agent-states.html",
+      "width": 1100,
+      "height": 1000
+    },
+    {
+      "id": "welcome-phone",
+      "title": "4 Welcome (phone)",
+      "file": "welcome-phone.html",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "id": "blocked",
+      "title": "5 Empty and blocked states",
+      "file": "blocked.html",
+      "width": 1100,
+      "height": 900
+    }
+  ]
+}

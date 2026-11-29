@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "title": "Create feature flow",
+  "kind": "prototype",
+  "description": "From idea to approved tasks: define the feature, comment on and approve the spec, move to the plan, comment on and approve it, then generate and approve tasks. Approvals are bound to the SHA they were read at.",
+  "artboards": [
+    {
+      "id": "define",
+      "title": "1 Define the feature",
+      "file": "define.html",
+      "width": 1100,
+      "height": 820
+    },
+    {
+      "id": "spec-margin",
+      "title": "2 Spec review A: margin comments",
+      "file": "spec-margin.html",
+      "width": 1100,
+      "height": 900,
+      "group": "Spec review"
+    },
+    {
+      "id": "spec-panel",
+      "title": "2 Spec review B: comments panel",
+      "file": "spec-panel.html",
+      "width": 1100,
+      "height": 900,
+      "group": "Spec review"
+    },
+    {
+      "id": "spec-approve",
+      "title": "3 Approve spec",
+      "file": "spec-approve.html",
+      "width": 1100,
+      "height": 820
+    },
+    {
+      "id": "plan-drafting",
+      "title": "4 Moving to plan",
+      "file": "plan-drafting.html",
+      "width": 1100,
+      "height": 820
+    },
+    {
+      "id": "plan-review",
+      "title": "5 Comment on plan",
+      "file": "plan-review.html",
+      "width": 1100,
+      "height": 900
+    },
+    {
+      "id": "plan-approve",
+      "title": "6 Approve plan, generate tasks",
+      "file": "plan-approve.html",
+      "width": 1100,
+      "height": 820
+    },
+    {
+      "id": "tasks-approve",
+      "title": "7 Approve tasks",
+      "file": "tasks-approve.html",
+      "width": 1100,
+      "height": 900
+    }
+  ]
+}

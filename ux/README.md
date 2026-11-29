@@ -85,9 +85,9 @@ Use these words in the UI; they are the names users see in copy, badges and erro
 ## Main journeys
 
 ### A. First run
-Sidebar "Foundry" → Welcome guide → **1. Set up your agents** (pick harness and model for Builder,
-Reviewer, Planner, Project manager → Continue) → **2. Pick a project** (tap a project card → read what
-Foundry will do → "Start using Foundry here") → **3. Start a first feature** ("Open <project>").
+Sidebar "Foundry" → Welcome: **Create agent profiles** (pick harness and model for Builder, Reviewer,
+Planner, Project manager) → "Go to projects" → Projects list (Not used yet → "Start using Foundry here" →
+read what Foundry will do → "Yes, start here").
 Screens: [01](01-welcome-and-projects.md) → [02](02-project-home.md).
 
 ### B. Plan a feature (loop 1)
@@ -135,7 +135,7 @@ questions") opens the right screen directly: the task, the feature, or the PM ch
 Paseo sidebar: "Foundry" row (badge = items waiting on you)
 │
 └─ Foundry home (screen id `foundry`, no params)
-   ├─ Welcome guide            (until agents are set up / first feature started)
+   ├─ Welcome                  (until every agent profile exists)
    └─ Projects list
       ├─ Project card ──────────────► Project home (`foundry`, project=KEY)
       └─ Other Foundry projects ───►  Project home
