@@ -21,31 +21,39 @@ also posts failed and flagged tasks to an **Updates** thread, where the PM propo
 ## Layout
 
 1. Breadcrumb `Foundry › Project › Project manager`.
-2. **Thread bar** (wrapping row): toggles for each thread (Main, Updates, then any you started), a small
-   "new thread" field and **Start thread**. An inline error under it for a bad name ("Use lower case
-   letters, digits and dashes…", or "updates" is reserved).
-3. In Updates: "Foundry posts failed and flagged tasks here, and the project manager proposes what to do."
-4. When the list is capped: "Showing the newest N messages of this thread."
-5. **Messages**, oldest first:
-   - yours right-aligned, others left-aligned, max 85% wide;
-   - a small header "You · 28 Nov, 14:05", "Project manager · …" or "Foundry · …";
-   - a bubble (yours plain text on surface 2; theirs rendered markdown on surface 1);
-   - an **action card** under a message that proposed one.
-6. **Busy line:** "The project manager is replying… since 14:05", or a warning card when it waits for a
-   permission in Paseo ("Open its agent in Paseo to allow or deny it").
-7. **Retry** (primary) when the PM didn't answer the last message.
-8. **Composer card** (not in Updates): "About <feature>, SHT-3" when opened with context, a multiline
-   field ("Ask about progress, or ask it to reprioritise, retry or cancel a task") and **Send** (primary).
+2. **Header:** "Project manager" (24 px bold) and, when cards wait, a warning badge "2 cards wait for you".
+3. **Threads:** on a desktop a 200 px column on the left ("THREADS", one row per thread: Main, Updates,
+   then any you started in mono; the open one highlighted; a warning count of cards waiting in it),
+   then **+ New thread**. On a phone the threads are a wrapping row of chips with **+ New thread** at
+   its end. **+ New thread** opens a "new thread" field with **Start thread** and **Cancel**, and an
+   inline error for a bad name ("Use lower case letters, digits and dashes…", or "updates" is reserved).
+4. The open thread, to the right (below on a phone):
+   - In Updates: "Foundry posts failed and flagged tasks here, and the project manager proposes what to
+     do. You can't write in this thread; ask in Main."
+   - When the list is capped: "Showing the newest N messages of this thread."
+   - **Messages**, oldest first: yours right-aligned, others left-aligned, max 85% wide; a small header
+     "You · 28 Nov, 14:05", "Project manager · …" or "Foundry · …"; a bubble (yours plain text on
+     surface 2; theirs rendered markdown on surface 1); an **action card** under a message that
+     proposed one.
+   - **Busy line:** "The project manager is replying… since 14:05", or a warning card "The project
+     manager is waiting for a permission" ("Open its agent in Paseo to allow or deny it").
+   - **Retry** (primary) when the PM didn't answer the last message.
+   - **Composer card** (not in Updates): an "About <feature>, SHT-3" chip with × to drop the context
+     when opened with one, a multiline field ("Ask about progress, or ask it to reprioritise, retry or
+     cancel a task") and **Send** (primary, right).
 
 The page scrolls to the newest message when it opens and follows new messages.
 
 ## Action card
 
-- "Card" with a status badge: proposed (warning), applied/accepted (success), rejected (muted), and
+- Title "Proposed change" (or "Proposed changes" for several) with a badge: "waiting for you"
+  (warning, and the card gets a warning border), applied/accepted (success), rejected (muted), and
   "by you" / "by pm" once decided.
-- One bullet per action: "Set SHT-3 to priority 1", "Retry SHT-4", "Cancel SHT-5", with a reason.
-- The card's reason (muted), then warnings as "⚠" lines (e.g. what else is affected).
-- While proposed: **Yes, apply** (primary) and **No**.
+- One row per action, numbered when there are several: "Set SHT-3 to priority 1", "Retry SHT-4",
+  "Cancel SHT-5", with its reason under it.
+- The card's reason (muted), then warnings as "⚠" rows in the warning colour (e.g. what else is affected).
+- While proposed, right-aligned: **No** and **Yes, apply** (primary; "Yes, apply both" for two actions,
+  "Yes, apply all N" for more).
 
 ## States
 
@@ -67,6 +75,6 @@ Opening a thread marks it read (this clears its share of the sidebar badge).
 
 ## Desktop and phone
 
-- Desktop: bubbles are at most 85% of the 1100 px column, so long PM answers are wide.
-- Phone: the thread bar wraps (toggles, field and button over two or three lines). The composer is at
-  the bottom of the scroll, not pinned above the keyboard.
+- Desktop: threads in a column on the left, the conversation beside it.
+- Phone: threads as a row of chips above the conversation. The composer is at the bottom of the
+  scroll, not pinned above the keyboard.
