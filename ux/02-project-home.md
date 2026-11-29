@@ -79,14 +79,17 @@ in Build, Verify or Ship (or with an open spec change once it has tasks), **Comp
 
 ## New feature form
 
-Alone on the page, opened by **New feature** (header or empty state):
+Opened by **New feature** (header or empty state). On a desktop it is a 620 px dialog over the project
+home (dimmed backdrop; a tap outside, **×** or **Cancel** closes it); on a phone (under 700 px) a
+full-screen sheet with **Cancel** top-left, "New feature" centred and **Create feature** full width at
+the bottom.
 
-- Title "New feature" and "The first line is the title."
-- A multiline field (placeholder "Shout mode / Let the CLI print its input in upper case.").
-- **▸ Options · Standard flow · one round of questions**, folded. Open: **Flow** Standard · Quick, with
-  one line under it on what the picked one means ("You approve the spec, the plan and the task list one
-  by one." / "One approval for the spec, plan and task list together."), and **Questions before the spec**
-  None · One round · Up to two rounds (the last only in Standard).
+- Title "New feature" and "The first line is the title. The project manager can ask you Clarify
+  questions before it writes the spec." (on a phone only "The first line is the title.", under the field).
+- **Describe it**: a multiline field (placeholder "Shout mode / Let the CLI print its input in upper case.").
+- **Flow**: two radio cards, **Standard** ("Approve the spec, plan and task list one by one") and
+  **Quick** ("One approval for all three").
+- **Clarify questions**: None · One round · Up to two rounds ("Two rounds" on a phone), always all three.
 - **Cancel** and **Create feature** (primary, disabled until text is entered; "Creating…" while running).
 
 Create opens the new feature's page.

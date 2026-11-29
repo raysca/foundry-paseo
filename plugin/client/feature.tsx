@@ -7,13 +7,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { actionRpc } from "../shared/rpc";
 import { PmTarget, Screen } from "./pm";
-import { Pressable, Text, View } from "react-native";
-import { type Answer, AnswerInput, answerText, phaseText, queryError, Badge, Btn, ConfirmBtn, Failed, Card, Choice, DiffLines, Empty, Field, go, LoopPick, Page, parseJson, Progress, Row, SCREEN, Section, short, STATUS_TONE, T, useAct, useColors, useFoundry, usable, type State, SupervisionBadges } from "./kit";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { type Answer, AnswerInput, answerText, phaseText, queryError, Badge, Btn, ConfirmBtn, Failed, Card, Choice, DiffLines, Empty, Field, go, LoopPick, Page, parseJson, Progress, Row, SCREEN, Section, short, STATUS_TONE, T, useAct, when, plural, useColors, useFoundry, usable, type State, SupervisionBadges } from "./kit";
 
 export function FeatureScreen(props: PluginScreenProps) {
   return (
     <Screen theme={props.theme}>
-      <Feature id={Number(props.params.id)} />
+      <Feature id={Number(props.params.id)} openAgent={props.navigation ? (agentId) => props.navigation!.openAgent({ agentId }) : undefined} />
     </Screen>
   );
 }
@@ -22,7 +22,7 @@ type DocKind = "spec" | "plan" | "tasks";
 const STAGES = ["clarify", "spec", "plan", "tasks", "build", "verify", "ship", "done"];
 const STAGE_NAME: Record<string, string> = { clarify: "Clarify", spec: "Spec", plan: "Plan", tasks: "Task list", build: "Build", verify: "Verify", ship: "Ship", done: "Done" };
 
-function Feature({ id }: { id: number }) {
+function Feature({ id, openAgent }: { id: number; openAgent?: (agentId: string) => void }) {
   const { s, blocked } = usable(useFoundry());
   if (!s) return blocked ?? <Loading />;
   const f = s.features.find((x) => x.id === id);
@@ -34,6 +34,7 @@ function Feature({ id }: { id: number }) {
     <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: p.name, onPress: () => go(SCREEN.home, { project: p.key }) }, { label: f.title }]}>
       <PmTarget project={p.key} feature={String(f.id)} />
       <Header s={s} f={f} row={row} projectKey={p.key} />
+      <Working f={f} phase={row?.phase} asking={s.questions.some((x) => x.feature_id === f.id && !x.issue_key)} openAgent={openAgent} />
       <SpecChange s={s} f={f} />
       {/* The stage's work in the main column; what it rests on beside it (stacked on a phone). */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
@@ -77,15 +78,50 @@ function NextForYou({ s, f }: { s: State; f: any }) {
   );
 }
 
-/** What you asked for, while there is no spec to read it in yet. */
+const GRILL_NAME: Record<string, string> = { none: "None", light: "One round", normal: "Up to two rounds" };
+
+/** What you asked for and how, while there is no spec to read it in yet. */
 function YourRequest({ f }: { f: any }) {
+  const c = useColors();
   if (!["clarify", "spec"].includes(f.stage) || !f.idea) return null;
+  const facts: [string, string][] = [
+    ["Flow", f.flow === "quick" ? "Quick" : "Standard"],
+    ["Questions", GRILL_NAME[f.grill ?? "light"] ?? "One round"],
+    ...(f.stage === "clarify" ? [["Next", "The project manager writes spec.md"] as [string, string]] : []),
+  ];
   return (
     <Section title="Your request">
-      <Card>
+      <Card style={{ gap: 10 }}>
         <T size={13}>{f.idea}</T>
+        <View style={{ gap: 4, borderTopWidth: 1, borderColor: c.border, paddingTop: 10 }}>
+          {facts.map(([k, v]) => (
+            <View key={k} style={{ flexDirection: "row", gap: 8 }}>
+              <T muted size={13} style={{ flex: 1 }}>{k}</T>
+              <T size={13}>{v}</T>
+            </View>
+          ))}
+        </View>
       </Card>
     </Section>
+  );
+}
+
+/** While a planning turn runs: what it is doing, since when, and a way to watch it. */
+function Working({ f, phase, asking, openAgent }: { f: any; phase: any; asking: boolean; openAgent?: (agentId: string) => void }) {
+  const c = useColors();
+  // Its questions waiting on you say more than a spinner.
+  if (phase?.state !== "drafting" || asking) return null;
+  const what = `The project manager is writing ${phase.doc ? `${phase.doc}.md` : "the docs"}`;
+  const then = f.stage === "clarify" && f.grill !== "none" ? "it may ask you Clarify questions first" : "approval opens when its turn ends";
+  return (
+    <View accessibilityRole="summary" accessibilityLiveRegion="polite" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, padding: 14, borderRadius: 8, borderWidth: 1, borderColor: c.accent, backgroundColor: c.surface1 }}>
+      <ActivityIndicator size="small" color={c.accent} />
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, gap: 2 }}>
+        <T bold>{what}</T>
+        <T muted size={12}>Since {when(phase.since, "time")} · {then} · this view updates by itself</T>
+      </View>
+      {openAgent && f.planner_agent_id ? <Btn label="Watch it in Paseo" onPress={() => openAgent(f.planner_agent_id)} /> : null}
+    </View>
   );
 }
 
@@ -187,7 +223,6 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
             {f.round > 1 ? <Badge label={`reopened · round ${f.round}`} tone="muted" /> : null}
             {f.spec_change_open ? <Badge label="spec changed" tone="warning" /> : null}
             {f.status !== "active" ? <Badge label={f.status} tone="warning" /> : null}
-            {f.planning_busy ? <Badge label="project manager is working" tone="info" /> : null}
           </Row>
         </View>
         <Row wrap>
@@ -203,8 +238,6 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
         </Row>
       ) : null}
       <Stages stage={f.stage} />
-      {/* Only while the project manager writes: what waits on you has its own card or button below. */}
-      {row?.phase?.state === "drafting" ? <T size={13}>{phaseText(row.phase)}</T> : null}
       {f.planning_error ? (
         <Card tone="danger">
           <T>{f.planning_error}</T>
@@ -253,19 +286,31 @@ function Questions({ s, f }: { s: State; f: any }) {
   const open = s.questions.filter((x) => x.feature_id === f.id && !x.issue_key);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   if (!open.length) return null;
+  const keyOf = (x: any) => x.qkey ?? String(x.id);
+  const answered = open.filter((x) => answerText(answers[keyOf(x)] ?? {})).length;
+  const defaulted = open.filter((x) => !answerText(answers[keyOf(x)] ?? {}) && x.recommended).length;
+  const tally = [`${answered} answered`, ...(defaulted ? [`${defaulted} take${defaulted === 1 ? "s" : ""} the recommendation`] : [])].join(" · ");
   return (
-    <Section title={`Clarify: ${open.length} question${open.length === 1 ? "" : "s"}`}>
-      {open.map((x) => {
-        const k = x.qkey ?? String(x.id);
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 10, rowGap: 2 }}>
+        <T bold size={17}>The project manager has {plural(open.length, "question")}</T>
+        <T muted size={13}>Answer what you can. Blank answers take the recommendation.</T>
+      </View>
+      {open.map((x, n) => {
+        const k = keyOf(x);
         const choices = parseJson<string[]>(x.choices, []);
         return (
-          <Card key={x.id}>
-            <T bold>{x.text}</T>
+          <Card key={x.id} style={{ gap: 10, padding: 16 }}>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <T muted mono size={12} style={{ marginTop: 2 }}>{n + 1}</T>
+              <T bold style={{ flex: 1 }}>{x.text}</T>
+            </View>
             <AnswerInput choices={choices} value={answers[k]} onChange={(v) => setAnswers((a) => ({ ...a, [k]: v }))} placeholder={x.recommended ? `Leave blank for the recommendation: ${x.recommended}` : "Your answer"} />
           </Card>
         );
       })}
-      <Row>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <T muted size={12} style={{ flex: 1 }}>{tally}</T>
         <Btn
           label="Send answers"
           kind="primary"
@@ -274,8 +319,8 @@ function Questions({ s, f }: { s: State; f: any }) {
             if (await act.run("feature.answer", { id: f.id, answers: Object.fromEntries(Object.entries(answers).map(([k, v]) => [k, answerText(v)]).filter(([, v]) => v)) })) setAnswers({});
           }}
         />
-      </Row>
-    </Section>
+      </View>
+    </View>
   );
 }
 
@@ -342,12 +387,14 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
   // The Quick flow is approved once, at the task list, naming the spec and plan SHAs shown here too.
   const quick = f.flow === "quick" && !["build", "verify", "ship", "done"].includes(f.stage);
   const docOf = (k: DocKind) => s.docs.find((x) => x.feature_id === f.id && x.kind === k);
-  const canApprove = d.status === "in_review" && !f.planning_busy && (kind !== "tasks" || (proposal && proposal.tasks_sha)) && (!quick || kind === "tasks");
+  const phase = (s.overview.rows as any[]).find((r) => r.id === f.id)?.phase;
+  // A planning turn is running for this feature (the server has no planning_busy flag).
+  const busy = phase?.state === "drafting";
+  const canApprove = d.status === "in_review" && !busy && (kind !== "tasks" || (proposal && proposal.tasks_sha)) && (!quick || kind === "tasks");
   // No SHA on the button: the approval still names the revision shown and is refused if it moved.
   const approveLabel = quick ? "Approve spec, plan and tasks" : `Approve ${kind === "tasks" ? "the task list" : `the ${kind}`}`;
   const [more, setMore] = useState(false);
   // While the project manager rewrites this doc, say so over it: what you read is about to change (BUGS UX12).
-  const phase = (s.overview.rows as any[]).find((r) => r.id === f.id)?.phase;
   const revising = phase?.state === "drafting" && (phase.doc === kind || phase.doc == null);
   return (
     <Card>
@@ -460,7 +507,7 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
             <Btn
               label="Edit"
               // Not while the project manager is writing this feature's docs: wait for its revision.
-              disabled={!!f.planning_busy}
+              disabled={busy}
               onPress={() => {
                 setText(data.text);
                 setEditBase(data.sha);
@@ -477,7 +524,7 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
           <Btn label="Back to the doc" onPress={() => setMode("read")} />
         </Row>
       ) : null}
-      {f.planning_busy && d.status === "in_review" ? <T muted size={12}>The project manager is still working; approval opens when its turn ends.</T> : null}
+      {busy && d.status === "in_review" ? <T muted size={12}>The project manager is still working; approval opens when its turn ends.</T> : null}
     </Card>
   );
 }

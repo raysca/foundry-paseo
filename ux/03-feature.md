@@ -43,9 +43,11 @@ column and a narrower aside (they stack on a phone, aside below).
 No card: the page's own header.
 
 - Title (24 px bold) with badges: "quick flow", "reopened · round 2", "spec
-  changed" (warning), status when not active (warning), "project manager is working" (info).
-- Phase line only while the project manager writes: "The project manager is writing plan.md, since
-  14:05". What waits on you has its own card or button.
+  changed" (warning), status when not active (warning).
+- **Working card**, only while a planning turn runs and no Clarify question waits on you: a spinner,
+  "The project manager is writing spec.md" and "Since 14:05 · approval opens when its turn ends · this
+  view updates by itself" (in Clarify: "it may ask you Clarify questions first"), and **Watch it in
+  Paseo** (opens the planner's agent). Approve and Edit stay disabled while it runs.
 - **Stage track**: a dot per stage (filled done, ringed current, hollow ahead), wrapping as needed.
   It is the only place the stage shows.
 - **Planning failed** (danger card): the error and **Retry the planning turn**.
@@ -66,17 +68,22 @@ below). **Discard the change**.
 
 ### 3. Clarify
 
-Section "Clarify: 3 questions". One card per question: the question (bold), then an answer input:
+Heading "The project manager has 3 questions" with "Answer what you can. Blank answers take the
+recommendation." One card per question: its number (mono, muted) and the question (bold), then an
+answer input:
 
 - if the planner offered choices: "Pick one" toggles, then "Or say more" and a text field (text wins
   over the pick);
 - the placeholder offers the recommendation: "Leave blank for the recommendation: <x>".
 
-One **Send answers** (primary) button for all of them.
+One **Send answers** (primary) button for all of them, with a tally beside it: "2 answered · 1 takes
+the recommendation".
 
 ### Your request
 
-In Clarify and Spec, in the aside: the idea as you wrote it.
+In Clarify and Spec, in the aside: the idea as you wrote it, then **Flow** (Standard/Quick),
+**Questions** (None/One round/Up to two rounds) and, in Clarify, **Next** "The project manager writes
+spec.md".
 
 ### Next for you
 
