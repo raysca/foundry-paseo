@@ -72,7 +72,8 @@ require("fs").mkdirSync(OUT, { recursive: true });
     await p.getByRole("button", { name: "Publish", exact: true }).locator("visible=true").last().click();
     await see("Commit there"); await press("Commit there");
     await see("Published strict v1"); await press("Done");
-    await see("History (1)"); await shot("strict-published");
+    // One version has no History card: the version line says it was published.
+    await see("0 tasks on this version"); await shot("strict-published");
   } catch (e) {
     console.log("FAILED", e.message);
     await shot("failed");
