@@ -24,9 +24,11 @@ require("fs").mkdirSync(OUT, { recursive: true });
     await press("Project settings");
     await press("Manage loops");
     await see("duplicate one to make your own");
+    await shot("library");
     // Project loops come first: "careful" is the only one. Its card opens it.
     await p.getByText("careful", { exact: true }).locator("visible=true").first().click();
     await see("History");
+    await shot("loop-page");
     await press("Edit");
     await see("· saved");
     await shot("editor");
