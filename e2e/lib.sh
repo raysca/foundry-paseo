@@ -38,7 +38,8 @@ fresh_work() {
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 fstate() { node "$ROOT/plugin/bin/foundry.mjs" state; }
 fsetup() { node "$ROOT/plugin/bin/foundry.mjs" setup; }
-fact() { node "$ROOT/plugin/bin/foundry.mjs" act "$1" "${2:-{\}}"; }
+# No "${2:-{\}}" default: bash 3.2 (macOS) keeps the backslash and sends {\}, which isn't JSON.
+fact() { local args="${2:-}"; [ -n "$args" ] || args='{}'; node "$ROOT/plugin/bin/foundry.mjs" act "$1" "$args"; }
 # q 'python expression using d (the state)'
 q() { fstate | python3 -c "import json,sys;d=json.load(sys.stdin);$1"; }
 wait_for() {
