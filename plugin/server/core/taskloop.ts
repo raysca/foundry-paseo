@@ -1403,6 +1403,16 @@ export class TaskLoop {
         for (const id of [a.builder_agent_id, a.reviewer_agent_id]) if (id) stop.push(id);
       }
       this.store.setIssueStatus(key, "Cancelled", actor);
+      // A Cancelled task never becomes Done, so tasks waiting on it would wait for good and the feature
+      // would never reach Verify. The dependency is dropped, recorded on each dependent (BUGS SV6).
+      for (const d of this.store.dependents(key)) {
+        const dep = this.store.issue(d.issue_key)!;
+        if (["Done", "Cancelled"].includes(dep.status)) continue;
+        this.store.run("DELETE FROM issue_deps WHERE issue_key=? AND depends_on=?", d.issue_key, key);
+        this.store.event("dependency_dropped", { actor, issue: d.issue_key, detail: { depends_on: key, why: "cancelled" } });
+        // Its last unmet dependency removed, a Backlog task moves to Ready (spec: dependencies).
+        if (dep.status === "Backlog" && !this.unmetDeps(dep.key).length) this.store.setIssueStatus(dep.key, "Ready", "system", null, { why: "dependency cancelled", cancelled: key });
+      }
     });
     return stop;
   }
