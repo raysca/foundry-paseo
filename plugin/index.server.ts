@@ -9,6 +9,7 @@ import { Store, backupsNewestFirst } from "./server/core/store";
 import { Foundry, deleteOwnData } from "./server/core/foundry";
 import { attention, featuresOverview } from "./server/core/overview";
 import { adoptRepo, matchRoots } from "./server/core/projects";
+import { ADD_CHECKS_TITLE, paseoScripts, suggestChecks, withSuggested } from "./server/core/checks";
 import { FoundryError } from "./server/core/model";
 import { PaseoAdapter, type AdapterConfig } from "./server/adapter/paseo";
 import { buildTools } from "./server/adapter/tools";
@@ -199,6 +200,37 @@ export default function contribute(server: PluginServerContext) {
         case "chat.mark_read":
           store.markChatRead(pid(), String(args.thread ?? "main"));
           return { ok: true };
+        case "project.checks": {
+          // Whether any check runs in this project, and what Foundry would suggest if none does.
+          const proj = store.project(pid())!;
+          const scripts = await paseoScripts(proj.repo, proj.base_ref);
+          const { detected, suggested } = scripts.length ? { detected: [], suggested: [] } : await suggestChecks(proj.repo, proj.base_ref);
+          const task = store.get<{ key: string; status: string }>(
+            "SELECT key, status FROM issues WHERE project_id=? AND origin='quick' AND title=? AND status NOT IN ('Done','Cancelled') ORDER BY key DESC LIMIT 1",
+            proj.id,
+            ADD_CHECKS_TITLE,
+          );
+          return { scripts: scripts.map((x) => x.name), detected, suggested, task: task ?? null };
+        }
+        case "project.add_checks": {
+          const proj = store.project(pid())!;
+          if ((await paseoScripts(proj.repo, proj.base_ref)).length) throw new FoundryError("CHECKS_PRESENT", `paseo.json on ${proj.base_ref} already has check scripts.`);
+          const { suggested } = await suggestChecks(proj.repo, proj.base_ref);
+          if (!suggested.length) throw new FoundryError("NO_SUGGESTION", "Foundry found no toolchain it knows on base (Cargo.toml, package.json, go.mod, pyproject.toml). Add check scripts to paseo.json yourself.");
+          const json = await withSuggested(proj.repo, proj.base_ref, suggested);
+          return foundry.quick.create({
+            projectId: proj.id,
+            title: ADD_CHECKS_TITLE,
+            description: [
+              `Write paseo.json at the repository root so Foundry's check steps run the project's gates. It should be exactly this (anything already in paseo.json is kept):`,
+              "```json",
+              json,
+              "```",
+              "Run each script's command once. If one fails because of a problem already in the code, don't change the code: keep the script and say which one fails and why in your final message, so the developer can decide.",
+            ].join("\n"),
+            start: true,
+          });
+        }
         case "project.match_roots":
           return matchRoots(store, Array.isArray(args.roots) ? args.roots.map(String) : []);
         case "onboarding.dismiss_welcome":

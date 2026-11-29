@@ -48,6 +48,7 @@ function Home({ projectKey }: { projectKey?: string }) {
         <Btn label={proposedCards ? `Project manager (${proposedCards} card${proposedCards === 1 ? "" : "s"})` : "Project manager"} onPress={() => go(SCREEN.chat, { project: project.key })} />
       </Row>
       <AutostartPaused paused={s.autostart_paused} />
+      <NoChecks project={project} />
       <ShipMode project={project} />
       <DefaultLoop project={project} />
       <WhatsNew ob={s.onboarding} />
@@ -564,6 +565,57 @@ function Orphans({ s, hostId }: { s: State; hostId: string }) {
         </Card>
       ))}
     </Section>
+  );
+}
+
+/**
+ * A project whose paseo.json on base has no check scripts runs no gates in any check step. Say so, and
+ * offer the scripts Foundry would suggest for its toolchain as a quick task that adds them.
+ */
+function NoChecks({ project }: { project: any }) {
+  const action = useRpc(actionRpc);
+  const act = useAct();
+  const q = useQuery({
+    queryKey: ["foundry-checks", project.key],
+    staleTime: 60_000,
+    queryFn: () => action({ action: "project.checks", args: { project: project.key } }) as Promise<any>,
+  });
+  const d = q.data;
+  if (!d || d.error || d.scripts?.length) return null;
+  return (
+    <Card tone="warning">
+      <T bold>No checks run in this project</T>
+      <T size={13}>
+        paseo.json on {project.base_ref} has no scripts of type "script", so every check step is skipped: nothing runs the build, lint or tests before a task reaches review.
+      </T>
+      {d.task ? (
+        <Row wrap>
+          <T size={13}>{d.task.key} is adding them ({d.task.status.replace("_", " ")}).</T>
+          <Btn label="Open it" onPress={() => go(SCREEN.issue, { key: d.task.key })} />
+        </Row>
+      ) : d.suggested?.length ? (
+        <>
+          <T size={13}>Found {d.detected.join(", ")}. These would run on every task:</T>
+          {d.suggested.map((x: any) => (
+            <T key={x.name} mono size={12}>{x.name}: {x.command}</T>
+          ))}
+          <Row wrap>
+            <Btn
+              label={act.busy("project.add_checks") ? "Creating…" : "Create a task to add them"}
+              kind="primary"
+              disabled={act.pending}
+              onPress={async () => {
+                const r = await act.run("project.add_checks", { project: project.key }, "Quick task created");
+                if (r) void q.refetch();
+              }}
+            />
+          </Row>
+          <T muted size={12}>Or add your own scripts to paseo.json on {project.base_ref}. Checks start running once it is there.</T>
+        </>
+      ) : (
+        <T size={13}>Add scripts of type "script" to paseo.json on {project.base_ref} that run your build, lint and tests.</T>
+      )}
+    </Card>
   );
 }
 

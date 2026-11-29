@@ -427,7 +427,11 @@ export class Delivery {
 
   /** Accept the prepared ship at the head and tree you read: merge the feature into base. */
   async acceptShip(featureId: number, headSha: string, treeSha: string, o: { confirmCheckedOut?: boolean; slice?: number | null } = {}, actor: Actor = "you") {
-    const r = await this.locks.with(`feature:${featureId}`, async () => {
+    const projectId = this.store.feature(featureId)?.project_id;
+    if (projectId === undefined) throw new FoundryError("NOT_FOUND", `No feature ${featureId}`);
+    // base:<project> too: every merge into base (feature ships, quick accepts) runs one at a time, so
+    // two never race on the temporary base worktree (BUGS SV10).
+    const r = await this.locks.with(`feature:${featureId}`, () => this.locks.with(`base:${projectId}`, async () => {
       const t = target(this.store, featureId, o.slice ?? null);
       if (!t.front) {
         const front = frontSlice(this.store, featureId)!;
@@ -443,6 +447,10 @@ export class Delivery {
       if (dirty.length || cur !== headSha || headSha !== prepared.sha || (await treeOf(f.integration_path!, cur)) !== treeSha)
         throw new FoundryError("STALE_REVIEW", "It changed since you read it", { head_sha: cur });
       const p = this.store.project(f.project_id)!;
+      // Verify merged base into the feature and checked the result. If base moved since, merging now
+      // would land a merge nobody verified: run Verify again first (BUGS SV7).
+      if ((await sh("git", ["merge-base", "--is-ancestor", p.base_ref, headSha], { cwd: p.repo })).code !== 0)
+        throw new FoundryError("BASE_MOVED", `${p.base_ref} moved since Verify checked this feature: verify it again, then ship`, { base: p.base_ref });
       const msg = `merge feature ${f.slug}: ${f.title}`;
       const where = await checkedOutAt(p.repo, p.base_ref);
       let mergedAt: string;
@@ -470,7 +478,7 @@ export class Delivery {
       }
       const promo = this.store.tx(() => shipFront(this.store, f.id, actor, { kind: "shipped", detail: { head: headSha, merged: mergedAt, base: p.base_ref, pushed } }));
       return { merged: mergedAt, pushed, promo };
-    });
+    }));
     await this.afterPromotion(featureId, r.promo);
     return { merged: r.merged, pushed: r.pushed, next_slice: r.promo?.slice.n ?? null };
   }

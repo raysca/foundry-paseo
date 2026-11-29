@@ -129,6 +129,11 @@ test("Build ends, Verify passes on the merged head and the feature ships by loca
   assert.ok(foundry.delivery.prepared(fid));
   await assert.rejects(foundry.delivery.acceptShip(fid, "0".repeat(40), prep.tree), code("STALE_REVIEW"));
 
+  // Base moved after Verify: shipping now would merge something Verify never checked (BUGS SV7).
+  onMain(repo, "LATE.md", "late\n", "base moved after verify");
+  await assert.rejects(foundry.delivery.acceptShip(fid, prep.sha, prep.tree, { confirmCheckedOut: true }), code("BASE_MOVED"));
+  run(repo, "git", "reset", "-q", "--hard", "HEAD~1");
+
   // main is checked out in the developer's own checkout: refused when dirty, then until confirmed.
   writeFileSync(join(repo, "README.md"), "local edit\n");
   await assert.rejects(foundry.delivery.acceptShip(fid, prep.sha, prep.tree, { confirmCheckedOut: true }), code("BASE_DIRTY"));

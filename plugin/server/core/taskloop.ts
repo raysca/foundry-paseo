@@ -244,12 +244,16 @@ export class TaskLoop {
     const fromRef = view ? view.branch : project.base_ref;
     const agentId = randomUUID();
     const a = this.store.tx(() => {
+      // Checked again here, with no await between the check and the insert: a second start that
+      // passed the check above while this one awaited must not create a second attempt (BUGS SV1).
+      if (this.store.activeAttempts().some((x) => x.issue_key === key)) return null;
       // The branch is Paseo's to name (from the issue key); it is recorded once the workspace exists.
       const a = this.store.createAttempt(key, "", loop, loopVersionId);
       this.store.updateAttempt(a.id, { builder_agent_id: agentId, step: "build", step_index: 0 });
       this.store.setIssueStatus(key, "In_Progress", actor, null, { attempt: a.n });
       return a;
     });
+    if (!a) return; // a double start cannot start it twice
     const runId = this.store.startRun("agent", { attempt: a.id, agent: agentId });
     const prompt = this.withFollowUps(key, a.id, await this.builderPrompt(i, loop));
     // Held while the agent starts: a fast agent can end its turn before startAgent returns, and that
@@ -768,17 +772,29 @@ export class TaskLoop {
 
   private async afterReview(a: Attempt, outcome: { kind: string }) {
     const run = this.openRun(a.id, a.reviewer_agent_id);
+    const reviewed = run ? (this.store.get<{ sha: string | null }>("SELECT sha FROM runs WHERE id=?", run)?.sha ?? null) : null;
     if (run) this.store.endRun(run, outcome.kind === "completed" ? "completed" : "failed", { outcome: outcome.kind });
-    // Anything the reviewer changed is reset.
+    // Anything the reviewer changed is reset: uncommitted edits, and commits it made too (BUGS SV2).
     if (a.worktree_path && a.head_sha && existsSync(a.worktree_path)) {
       const dirty = await changedPaths(a.worktree_path).catch(() => []);
-      if (dirty.length) {
+      const now = await head(a.worktree_path).catch(() => a.head_sha);
+      if (dirty.length || now !== a.head_sha) {
         await git(a.worktree_path, "reset", "-q", "--hard", a.head_sha);
         await git(a.worktree_path, "clean", "-fdq");
-        this.store.event("reviewer_changes_reset", { issue: a.issue_key, attempt: a.id, detail: { paths: dirty } });
+        this.store.event("reviewer_changes_reset", { issue: a.issue_key, attempt: a.id, detail: { paths: dirty, ...(now !== a.head_sha ? { commit: now } : {}) } });
       }
     }
     const loop = this.loopOf(a);
+    // The code moved while it was reviewed (a turn Foundry didn't start committed an edit): this verdict
+    // and the checks before it cover a commit that is no longer the task's. Run them again from the
+    // first step after the builder's (BUGS SV5).
+    if (reviewed && a.head_sha && reviewed !== a.head_sha) {
+      let from = a.step_index;
+      while (from > 0 && loop.steps[from - 1]!.kind !== "agent") from--;
+      this.store.event("review_outdated", { issue: a.issue_key, attempt: a.id, detail: { reviewed, head: a.head_sha, from_step: loop.steps[from]?.name ?? null } });
+      this.store.updateAttempt(a.id, { step_index: from, step: "check" });
+      return this.advance(a.id, loop);
+    }
     const step = loop.steps[a.step_index] as Extract<LoopStep, { kind: "review" }>;
     const v = this.verdictFor(a, "reviewer")?.v ?? null;
     if (v)
@@ -950,7 +966,9 @@ export class TaskLoop {
    * lives in the events table, so it survives a reload between report_verdict and the turn's end.
    */
   private verdictFor(a: Attempt, role: "builder" | "reviewer"): { v: VerdictInput } | null {
-    const rows = this.store.all<{ detail: string }>("SELECT detail FROM events WHERE kind='verdict' AND attempt_id=? ORDER BY id DESC", a.id);
+    // A verdict on code that moved while it was reviewed doesn't count for the round run again (BUGS SV5).
+    const outdated = this.store.get<{ id: number }>("SELECT MAX(id) AS id FROM events WHERE kind='review_outdated' AND attempt_id=?", a.id)?.id ?? 0;
+    const rows = this.store.all<{ detail: string }>("SELECT detail FROM events WHERE kind='verdict' AND attempt_id=? AND id>? ORDER BY id DESC", a.id, outdated);
     for (const r of rows) {
       const d = parse<{ role?: string; decision?: string; reason?: string; step_index?: number; reworks?: number; fix_rounds?: number; findings?: VerdictInput["findings"]; action_required?: string | null; unverified?: string[] }>(r.detail, {});
       if (d.role !== role || d.step_index !== a.step_index || d.reworks !== a.reworks || d.fix_rounds !== a.fix_rounds) continue;
@@ -1312,13 +1330,20 @@ export class TaskLoop {
     // Waiting on your answer: the message goes with the answer, not as a new attempt that leaves the
     // question behind (BUGS S18).
     const asking = i.status === "Awaiting_Human" && !!this.store.get("SELECT 1 FROM questions WHERE issue_key=? AND status='waiting'", key);
-    if (running || asking || !prev?.builder_agent_id) {
+    const queue = () => {
       const r = this.store.run("INSERT INTO followups(issue_key,text,actor) VALUES(?,?,?)", key, text.trim(), actor);
       const id = Number(r.lastInsertRowid);
       this.store.event("followup_queued", { actor, issue: key, detail: { id } });
       return { queued: id };
+    };
+    if (running || asking || !prev?.builder_agent_id) return queue();
+    try {
+      return await this.continueInSession(key, text, actor, "follow_up");
+    } catch (e) {
+      // Another message started a turn while this one waited: it goes with that turn's end (BUGS SV1).
+      if (e instanceof FoundryError && e.code === "BUSY") return queue();
+      throw e;
     }
-    return this.continueInSession(key, text, actor, "follow_up");
   }
 
   /** Foundry's own message to an idle task's builder (a merge conflict at accept): a new attempt in the same session. */
@@ -1364,6 +1389,10 @@ export class TaskLoop {
     const project = this.store.project(i.project_id)!;
     const { def: loop, versionId } = await this.versions.forStart(i);
     const a = this.store.tx(() => {
+      // Checked again with no await before the insert: two follow-ups sent together must not create
+      // two attempts on one builder session (BUGS SV1).
+      const now = this.store.latestAttempt(key);
+      if (now?.id !== prev.id || !now.ended_at || this.store.activeAttempts().some((x) => x.issue_key === key)) throw new FoundryError("BUSY", `${key} is running; your message waits for its turn to end`);
       const a = this.store.createAttempt(key, prev.branch, loop, versionId);
       this.store.updateAttempt(a.id, {
         builder_agent_id: prev.builder_agent_id,
@@ -1403,6 +1432,16 @@ export class TaskLoop {
         for (const id of [a.builder_agent_id, a.reviewer_agent_id]) if (id) stop.push(id);
       }
       this.store.setIssueStatus(key, "Cancelled", actor);
+      // A Cancelled task never becomes Done, so tasks waiting on it would wait for good and the feature
+      // would never reach Verify. The dependency is dropped, recorded on each dependent (BUGS SV6).
+      for (const d of this.store.dependents(key)) {
+        const dep = this.store.issue(d.issue_key)!;
+        if (["Done", "Cancelled"].includes(dep.status)) continue;
+        this.store.run("DELETE FROM issue_deps WHERE issue_key=? AND depends_on=?", d.issue_key, key);
+        this.store.event("dependency_dropped", { actor, issue: d.issue_key, detail: { depends_on: key, why: "cancelled" } });
+        // Its last unmet dependency removed, a Backlog task moves to Ready (spec: dependencies).
+        if (dep.status === "Backlog" && !this.unmetDeps(dep.key).length) this.store.setIssueStatus(dep.key, "Ready", "system", null, { why: "dependency cancelled", cancelled: key });
+      }
     });
     return stop;
   }

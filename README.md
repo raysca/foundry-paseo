@@ -7,6 +7,8 @@ loop of builder, checks and reviewer (loop 2), and a project manager agent over 
 It runs on upstream Paseo with no core patches, and it duplicates nothing Paseo already does:
 
 - worktrees are Paseo workspaces, and setup, teardown and checks are the project's `paseo.json` scripts;
+  a project whose `paseo.json` has no check scripts says so on its page, with scripts suggested for its
+  toolchain (Rust, Node, Go, Python) and a quick task that adds them;
 - roles come from Paseo agent profiles named `foundry-builder`, `foundry-reviewer`, `foundry-planner`
   (optional, falls back to `foundry-pm`) and `foundry-pm`;
 - concurrency, terminals, notifications and settings are Paseo's.

@@ -3,8 +3,11 @@
 //   feature:<id>   merges into the feature or a slice, approvals, planning turns, spec changes
 //   attempt:<key>  the loop's reactions to one attempt's events (turn ends, verdicts, checks)
 //   loops:<proj>   writes to a project's .foundry/loops (publish, archive, delete)
+//   base:<proj>    every local merge into the project's base branch (feature ships, quick accepts)
 //
-// Order: feature before attempt (accept takes feature:<id>, then attempt:<key>); never the other way.
+// Order: feature before base before attempt (accept takes feature:<id>, then attempt:<key>; a ship
+// takes feature:<id>, then base:<proj>; a quick accept takes base:<proj>, then attempt:<key>); never
+// the other way.
 // A lock is not re-entrant: code running under feature:<id> that needs the same work calls the
 // unlocked variant instead of the public method that takes the lock again, which would wait on itself
 // forever.
