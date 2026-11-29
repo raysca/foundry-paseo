@@ -70,7 +70,7 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
           {i.description ? <Markdown>{i.description}</Markdown> : null}
           {i.acceptance ? <Markdown>{`**Done when** ${i.acceptance}`}</Markdown> : null}
           {refs.length ? <T muted size={12}>Covers {refs.join(", ")}</T> : null}
-          {i.reason ? <T muted size={13}>{i.reason}</T> : null}
+          {i.reason ? <Markdown>{i.reason}</Markdown> : null}
           <Supervision events={r?.events ?? []} />
         </View>
         <PmTarget project={p.key} issue={i.key} />
@@ -135,7 +135,7 @@ function Questions({ questions }: { questions: any[] }) {
         const choices = parseJson<string[]>(x.choices, []);
         return (
           <Card key={x.id}>
-            <T bold>{x.text}</T>
+            <Markdown>{x.text}</Markdown>
             <AnswerInput choices={choices} value={text[x.id]} onChange={(v) => setText((t) => ({ ...t, [x.id]: v }))} />
             <Row>
               <Btn label="Answer" kind="primary" disabled={!answerText(text[x.id]) || act.pending} onPress={() => void act.run("question.answer", { id: x.id, text: answerText(text[x.id]) })} />
@@ -188,7 +188,7 @@ function Decide({ issueKey, head, tree, flagged, quick, ship, verdicts }: { issu
       {verdicts.map((e) => (
         <Row key={e.id} wrap>
           <Badge label={e.detail.decision === "pass" ? "approve" : e.detail.decision} tone={e.detail.decision === "pass" ? "success" : e.detail.decision === "human" ? "warning" : "danger"} />
-          <T size={13} style={{ flexShrink: 1 }}>The {e.detail.role}{e.detail.reason ? `: ${e.detail.reason}` : ""}</T>
+          <View style={{ flex: 1, minWidth: 200 }}><Markdown>{`**The ${e.detail.role}**${e.detail.reason ? `: ${e.detail.reason}` : ""}`}</Markdown></View>
         </Row>
       ))}
       <T muted size={13}>{quick ? "Accept ships this quick task on its own." : "Accept merges it into the feature branch."}</T>
@@ -496,7 +496,7 @@ function SignOff({ issueKey, attempt, review }: { issueKey: string; attempt: any
         <T bold>{step?.name ?? "sign-off"}</T>
         <T muted size={12} mono>at {short(attempt.head_sha)}</T>
       </Row>
-      {step?.prompt ? <T size={13}>{step.prompt}</T> : <T size={13}>Look over the change, then sign off to continue the loop.</T>}
+      {step?.prompt ? <Markdown>{step.prompt}</Markdown> : <T size={13}>Look over the change, then sign off to continue the loop.</T>}
       {/* The change itself, in the card you decide in, so it can't scroll away or vanish on the tap (BUGS U1). */}
       {review?.head_sha === attempt.head_sha && review.diff ? (
         <>

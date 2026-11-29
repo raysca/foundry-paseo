@@ -336,7 +336,7 @@ function Questions({ s, f }: { s: State; f: any }) {
           <Card key={x.id} style={{ gap: 10, padding: 16 }}>
             <View style={{ flexDirection: "row", gap: 10 }}>
               <T muted mono size={12} style={{ marginTop: 2 }}>{n + 1}</T>
-              <T bold style={{ flex: 1 }}>{x.text}</T>
+              <View style={{ flex: 1 }}><Markdown>{x.text}</Markdown></View>
             </View>
             <AnswerInput choices={choices} value={answers[k]} onChange={(v) => setAnswers((a) => ({ ...a, [k]: v }))} placeholder={x.recommended ? `Leave blank for the recommendation: ${x.recommended}` : "Your answer"} />
           </Card>
@@ -622,7 +622,7 @@ function CommentRow({ c }: { c: any }) {
     <View style={{ paddingLeft: 40, paddingVertical: 2 }}>
       <Row wrap>
         <Badge label={`${who}${state}`} tone={c.status === "resolved" ? "muted" : c.author === "pm" ? "info" : c.status === "saved" ? "warning" : "muted"} />
-        <T size={13} muted={c.status === "resolved"}>{c.body}</T>
+        <View style={{ flexShrink: 1, flexGrow: 1, flexBasis: 200, opacity: c.status === "resolved" ? 0.6 : 1 }}><Markdown>{c.body}</Markdown></View>
         {c.author === "you" && c.status === "saved" ? <Btn label="Delete" onPress={() => void act.run("feature.delete_comment", { comment: c.id })} /> : null}
         {c.status === "sent" ? <Btn label="Resolve" onPress={() => void act.run("feature.resolve_comment", { comment: c.id })} /> : null}
       </Row>
