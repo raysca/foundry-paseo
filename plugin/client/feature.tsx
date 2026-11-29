@@ -43,7 +43,7 @@ function Feature({ id, openAgent }: { id: number; openAgent?: (agentId: string) 
     <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: p.name, onPress: () => go(SCREEN.home, { project: p.key }) }, { label: f.title }]}>
       <PmTarget project={p.key} feature={String(f.id)} />
       <Header s={s} f={f} row={row} projectKey={p.key} />
-      <Stages stage={f.stage} view={view} onPick={(v) => setPicked(v === f.stage ? null : { view: v, at: f.stage })} />
+      <Stages stage={f.stage} gaps={delivery(s, f).gaps} view={view} onPick={(v) => setPicked(v === f.stage ? null : { view: v, at: f.stage })} />
       {current ? <Working f={f} phase={row?.phase} asking={s.questions.some((x) => x.feature_id === f.id && !x.issue_key)} openAgent={openAgent} /> : null}
       <SpecChange s={s} f={f} />
       {current ? null : (
@@ -61,14 +61,14 @@ function Feature({ id, openAgent }: { id: number; openAgent?: (agentId: string) 
           {view === "clarify" && current ? <Questions s={s} f={f} /> : null}
           {doc ? <StageDoc s={s} f={f} kind={doc} phase={current ? row?.phase : null} /> : null}
           {view === "tasks" && !s.docs.some((d) => d.feature_id === f.id && d.kind === "tasks" && d.head_sha) ? <Proposal s={s} f={f} /> : null}
-          {building ? <BuildSummary row={row} /> : null}
-          {building ? <Tasks s={s} f={f} /> : null}
-          {building && view !== "build" ? <Delivery s={s} f={f} /> : null}
+          {view === "build" ? <BuildSummary row={row} /> : null}
+          {view === "build" ? <Tasks s={s} f={f} /> : null}
+          {building && view !== "build" ? <VerifyCard s={s} f={f} /> : null}
         </View>
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 0, gap: 20 }}>
           {view === "clarify" || view === "spec" ? <YourRequest f={f} view={view} /> : null}
-          {view === "plan" || view === "tasks" || building ? <Requirements s={s} f={f} /> : null}
-          {view === "build" ? <Delivery s={s} f={f} /> : null}
+          {view === "plan" || view === "tasks" || view === "build" ? <Requirements s={s} f={f} /> : null}
+          {building ? <ShipCard s={s} f={f} /> : null}
           {building ? <MergeOrder s={s} f={f} /> : null}
         </View>
       </View>
@@ -182,7 +182,7 @@ function BuildSummary({ row }: { row: any }) {
  * The stage track, as tabs: a bar over each stage's name (done, current, ahead). The current stage is
  * open; a done one opens to look back at it; one ahead can't be opened yet.
  */
-function Stages({ stage, view, onPick }: { stage: string; view: string; onPick: (stage: string) => void }) {
+function Stages({ stage, gaps, view, onPick }: { stage: string; gaps: number; view: string; onPick: (stage: string) => void }) {
   const c = useColors();
   const idx = STAGES.indexOf(stage);
   return (
@@ -191,6 +191,8 @@ function Stages({ stage, view, onPick }: { stage: string; view: string; onPick: 
         const done = i < idx || stage === "done";
         const now = i === idx;
         const open = st === view;
+        // Verify that failed says so on its tab, as the design does.
+        const failing = now && st === "verify" && gaps > 0;
         return (
           <Pressable
             key={st}
@@ -202,9 +204,9 @@ function Stages({ stage, view, onPick }: { stage: string; view: string; onPick: 
             hitSlop={{ top: 8, bottom: 8 }}
             style={{ flex: 1, minWidth: 0, gap: 6 }}
           >
-            <View style={{ height: 4, borderRadius: 2, backgroundColor: now && stage !== "done" ? c.accent : done ? c.statusSuccess : c.border, opacity: done && !now ? 0.45 : 1 }} />
+            <View style={{ height: 4, borderRadius: 2, backgroundColor: failing ? c.statusDanger : now && stage !== "done" ? c.accent : done ? c.statusSuccess : c.border, opacity: done && !now ? 0.45 : 1 }} />
             <Text numberOfLines={1} style={{ fontSize: 12, color: open ? c.foreground : c.foregroundMuted, fontWeight: open ? "600" : "400", textDecorationLine: open && !now ? "underline" : "none" }}>
-              {STAGE_NAME[st]}
+              {failing ? `${STAGE_NAME[st]} · ${plural(gaps, "gap")}` : STAGE_NAME[st]}
             </Text>
           </Pressable>
         );
@@ -907,59 +909,72 @@ function MergeOrder({ s, f }: { s: State; f: any }) {
   );
 }
 
-function Delivery({ s, f }: { s: State; f: any }) {
-  const act = useAct();
-  const toast = useToast();
-  // This panel follows the front slice (the feature's own branch); slices behind it show in the merge order.
+/** What Verify and Ship read: the front slice (the feature's own branch), its Verify, the prepared ship. */
+function delivery(s: State, f: any) {
+  // This follows the front slice; slices behind it show in the merge order.
   const front = (s.slices ?? []).filter((x: any) => x.feature_id === f.id && x.status !== "shipped" && x.status !== "cancelled").sort((a: any, b: any) => a.n - b.n)[0];
   const slice = front ? { slice: front.id } : {};
   const v = s.verifications.find((x) => x.feature_id === f.id && (!front || x.slice_id == null || x.slice_id === front.id));
   const ship = parseJson<any>(s.ships.find((x) => x.key === `ship:${f.id}`)?.value, null);
   const project = s.projects.find((x) => x.id === f.project_id);
-  const prEvent = [...s.events].reverse().find((e) => e.feature_id === f.id && ["pr_closed", "pr_merged", "pr_new_commits"].includes(e.kind));
-  const [needConfirm, setNeedConfirm] = useState<string | null>(null);
-  const [form, setForm] = useState<{ title: string; description: string; refs: string } | null>(null);
-  if (!["verify", "ship", "done"].includes(f.stage) && !v) return null;
   const checks = parseJson<any[]>(v?.checks, []);
   const reqs = parseJson<any[]>(v?.requirements, []);
-  const accept = async (confirm: boolean) => {
-    const r = await act.attempt("feature.accept_ship", { id: f.id, ...slice, head_sha: ship.sha, tree_sha: ship.tree, confirm });
-    if (r.error?.code === "BASE_CHECKED_OUT") setNeedConfirm(r.error.message);
-    else {
-      setNeedConfirm(null);
-      if (r.error) toast.error(`${r.error.message} · ${r.error.code}`);
-    }
-  };
+  const gaps = v?.status === "failed" ? checks.filter((c) => c.status !== "passed").length + reqs.filter((r) => !r.passed).length : 0;
+  return { slice, v, ship, project, checks, reqs, gaps };
+}
+
+/** Verify's result as the design draws it: checks and requirements ticked or crossed, then what to do. */
+function VerifyCard({ s, f }: { s: State; f: any }) {
+  const act = useAct();
+  const c = useColors();
+  const { slice, v, ship, checks, reqs, gaps } = delivery(s, f);
+  const [form, setForm] = useState<{ title: string; description: string; refs: string } | null>(null);
+  const failed = v?.status === "failed";
+  const title = !v ? "Verify hasn't run yet" : v.status === "running" ? "Verify is running" : failed ? (gaps ? `Verify found ${plural(gaps, "gap")}` : "Verify failed") : "Verify passed";
+  const label = (text: string) => <Text style={{ color: c.foregroundMuted, fontSize: 11, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase", paddingHorizontal: 16, paddingVertical: 8, borderTopWidth: 1, borderColor: c.border }}>{text}</Text>;
+  const mark = (ok: boolean) => <Text style={{ color: ok ? c.statusSuccess : c.statusDanger, fontSize: 13, width: 14 }}>{ok ? "✓" : "✕"}</Text>;
+  const line = (bad: boolean) => ({ flexDirection: "row" as const, gap: 10, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderColor: c.border, backgroundColor: bad ? c.surface2 : "transparent" });
+  const canAct = !f.spec_change_open;
   return (
-    <Section title="Verify and Ship">
-      {v ? (
-        <Card>
-          <Row wrap>
-            <T bold>Verify</T>
-            <Badge label={v.status} tone={v.status === "passed" ? "success" : v.status === "running" ? "info" : "danger"} />
-            {v.failure ? <Badge label={v.failure} tone="danger" /> : null}
-            <T muted size={12} mono>on {short(v.head_sha)}</T>
-          </Row>
-          {checks.map((c, i) => (
-            <T key={i} size={13}>{c.status === "passed" ? "✓" : "✗"} check {c.name}{c.status !== "passed" && c.tail ? `: ${String(c.tail).slice(-300)}` : ""}</T>
-          ))}
-          {reqs.map((r, i) => (
-            <T key={i} size={13}>{r.passed ? "✓" : "✗"} {r.requirement_ref}: {r.evidence}</T>
-          ))}
-        </Card>
-      ) : (
-        <T muted>Verify runs when every task is Done.</T>
-      )}
-      <Row wrap>
-        {f.spec_change_open ? <T muted size={13}>The spec changed: Verify and Ship wait for its change set.</T> : null}
-        {f.stage === "verify" && v?.status === "failed" && !f.spec_change_open ? <ConfirmBtn label="Ship with the gaps" kind="secondary" question={`Move ${f.title} on to Ship although Verify failed? The gaps are recorded with it.`} confirmLabel="Yes, ship with the gaps" disabled={act.pending} onConfirm={() => act.run("feature.ship_with_gaps", { id: f.id, ...slice })} /> : null}
-        {f.stage === "verify" && v?.status === "failed" && !f.spec_change_open ? <Btn label="Turn a failure into a task" onPress={() => setForm({ title: "", description: "", refs: reqs.filter((r) => !r.passed).map((r) => r.requirement_ref).join(", ") })} /> : null}
-        {(f.stage === "verify" || (f.stage === "ship" && !ship?.pr)) && v?.status !== "running" && !f.spec_change_open ? <Btn label="Run Verify again" onPress={() => void act.run("feature.verify", { id: f.id, ...slice, force: true })} /> : null}
-        {f.stage === "ship" && !ship && !f.spec_change_open ? <Btn label={project?.ship_mode === "pr" ? "Prepare the ship (opens a PR when the repo has a remote)" : "Prepare the ship"} kind="primary" disabled={act.pending} onPress={() => void act.run("feature.prepare_ship", { id: f.id, ...slice })} /> : null}
-      </Row>
+    <View style={{ gap: 12 }}>
+      <View style={{ borderWidth: 1, borderRadius: 12, borderColor: failed ? c.statusDanger : c.border, backgroundColor: c.surface1, overflow: "hidden" }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, padding: 14, paddingHorizontal: 16 }}>
+          <T bold size={16} style={{ flexGrow: 1 }}>{title}</T>
+          {v?.head_sha ? <T mono muted size={12}>on {short(v.head_sha)}</T> : null}
+          {v ? <Badge label={v.status} tone={v.status === "passed" ? "success" : v.status === "running" ? "info" : "danger"} /> : null}
+          {v?.failure ? <Badge label={v.failure} tone="danger" /> : null}
+        </View>
+        {!v ? <T muted size={13} style={{ paddingHorizontal: 16, paddingBottom: 14 }}>Verify runs when every task is Done.</T> : null}
+        {checks.length ? label("Checks") : null}
+        {checks.map((x, i) => (
+          <View key={`c${i}`} style={line(x.status !== "passed")}>
+            {mark(x.status === "passed")}
+            <View style={{ flex: 1, gap: 2 }}>
+              <T mono size={12}>{x.name}</T>
+              {x.status !== "passed" && x.tail ? <T mono muted size={11}>{String(x.tail).slice(-300)}</T> : null}
+            </View>
+          </View>
+        ))}
+        {reqs.length ? label("Requirements") : null}
+        {reqs.map((r, i) => (
+          <View key={`r${i}`} style={line(!r.passed)}>
+            {mark(r.passed)}
+            <View style={{ flex: 1 }}><Markdown>{`**${r.requirement_ref}** ${r.evidence ?? ""}`}</Markdown></View>
+          </View>
+        ))}
+        {canAct && v && v.status !== "running" && (f.stage === "verify" || (f.stage === "ship" && !ship?.pr)) ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 14, paddingHorizontal: 16, borderTopWidth: 1, borderColor: c.border }}>
+            {f.stage === "verify" && failed ? <Btn label={gaps === 1 ? "Turn the gap into a task" : "Turn a gap into a task"} kind="primary" onPress={() => setForm({ title: "", description: "", refs: reqs.filter((r) => !r.passed).map((r) => r.requirement_ref).join(", ") })} /> : null}
+            <Btn label="Run Verify again" onPress={() => void act.run("feature.verify", { id: f.id, ...slice, force: true })} />
+            <View style={{ flexGrow: 1 }} />
+            {f.stage === "verify" && failed ? <ConfirmBtn label={gaps === 1 ? "Ship with the gap" : "Ship with the gaps"} kind="secondary" question={`Move ${f.title} on to Ship although Verify failed? The gaps are recorded with it.`} confirmLabel="Yes, ship with the gaps" disabled={act.pending} onConfirm={() => act.run("feature.ship_with_gaps", { id: f.id, ...slice })} /> : null}
+          </View>
+        ) : null}
+      </View>
+      {f.spec_change_open ? <T muted size={13}>The spec changed: Verify and Ship wait for its change set.</T> : null}
       {form ? (
         <Card>
-          <T bold>New task from the failure</T>
+          <T bold>New task from the gap</T>
           <Field value={form.title} onChange={(t) => setForm({ ...form, title: t })} placeholder="Title" />
           <Field value={form.description} onChange={(t) => setForm({ ...form, description: t })} placeholder="What to fix" multiline />
           <Field value={form.refs} onChange={(t) => setForm({ ...form, refs: t })} placeholder="Requirements, e.g. R2, R3" />
@@ -977,29 +992,92 @@ function Delivery({ s, f }: { s: State; f: any }) {
           </Row>
         </Card>
       ) : null}
-      {f.stage === "ship" && ship?.pr ? (
-        <Card>
-          <T bold>Ship by pull request</T>
-          <T size={13}>PR #{ship.pr.number} from {f.branch} at {short(ship.sha)} is open. Merge it on GitHub; Foundry checks it every 5 minutes and moves the feature to Done when it merges. New commits on the branch send it back to Verify.</T>
-          <Row wrap>
+    </View>
+  );
+}
+
+/** How the feature ships and the step to do it: Prepare the ship, the PR, or the local merge. */
+function ShipCard({ s, f }: { s: State; f: any }) {
+  const act = useAct();
+  const toast = useToast();
+  const c = useColors();
+  const { slice, ship, project } = delivery(s, f);
+  const prEvent = [...s.events].reverse().find((e) => e.feature_id === f.id && ["pr_closed", "pr_merged", "pr_new_commits"].includes(e.kind));
+  const [checkedOut, setCheckedOut] = useState<string | null>(null);
+  const base = project?.base_ref ?? "main";
+  const pr = project?.ship_mode === "pr";
+  const accept = async (confirm: boolean) => {
+    const r = await act.attempt("feature.accept_ship", { id: f.id, ...slice, head_sha: ship.sha, tree_sha: ship.tree, confirm });
+    if (r.error?.code === "BASE_CHECKED_OUT") setCheckedOut((r.error as any).details?.path ?? r.error.message);
+    else {
+      setCheckedOut(null);
+      if (r.error) toast.error(`${r.error.message} · ${r.error.code}`);
+    }
+  };
+  const heading = (text: string) => <Text style={{ color: c.foregroundMuted, fontSize: 11, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase" }}>{text}</Text>;
+  if (f.stage === "done")
+    return (
+      <Card style={{ padding: 16, gap: 8 }}>
+        {heading("Ship")}
+        <T>{prEvent?.kind === "pr_merged" ? "Shipped: the PR was merged on GitHub." : `Shipped into ${base}.`}</T>
+      </Card>
+    );
+  return (
+    <View style={{ gap: 12 }}>
+      <Card style={{ padding: 16, gap: 12 }}>
+        {heading("Ship")}
+        {ship && !ship.pr ? (
+          <>
+            <T bold size={16}>Ready to merge into {base}</T>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface0 }}>
+              <T mono size={12}>{f.branch}</T>
+              <T mono muted size={12}>@ {short(ship.sha)}</T>
+              <T muted size={12}>→</T>
+              <T mono size={12}>{base}</T>
+            </View>
+            <T muted size={13}>Foundry merges in its own workspace. Nothing is pushed; push {base} yourself when you're ready.</T>
+            {checkedOut ? null : <Btn label={`Ship ${short(ship.sha)}`} kind="primary" disabled={act.pending} onPress={() => void accept(false)} />}
+          </>
+        ) : ship?.pr ? (
+          <>
+            <T bold size={16}>Pull request #{ship.pr.number} is open</T>
+            <T muted size={13}>From {f.branch} at {short(ship.sha)}. Merge it on GitHub; Foundry checks every 5 minutes and moves the feature to Done when it merges. New commits on the branch send it back to Verify.</T>
             <Btn label={`Open PR #${ship.pr.number}`} kind="primary" onPress={() => void openExternalUrl(ship.pr.url)} />
             <Btn label="Check the PR now" disabled={act.pending} onPress={() => void act.run("feature.refresh_pr", { id: f.id })} />
-          </Row>
-        </Card>
+          </>
+        ) : (
+          <>
+            <T size={13}>{pr ? `As a GitHub pull request into ${base}` : `By a local merge into ${base}`}</T>
+            {f.stage === "ship" && prEvent?.kind === "pr_closed" ? <T size={13} style={{ color: c.statusWarning }}>⚠ The PR was closed without merging. Prepare the ship again to open a new one.</T> : null}
+            <T muted size={13}>
+              {f.stage === "ship"
+                ? pr
+                  ? "Prepare the ship opens the PR (when the repo has a remote). You merge it on GitHub; Foundry notices within 5 minutes."
+                  : "Prepare the ship readies the merge. Foundry merges in its own workspace; nothing is pushed."
+                : pr
+                  ? "When Verify passes, Prepare the ship opens the PR. You merge it on GitHub; Foundry notices within 5 minutes."
+                  : "When Verify passes, Prepare the ship readies a merge into the base branch. Nothing is pushed."}
+            </T>
+            <Btn label="Prepare the ship" kind="primary" disabled={f.stage !== "ship" || !!f.spec_change_open || act.pending} onPress={() => void act.run("feature.prepare_ship", { id: f.id, ...slice })} />
+          </>
+        )}
+      </Card>
+      {checkedOut && ship && !ship.pr ? (
+        <View accessibilityRole="alert" style={{ gap: 10, padding: 16, borderRadius: 10, borderWidth: 1, borderColor: c.statusWarning, backgroundColor: c.surface1 }}>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <T style={{ color: c.statusWarning }}>⚠</T>
+            <View style={{ flex: 1, gap: 4 }}>
+              <T bold>{base} is checked out in <T mono size={12}>{checkedOut}</T></T>
+              <T size={13}>Merging moves {base} under you. Uncommitted changes there stay, but your files change on disk. Switch that folder to another branch first, or merge anyway.</T>
+              <T mono muted size={11}>BASE_CHECKED_OUT</T>
+            </View>
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
+            <Btn label="I've switched branches, try again" disabled={act.pending} onPress={() => void accept(false)} />
+            <Btn label="Merge there anyway" kind="danger" disabled={act.pending} onPress={() => void accept(true)} />
+          </View>
+        </View>
       ) : null}
-      {f.stage === "ship" && !ship && prEvent?.kind === "pr_closed" ? <T size={13}>⚠ The PR was closed without merging. Prepare the ship again to open a new one.</T> : null}
-      {f.stage === "ship" && ship && !ship.pr ? (
-        <Card>
-          <T bold>Ship by local merge</T>
-          <T size={13}>Merges {f.branch} at {short(ship.sha)} into the project's base branch.</T>
-          {needConfirm ? <T size={13}>⚠ {needConfirm}</T> : null}
-          <Row wrap>
-            <Btn label={`Ship ${short(ship.sha)}`} kind="primary" disabled={act.pending} onPress={() => void accept(false)} />
-            {needConfirm ? <Btn label="Merge there anyway" kind="danger" disabled={act.pending} onPress={() => void accept(true)} /> : null}
-          </Row>
-        </Card>
-      ) : null}
-      {f.stage === "done" ? <T>{prEvent?.kind === "pr_merged" ? "Shipped: the PR was merged on GitHub." : "Shipped."}</T> : null}
-    </Section>
+    </View>
   );
 }
