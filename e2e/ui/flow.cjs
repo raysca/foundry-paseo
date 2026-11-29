@@ -62,7 +62,7 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
   await step("create a feature", async () => {
     await press("New feature");
     await p.getByPlaceholder("Shout mode", { exact: false }).fill("Shout mode\nLet the CLI shout its input.");
-    await press("Create");
+    await press("Create feature");
     await see("Clarify: 1 question");
     await shot("clarify");
   });

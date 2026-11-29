@@ -1,12 +1,12 @@
-// The project's first screen: features in Pending, In progress and Completed, each with a progress bar
-// computed from its tasks, what waits on you, and a form for a new feature.
+// The project home: what waits on you, features by stage with progress from their tasks, quick tasks and
+// the project settings, plus Foundry home (projects list and the agent-profiles welcome).
 import type { PluginScreenProps, ProjectRef } from "@getpaseo/plugin/client";
 import { useProject, useProjects, useRpc } from "@getpaseo/plugin/client";
 import { Loading, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { View } from "react-native";
-import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, LoopPick, Page, Pick, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, Themed, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
+import { Pressable, View } from "react-native";
+import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, LoopPick, Page, Pick, plural, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, Themed, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
 import { actionRpc } from "../shared/rpc";
 import { PROFILE_ROLES } from "../shared/roles";
 
@@ -27,11 +27,16 @@ const BUCKETS = [
   ["completed", "Completed"],
 ] as const;
 
+type Bucket = (typeof BUCKETS)[number][0];
+type Form = "feature" | "quick" | null;
+
 function Home({ projectKey }: { projectKey?: string }) {
   const q = useFoundry();
-  const [bucket, setBucket] = useState<"all" | (typeof BUCKETS)[number][0]>("all");
+  const [bucket, setBucket] = useState<Bucket | null>(null);
   const [status, setStatus] = useState<"active" | "paused" | "cancelled" | "all">("active");
   const [changedOnly, setChangedOnly] = useState(false);
+  const [form, setForm] = useState<Form>(null);
+  const [showOther, setShowOther] = useState(false);
   if (!q.data) return q.error ? <Page><T>Foundry isn't reachable: {String(q.error)}</T></Page> : <Loading />;
   const s = q.data;
   if (s.deleted) return <DataDeleted home={s.deleted} />;
@@ -39,80 +44,203 @@ function Home({ projectKey }: { projectKey?: string }) {
   const project = s.projects.find((p) => p.key === projectKey);
   if (!project) return <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }]}><T>No Foundry project {projectKey}.</T></Page>;
   const rows = (s.overview.rows as any[]).filter((r) => r.project_id === project.id);
+  const empty = !rows.length && !(s.issues as any[]).some((i) => i.project_id === project.id);
   const live = rows.filter((r) => (status === "all" ? true : r.status === status) && (!changedOnly || r.spec_changed));
+  const count = (b: Bucket) => live.filter((r) => r.bucket === b).length;
+  // The stage you asked for, else the first one with something in it.
+  const tab: Bucket = bucket ?? (["in_progress", "pending", "completed"] as const).find((b) => count(b)) ?? "in_progress";
+  const list = live.filter((r) => r.bucket === tab);
   const other = status === "active" && !changedOnly ? rows.filter((r) => r.status !== "active") : [];
-  const proposedCards = s.cards.filter((c: any) => c.project_id === project.id && c.status === "proposed").length;
+  const cards = s.cards.filter((c: any) => c.project_id === project.id && c.status === "proposed").length;
   return (
     <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: project.name }]}>
-      <T muted size={12} mono>{project.key} · {project.repo} · base {project.base_ref}</T>
-      <Row wrap>
-        <Btn label={proposedCards ? `Project manager (${proposedCards} card${proposedCards === 1 ? "" : "s"})` : "Project manager"} onPress={() => go(SCREEN.chat, { project: project.key })} />
-      </Row>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260, gap: 4 }}>
+          <T bold size={24}>{project.name}</T>
+          <T muted size={12} mono>{project.key} · {project.repo} · base {project.base_ref}</T>
+        </View>
+        <Row wrap>
+          <Btn label={cards ? `Project manager · ${plural(cards, "card")}` : "Project manager"} onPress={() => go(SCREEN.chat, { project: project.key })} />
+          <Btn label="Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />
+          {!empty ? <Btn label="New quick task" onPress={() => setForm("quick")} /> : null}
+          {!empty ? <Btn label="New feature" kind="primary" onPress={() => setForm("feature")} /> : null}
+        </Row>
+      </View>
+      {/* Most urgent first; only the ones that apply show. */}
       <Halted halted={!!s.halted} />
-      <AutostartPaused paused={s.autostart_paused} />
-      <NoChecks project={project} />
-      <ShipMode project={project} />
-      <DefaultLoop project={project} />
-      <WhatsNew ob={s.onboarding} />
       <Setup setup={s.setup} />
-      <NewFeature projectKey={project.key} />
-      <QuickTasks s={s} project={project} />
-      <Row wrap>
-        <Choice value={bucket} onChange={setBucket} options={[{ value: "all", label: "All" }, ...BUCKETS.map(([b, name]) => ({ value: b, label: name }))]} />
-        <Choice value={status} onChange={setStatus} options={[{ value: "active", label: "Active" }, { value: "paused", label: "Paused" }, { value: "cancelled", label: "Cancelled" }, { value: "all", label: "Any status" }]} />
-        <Choice value={changedOnly ? "changed" : "any"} onChange={(v) => setChangedOnly(v === "changed")} options={[{ value: "any", label: "Any spec" }, { value: "changed", label: "Spec changed" }]} />
-      </Row>
-      {BUCKETS.filter(([b]) => bucket === "all" || bucket === b).map(([b, name]) => {
-        const list = live.filter((r) => r.bucket === b);
-        return (
-          <Section key={b} title={`${name} (${list.length})`}>
-            {list.length ? list.map((r) => <FeatureCard key={r.id} r={r} />) : <Empty text={b === "completed" ? "Nothing shipped yet." : "None."} />}
-          </Section>
-        );
-      })}
-      {other.length ? (
-        <Section title={`Paused or cancelled (${other.length})`}>
-          {other.map((r) => (
-            <FeatureCard key={r.id} r={r} />
-          ))}
-        </Section>
-      ) : null}
+      <AutostartPaused paused={s.autostart_paused} />
+      <BadLoops project={project} />
+      <NoChecks project={project} />
+      <WhatsNew ob={s.onboarding} />
+      {form === "feature" ? <NewFeature projectKey={project.key} onClose={() => setForm(null)} /> : null}
+      {form === "quick" ? <NewQuickTask project={project} onClose={() => setForm(null)} /> : null}
+      {empty ? (
+        form ? null : <StartHere project={project} onNew={setForm} />
+      ) : (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
+          <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 460, minWidth: 0, gap: 24 }}>
+            <Waiting s={s} project={project} rows={rows} />
+            <Section title="Features">
+              <Row wrap>
+                <Choice value={tab} onChange={setBucket} options={BUCKETS.map(([b, name]) => ({ value: b, label: `${name} ${count(b)}` }))} />
+                <Check label="Spec changed only" on={changedOnly} onChange={setChangedOnly} />
+                <Pick label="Status" value={status} onChange={setStatus} options={[{ value: "active", label: "Active" }, { value: "paused", label: "Paused" }, { value: "cancelled", label: "Cancelled" }, { value: "all", label: "Any status" }]} />
+              </Row>
+              {list.length ? list.map((r) => <FeatureCard key={r.id} r={r} />) : <Empty text={tab === "completed" ? "Nothing shipped yet." : "None."} />}
+              {other.length ? (
+                <>
+                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: showOther }} onPress={() => setShowOther(!showOther)} style={{ minHeight: 36, justifyContent: "center" }}>
+                    <T muted size={13}>{showOther ? "▾" : "▸"} Paused or cancelled ({other.length})</T>
+                  </Pressable>
+                  {showOther ? other.map((r) => <FeatureCard key={r.id} r={r} />) : null}
+                </>
+              ) : null}
+            </Section>
+          </View>
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 0, gap: 24 }}>
+            <QuickTasks s={s} project={project} onNew={() => setForm("quick")} />
+            <ProjectSettings project={project} />
+          </View>
+        </View>
+      )}
     </Page>
   );
 }
 
-/** The project's loops: its default, a warning for a loop file that doesn't validate, and the library. */
-function DefaultLoop({ project }: { project: any }) {
-  const loops = useLoops(project.id);
-  const n = loops.data?.loops.length;
+/** A tick box: one on/off filter. */
+function Check({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
-    <View style={{ gap: 4 }}>
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => onChange(!on)} hitSlop={{ top: 4, bottom: 4 }} style={{ minHeight: 36, justifyContent: "center" }}>
+      <T size={13}>{on ? "☑" : "☐"} {label}</T>
+    </Pressable>
+  );
+}
+
+/** A project with nothing in it yet: what a feature and a quick task are, and how it ships. */
+function StartHere({ project, onNew }: { project: any; onNew: (f: Form) => void }) {
+  const [settings, setSettings] = useState(false);
+  return (
+    <Card style={{ alignItems: "center", paddingVertical: 32, gap: 10 }}>
+      <T bold size={18}>Nothing is being built here yet</T>
+      <T muted size={13} style={{ textAlign: "center", maxWidth: 480 }}>
+        Describe a feature and the planner writes its spec, plan and tasks for you to approve. For a small fix, a quick task skips the spec.
+      </T>
       <Row wrap>
-        <T muted size={13}>Tasks run on {project.default_loop ?? "backend"} by default{n ? `, out of ${n} loops` : ""}.</T>
-        <Btn label="Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />
+        <Btn label="New quick task" onPress={() => onNew("quick")} />
+        <Btn label="New feature" kind="primary" onPress={() => onNew("feature")} />
       </Row>
-      {(loops.data?.invalid ?? []).map((x) => (
-        <T key={x.name} size={12}>⚠ .foundry/loops/{x.name}.yaml can't be used: {x.errors.join(" ")}</T>
-      ))}
+      <Row wrap>
+        <T muted size={12}>
+          Ships as {project.ship_mode === "pr" ? "a GitHub pull request" : `a local merge into ${project.base_ref}`} · default loop {project.default_loop ?? "backend"}
+        </T>
+        <Btn label={settings ? "Done" : "Change"} onPress={() => setSettings(!settings)} />
+      </Row>
+      {settings ? (
+        <View style={{ alignSelf: "stretch" }}>
+          <ProjectSettings project={project} />
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+/** Everything in this project that waits on you, with the action for each. */
+function Waiting({ s, project, rows }: { s: any; project: any; rows: any[] }) {
+  const act = useAct();
+  const issues = (s.issues as any[]).filter((i) => i.project_id === project.id);
+  const featureTitle = (id: number | null) => rows.find((r) => r.id === id)?.title;
+  const items: React.ReactNode[] = [];
+  for (const i of issues) {
+    const detail = (what: string) => [what, featureTitle(i.feature_id)].filter(Boolean).join(" · ");
+    if (i.status === "In_Review") {
+      items.push(
+        <WaitRow key={i.key} k={i.key} title={i.title} detail={detail("Ready for your review")}>
+          <Btn label="Review" kind="primary" onPress={() => go(SCREEN.issue, { key: i.key })} />
+        </WaitRow>,
+      );
+    } else if (i.status === "Awaiting_Human") {
+      items.push(
+        <WaitRow key={i.key} k={i.key} title={i.title} detail={detail("Has a question for you")}>
+          <Btn label="Answer" kind="primary" onPress={() => go(SCREEN.issue, { key: i.key })} />
+        </WaitRow>,
+      );
+    } else if (i.origin === "discovered" && i.status === "Backlog") {
+      const waits = i.waits_on?.length ? ` It can start once ${i.waits_on.join(", ")} ${i.waits_on.length === 1 ? "is" : "are"} done.` : " Start it or drop it.";
+      items.push(
+        <WaitRow key={i.key} k={i.key} title={i.title} badge="discovered" detail={`${i.found_in ? `Found in ${i.found_in}.` : "Found by an agent."}${waits}`}>
+          {!i.waits_on?.length ? <Btn label="Start it" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} /> : null}
+          <Btn label="Open" onPress={() => go(SCREEN.issue, { key: i.key })} />
+          <ConfirmBtn label="Drop" kind="secondary" question={`Drop ${i.key}? It is cancelled and can't be started again.`} confirmLabel="Yes, drop it" disabled={act.pending} onConfirm={() => act.run("issue.cancel", { key: i.key })} />
+        </WaitRow>,
+      );
+    }
+  }
+  // What a feature waits on beyond its tasks (counted above): a doc to review, questions, verify or ship.
+  for (const r of rows) {
+    if (r.status !== "active" || r.waiting_on_you <= r.progress.split.in_review + r.progress.split.waiting) continue;
+    const doc = r.phase?.state === "awaiting_you" ? r.phase.doc : null;
+    const what = r.planning_error ? "Planning failed" : doc ? `${doc}.md is in review` : r.stage === "clarify" ? "Clarify questions for you" : (r.delivery_label ?? "Waiting on you");
+    items.push(
+      <WaitRow key={`f${r.id}`} title={r.title} detail={what}>
+        <Btn label={doc ? `Read the ${doc === "tasks" ? "task list" : doc}` : "Open"} kind="primary" onPress={() => go(SCREEN.feature, { id: String(r.id) })} />
+      </WaitRow>,
+    );
+  }
+  if (!items.length) return null;
+  return (
+    <Section title={`Waiting on you (${items.length})`}>
+      <Card style={{ padding: 0, gap: 0 }}>{items}</Card>
+    </Section>
+  );
+}
+
+function WaitRow({ k, title, detail, badge, children }: { k?: string; title: string; detail: string; badge?: string; children: React.ReactNode }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, padding: 12, borderTopWidth: 1, borderColor: c.border, marginTop: -1 }}>
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 0, gap: 2 }}>
+        <Row wrap>
+          {k ? <T mono muted size={12}>{k}</T> : null}
+          <T bold>{title}</T>
+          {badge ? <Badge label={badge} tone="warning" /> : null}
+        </Row>
+        <T muted size={12}>{detail}</T>
+      </View>
+      <Row wrap>{children}</Row>
     </View>
   );
 }
 
-/** How this project ships a finished feature. */
-function ShipMode({ project }: { project: any }) {
+/** How this project ships a finished feature, and the loop its tasks run on by default. */
+function ProjectSettings({ project }: { project: any }) {
   const act = useAct();
+  const n = useLoops(project.id).data?.loops.length;
   return (
-    <Row wrap>
-      <T muted size={13}>Ship features by:</T>
-      <Choice
-        value={project.ship_mode}
-        onChange={(mode) => void act.run("project.set_ship_mode", { id: project.id, mode })}
-        options={[
-          { value: "pr", label: "GitHub pull request (gh, when the repo has a remote)" },
-          { value: "local_merge", label: "Local merge into base" },
-        ]}
-      />
-    </Row>
+    <Section title="Project settings">
+      <Card style={{ gap: 10 }}>
+        <View style={{ gap: 6 }}>
+          <T muted size={12}>Ship features by</T>
+          <Choice
+            value={project.ship_mode}
+            onChange={(mode) => void act.run("project.set_ship_mode", { id: project.id, mode })}
+            options={[
+              { value: "pr", label: "GitHub pull request" },
+              { value: "local_merge", label: `Local merge into ${project.base_ref}` },
+            ]}
+          />
+          {project.ship_mode === "pr" ? <T muted size={12}>Uses gh, when the repo has a remote.</T> : null}
+        </View>
+        <View style={{ gap: 6 }}>
+          <T muted size={12}>Default loop</T>
+          <Row wrap>
+            <T mono size={13}>{project.default_loop ?? "backend"}</T>
+            {n ? <T muted size={12}>of {plural(n, "loop")}</T> : null}
+            <Btn label="Manage" onPress={() => go(SCREEN.loops, { project: project.key })} />
+          </Row>
+        </View>
+      </Card>
+    </Section>
   );
 }
 
@@ -176,43 +304,102 @@ function Setup({ setup }: { setup: any }) {
   );
 }
 
-function NewFeature({ projectKey }: { projectKey: string }) {
+/** A form opened from the header: title, what it does, a close button, then its fields. */
+function FormCard({ title, intro, onClose, children }: { title: string; intro: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <Card style={{ gap: 12, padding: 16 }}>
+      <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <T bold size={17}>{title}</T>
+          <T muted size={13}>{intro}</T>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={8} style={{ minWidth: 32, minHeight: 32, alignItems: "center", justifyContent: "center" }}>
+          <T muted size={18}>×</T>
+        </Pressable>
+      </View>
+      {children}
+    </Card>
+  );
+}
+
+const Label = ({ text, note }: { text: string; note?: string }) => (
+  <T muted size={12}>
+    {text}
+    {note ? ` ${note}` : ""}
+  </T>
+);
+
+function NewFeature({ projectKey, onClose }: { projectKey: string; onClose: () => void }) {
   const act = useAct();
-  const [open, setOpen] = useState(false);
   const [idea, setIdea] = useState("");
   const [grill, setGrill] = useState<"none" | "light" | "normal">("light");
   const [flow, setFlow] = useState<"standard" | "quick">("standard");
-  if (!open) return <Row><Btn label="New feature" kind="primary" onPress={() => setOpen(true)} /></Row>;
   return (
-    <Card>
-      <T bold>New feature</T>
-      <T muted size={13}>The first line is the title. The project manager can ask you Clarify questions before it writes the spec.</T>
-      <Field value={idea} onChange={setIdea} placeholder={"Shout mode\nLet the CLI print its input in upper case."} multiline />
-      <Row wrap>
-        <T muted size={13}>Flow:</T>
-        <Choice value={flow} onChange={setFlow} options={[{ value: "standard", label: "Standard (approve spec, plan, tasks)" }, { value: "quick", label: "Quick (one approval)" }]} />
-      </Row>
-      <Row wrap>
-        <T muted size={13}>Questions:</T>
+    <FormCard title="New feature" intro="The first line is the title. The project manager can ask you Clarify questions before it writes the spec." onClose={onClose}>
+      <View style={{ gap: 6 }}>
+        <Label text="Describe it" />
+        <Field value={idea} onChange={setIdea} placeholder={"Shout mode\nLet the CLI print its input in upper case."} multiline />
+      </View>
+      <View style={{ gap: 6 }}>
+        <Label text="Flow" />
+        <Choice value={flow} onChange={setFlow} options={[{ value: "standard", label: "Standard: approve the spec, plan and task list one by one" }, { value: "quick", label: "Quick: one approval for all three" }]} />
+      </View>
+      <View style={{ gap: 6 }}>
+        <Label text="Clarify questions" />
         <Choice value={grill} onChange={setGrill} options={[{ value: "none", label: "None" }, { value: "light", label: "One round" }, ...(flow === "quick" ? [] : [{ value: "normal" as const, label: "Up to two rounds" }])]} />
-      </Row>
-      <Row>
+      </View>
+      <Row wrap>
+        <Btn label="Cancel" onPress={onClose} />
         <Btn
-          label={act.pending ? "Creating" : "Create"}
+          label={act.pending ? "Creating…" : "Create feature"}
           kind="primary"
           disabled={!idea.trim() || act.pending}
           onPress={async () => {
             const r = await act.run("feature.create", { project: projectKey, idea, grill: flow === "quick" && grill === "normal" ? "light" : grill, flow });
             if (r?.id) {
-              setIdea("");
-              setOpen(false);
+              onClose();
               go(SCREEN.feature, { id: String(r.id) });
             }
           }}
         />
-        <Btn label="Cancel" onPress={() => setOpen(false)} />
       </Row>
-    </Card>
+    </FormCard>
+  );
+}
+
+function NewQuickTask({ project, onClose }: { project: any; onClose: () => void }) {
+  const act = useAct();
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [loop, setLoop] = useState<string | null>(null);
+  return (
+    <FormCard title="New quick task" intro={`One task, no spec. It gets its own branch from ${project.base_ref} and ships on its own, ${project.ship_mode === "pr" ? "as a pull request" : `merged into ${project.base_ref}`}.`} onClose={onClose}>
+      <View style={{ gap: 6 }}>
+        <Label text="Title" />
+        <Field value={title} onChange={setTitle} placeholder="Fix the typo in --help" />
+      </View>
+      <View style={{ gap: 6 }}>
+        <Label text="Description" note="(optional)" />
+        <Field value={description} onChange={setDescription} placeholder="What done looks like, files to look at, anything to avoid" multiline />
+      </View>
+      <View style={{ gap: 6 }}>
+        <Label text="Loop" />
+        <LoopPick projectId={project.id} value={loop} onChange={setLoop} />
+        <T muted size={12}>The steps the task runs through: build, checks, review.</T>
+      </View>
+      <Row wrap>
+        <Btn label="Cancel" onPress={onClose} />
+        <Btn
+          label={act.pending ? "Starting…" : "Create and start"}
+          kind="primary"
+          disabled={!title.trim() || act.pending}
+          onPress={async () => {
+            const r = await act.run("issue.create_quick", { project: project.key, title, description, loop });
+            if (r?.key) onClose();
+          }}
+        />
+      </Row>
+    </FormCard>
   );
 }
 
@@ -649,6 +836,25 @@ function Orphans({ s, hostId }: { s: State; hostId: string }) {
   );
 }
 
+/** Loop files on base that don't validate: tasks can't use them until they're fixed. */
+function BadLoops({ project }: { project: any }) {
+  const bad = useLoops(project.id).data?.invalid ?? [];
+  if (!bad.length) return null;
+  return (
+    <Card tone="warning">
+      <T bold>{bad.length === 1 ? "A loop file can't be used" : `${bad.length} loop files can't be used`}</T>
+      {bad.map((x) => (
+        <T key={x.name} size={13}>
+          <T mono size={12}>.foundry/loops/{x.name}.yaml</T>: {x.errors.join(" ")}
+        </T>
+      ))}
+      <Row>
+        <Btn label="Open Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />
+      </Row>
+    </Card>
+  );
+}
+
 /**
  * A project whose paseo.json on base has no check scripts runs no gates in any check step. Say so, and
  * offer the scripts Foundry would suggest for its toolchain as a quick task that adds them.
@@ -663,54 +869,52 @@ function NoChecks({ project }: { project: any }) {
   });
   const d = q.data;
   if (!d || d.error || d.scripts?.length) return null;
+  const names = (d.suggested ?? []).map((x: any) => x.command).join(" and ");
+  if (d.task) {
+    return (
+      <Card>
+        <T bold>Adding checks to this project</T>
+        <T size={13}>
+          {d.task.key} is adding {names || "check scripts"} to paseo.json ({d.task.status.replace("_", " ")}).
+        </T>
+        <Row>
+          <Btn label="Open it" onPress={() => go(SCREEN.issue, { key: d.task.key })} />
+        </Row>
+      </Card>
+    );
+  }
   return (
     <Card tone="warning">
       <T bold>No checks run in this project</T>
       <T size={13}>
-        paseo.json on {project.base_ref} has no scripts of type "script", so every check step is skipped: nothing runs the build, lint or tests before a task reaches review.
+        paseo.json on {project.base_ref} has no check scripts, so tasks reach review without the build, lint or tests running.
+        {d.suggested?.length ? ` Detected: ${d.detected.join(", ")}. Suggested: ${d.suggested.map((x: any) => x.command).join(", ")}.` : ` Add scripts of type "script" that run them.`}
       </T>
-      {d.task ? (
+      {d.suggested?.length ? (
         <Row wrap>
-          <T size={13}>{d.task.key} is adding them ({d.task.status.replace("_", " ")}).</T>
-          <Btn label="Open it" onPress={() => go(SCREEN.issue, { key: d.task.key })} />
+          <Btn
+            label={act.busy("project.add_checks") ? "Creating…" : "Create a task to add them"}
+            kind="primary"
+            disabled={act.pending}
+            onPress={async () => {
+              const r = await act.run("project.add_checks", { project: project.key }, "Quick task created");
+              if (r) void q.refetch();
+            }}
+          />
         </Row>
-      ) : d.suggested?.length ? (
-        <>
-          <T size={13}>Found {d.detected.join(", ")}. These would run on every task:</T>
-          {d.suggested.map((x: any) => (
-            <T key={x.name} mono size={12}>{x.name}: {x.command}</T>
-          ))}
-          <Row wrap>
-            <Btn
-              label={act.busy("project.add_checks") ? "Creating…" : "Create a task to add them"}
-              kind="primary"
-              disabled={act.pending}
-              onPress={async () => {
-                const r = await act.run("project.add_checks", { project: project.key }, "Quick task created");
-                if (r) void q.refetch();
-              }}
-            />
-          </Row>
-          <T muted size={12}>Or add your own scripts to paseo.json on {project.base_ref}. Checks start running once it is there.</T>
-        </>
-      ) : (
-        <T size={13}>Add scripts of type "script" to paseo.json on {project.base_ref} that run your build, lint and tests.</T>
-      )}
+      ) : null}
     </Card>
   );
 }
 
-/** Auto-start paused after repeated infrastructure failures: say why, and resume it once Paseo is fixed. */
 /** "Stop all Foundry work" was used: nothing starts, is supervised or followed until you resume (BUGS UI2). */
 function Halted({ halted }: { halted: boolean }) {
   const act = useAct();
   if (!halted) return null;
   return (
     <Card tone="danger">
-      <Row wrap>
-        <Badge label="stopped" tone="danger" />
-        <T size={13}>All Foundry work was stopped from Settings. Nothing starts, no running work is supervised and PRs aren't followed until you resume (or reload Foundry).</T>
-      </Row>
+      <T bold>Foundry is stopped</T>
+      <T size={13}>All Foundry work was stopped from Settings. Nothing starts, no running work is supervised and PRs aren't followed until you resume (or reload Foundry).</T>
       <Row>
         <Btn label="Resume Foundry" kind="primary" disabled={act.pending} onPress={() => void act.run("foundry.resume", {})} />
       </Row>
@@ -718,15 +922,14 @@ function Halted({ halted }: { halted: boolean }) {
   );
 }
 
+/** Auto-start paused after repeated infrastructure failures: say why, and resume it once Paseo is fixed. */
 function AutostartPaused({ paused }: { paused: { at: string; why: string } | null }) {
   const act = useAct();
   if (!paused) return null;
   return (
-    <Card>
-      <Row wrap>
-        <Badge label="auto-start paused" tone="danger" />
-        <T size={13}>{paused.why}. Foundry isn't starting tasks or retries on its own until you resume. Check Paseo's workspaces and harnesses first.</T>
-      </Row>
+    <Card tone="warning">
+      <T bold>Auto-start paused</T>
+      <T size={13}>{paused.why}. Foundry isn't starting tasks or retries on its own until you resume. Check Paseo's workspaces and harnesses first.</T>
       <Row>
         <Btn label="Resume auto-start" kind="primary" disabled={act.pending} onPress={() => void act.run("autostart.resume", {})} />
       </Row>
@@ -734,80 +937,40 @@ function AutostartPaused({ paused }: { paused: { at: string; why: string } | nul
   );
 }
 
-/**
- * Quick tasks (one task, no feature, shipped on its own) and discovered work (found by an agent outside
- * its task, waiting in Backlog for you): create one, start or drop what's waiting, open any to review it.
- */
-function QuickTasks({ s, project }: { s: any; project: any }) {
+/** Quick tasks: one task, no feature, shipped on its own. Discovered work waits in Waiting on you. */
+function QuickTasks({ s, project, onNew }: { s: any; project: any; onNew: () => void }) {
   const act = useAct();
-  const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [loop, setLoop] = useState<string | null>(null);
-  const mine = (s.issues as any[]).filter((i) => i.project_id === project.id && !i.feature_id);
-  const discovered = mine.filter((i) => i.origin === "discovered" && i.status === "Backlog");
-  const quick = mine.filter((i) => !(i.origin === "discovered" && i.status === "Backlog") && i.status !== "Cancelled").slice(-12).reverse();
+  const c = useColors();
+  const quick = (s.issues as any[])
+    .filter((i) => i.project_id === project.id && !i.feature_id && !(i.origin === "discovered" && i.status === "Backlog") && i.status !== "Cancelled")
+    .slice(-12)
+    .reverse();
   return (
-    <Section title="Quick tasks" trailing={!open ? <Btn label="New quick task" onPress={() => setOpen(true)} /> : undefined}>
-      {open ? (
-        <Card>
-          <T muted size={13}>One task, no spec: it builds on its own branch from {project.base_ref}, you review it, and it ships on its own ({project.ship_mode === "pr" ? "as its own PR" : "merged into base"}).</T>
-          <Field value={title} onChange={setTitle} placeholder="Fix the typo in --help" />
-          <Field value={description} onChange={setDescription} placeholder="What to change, and how you'll know it's right (optional)" multiline />
-          <Row wrap>
-            <T muted size={13}>Loop:</T>
-            <LoopPick projectId={project.id} value={loop} onChange={setLoop} />
-          </Row>
-          <Row>
-            <Btn
-              label={act.pending ? "Starting" : "Create and start"}
-              kind="primary"
-              disabled={!title.trim() || act.pending}
-              onPress={async () => {
-                const r = await act.run("issue.create_quick", { project: project.key, title, description, loop });
-                if (r?.key) {
-                  setTitle("");
-                  setDescription("");
-                  setOpen(false);
-                }
-              }}
-            />
-            <Btn label="Cancel" onPress={() => setOpen(false)} />
-          </Row>
+    <Section title="Quick tasks" trailing={<Btn label="New" onPress={onNew} />}>
+      {quick.length ? (
+        <Card style={{ padding: 0, gap: 0 }}>
+          {quick.map((i) => (
+            <Pressable key={i.key} onPress={() => go(SCREEN.issue, { key: i.key })} style={{ padding: 12, gap: 4, borderTopWidth: 1, borderColor: c.border, marginTop: -1 }}>
+              <Row wrap>
+                <T mono muted size={12}>{i.key}</T>
+                <Badge label={i.status.replace("_", " ")} tone={STATUS_TONE[i.status]} />
+                <SupervisionBadges issue={i} attempt={(s.attempts as any[]).find((a) => a.issue_key === i.key)} />
+              </Row>
+              <T size={13}>{i.title}</T>
+              {i.status === "In_Review" ? <T size={12} style={{ color: c.accent }}>Review it</T> : null}
+              {(s.ships ?? []).some((x: any) => x.key === `ship:issue:${i.key}`) ? <T muted size={12}>PR open</T> : null}
+              {i.status === "Backlog" && i.waits_on?.length ? <T muted size={12}>Waits on {i.waits_on.join(", ")}</T> : null}
+              {i.status === "Backlog" && !i.waits_on?.length ? (
+                <Row>
+                  <Btn label="Start" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} />
+                </Row>
+              ) : null}
+            </Pressable>
+          ))}
         </Card>
-      ) : null}
-      {discovered.map((i) => (
-        <Card key={i.key}>
-          <Row wrap>
-            <Badge label="discovered" tone="warning" />
-            <T bold>{i.key}</T>
-            <T>{i.title}</T>
-            {i.found_in ? <T muted size={12}>found in {i.found_in}</T> : null}
-          </Row>
-          <T muted size={13}>{i.description.split("\n")[0]}</T>
-          {i.waits_on?.length ? <T size={13}>Waits on {i.waits_on.join(", ")}: it can start once {i.waits_on.length === 1 ? "that is" : "those are"} done.</T> : null}
-          <Row wrap>
-            {!i.waits_on?.length ? <Btn label="Start it" kind="primary" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} /> : null}
-            <Btn label="Open" onPress={() => go(SCREEN.issue, { key: i.key })} />
-            <ConfirmBtn label="Drop it" question={`Drop ${i.key}? It is cancelled and can't be started again.`} confirmLabel="Yes, drop it" disabled={act.pending} onConfirm={() => act.run("issue.cancel", { key: i.key })} />
-          </Row>
-        </Card>
-      ))}
-      {quick.map((i) => (
-        <Card key={i.key} onPress={() => go(SCREEN.issue, { key: i.key })}>
-          <Row wrap>
-            <T bold>{i.key}</T>
-            <T>{i.title}</T>
-            <Badge label={i.status.replace("_", " ")} tone={STATUS_TONE[i.status]} />
-            {(s.ships ?? []).some((x: any) => x.key === `ship:issue:${i.key}`) ? <Badge label="PR open" tone="info" /> : null}
-            {i.status === "In_Review" ? <Badge label="review it" tone="info" /> : null}
-            <SupervisionBadges issue={i} attempt={(s.attempts as any[]).find((a) => a.issue_key === i.key)} />
-            {i.status === "Backlog" && i.waits_on?.length ? <T muted size={12}>waits on {i.waits_on.join(", ")}</T> : null}
-            {i.status === "Backlog" && !i.waits_on?.length ? <Btn label="Start" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} /> : null}
-          </Row>
-        </Card>
-      ))}
-      {!open && !discovered.length && !quick.length ? <T muted size={13}>No quick tasks yet.</T> : null}
+      ) : (
+        <T muted size={13}>No quick tasks yet.</T>
+      )}
     </Section>
   );
 }
