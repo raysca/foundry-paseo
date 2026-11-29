@@ -19,7 +19,9 @@ P() {
 trap 'rc=$?; [ $rc -eq 0 ] || printf "uninstall-local: stopped (exit code %s); the step above it failed\n" "$rc" >&2' EXIT
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 die() { printf 'uninstall-local: %s\n' "$*" >&2; exit 1; }
-fact() { (cd "$PLUGIN" && node bin/foundry.mjs act "$1" "${2:-{\}}"); }
+# The args default to {} without a "${2:-{\}}" default: bash 3.2 (macOS) keeps that backslash and
+# sends {\}, which isn't JSON.
+fact() { local args="${2:-}"; [ -n "$args" ] || args='{}'; (cd "$PLUGIN" && node bin/foundry.mjs act "$1" "$args"); }
 # Fails (non-zero) when Foundry answered with an error.
 ok() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(j&&j.error){console.error(j.error.code+": "+j.error.message);process.exit(1)}console.log(process.argv[1]?eval(process.argv[1]):JSON.stringify(j,null,2))})' "${1:-}"; }
 [ -f "$PLUGIN/node_modules/@getpaseo/client/package.json" ] || die "the plugin's dependencies aren't installed (run scripts/install-local.sh once)."

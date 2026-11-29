@@ -18,7 +18,9 @@ PASEO_BIN="${PASEO_BIN:-paseo}"
 trap 'rc=$?; [ $rc -eq 0 ] || printf "dev-reset: stopped (exit code %s); the step above it failed\n" "$rc" >&2' EXIT
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 die() { printf 'dev-reset: %s\n' "$*" >&2; exit 1; }
-fact() { (cd "$PLUGIN" && node bin/foundry.mjs act "$1" "${2:-{\}}"); }
+# The args default to {} without a "${2:-{\}}" default: bash 3.2 (macOS) keeps that backslash and
+# sends {\}, which isn't JSON.
+fact() { local args="${2:-}"; [ -n "$args" ] || args='{}'; (cd "$PLUGIN" && node bin/foundry.mjs act "$1" "$args"); }
 DATA="${FOUNDRY_HOME:-$HOME/.foundry-paseo}"
 # Dev mode on? Foundry reads its dev-mode file on each call, so writing it needs no reload.
 need_dev() {
@@ -62,7 +64,8 @@ case "${1:-}" in
     need_dev
     say "Resetting Foundry"
     # A reset needs the token from a fresh plan (BUGS U14).
-    token=$(fact dev.reset_plan | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j.token){console.error(s);process.exit(1)}process.stdout.write(j.token)})')
+    plan="$(fact dev.reset_plan)" || die "couldn't read the reset plan from Foundry (see the error above)."
+    token=$(printf '%s' "$plan" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{j={}}if(!j.token){console.error(s||"(no answer)");process.exit(1)}process.stdout.write(j.token)})') || die "Foundry's reset plan had no token; its answer is above."
     fact dev.reset "{\"token\":\"$token\"}"
     sleep 2
     say "Done. Open Foundry in Paseo: the welcome guide starts again."

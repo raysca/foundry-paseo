@@ -145,6 +145,7 @@ bash e2e/ui.sh                    # the same scenario clicked through Foundry's 
 bash e2e/designer-ui.sh           # the loop designer's screens: library, canvas, an edit published with a task moved
 bash e2e/designer.sh              # loop designer exit test: a duplicated loop with a gate, pinned versions, a task moved
                                   # to v2, LOOP_STALE, LOOP_IN_USE then archive and delete, a hand edit, LOOP_READ_ONLY
+bash e2e/devreset.sh              # dev-reset: the preview changes nothing; --yes empties Foundry's data and reloads it
 ```
 
 ## Install on your own Paseo

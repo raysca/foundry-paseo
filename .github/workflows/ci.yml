@@ -72,6 +72,8 @@ jobs:
         run: bash e2e/reinstall.sh
       - name: Uninstall keeps data unless purged, and purges only Foundry's own
         run: bash e2e/uninstall.sh
+      - name: "dev-reset: preview changes nothing, --yes empties Foundry's data and reloads it"
+        run: bash e2e/devreset.sh
       - name: Playwright with Chromium, for the screens test
         working-directory: e2e
         run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
