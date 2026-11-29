@@ -32,27 +32,28 @@ column and a narrower aside (they stack on a phone, aside below).
 1. Breadcrumb `Foundry › Project › Feature title`.
 2. **Header**
 3. **Spec change** card
-4. Main column: **Clarify** questions · **Build summary** (in Build) or **Documents** · **Proposed
-   tasks** / **Change set** · **Tasks** · **Verify and Ship** (outside Build) · **Documents** (in Build,
+4. Main column: **Clarify** questions · **Next for you** (a task waiting on you) · **Build summary** (in Build) or **Documents** · **Proposed
+   tasks** / **Change set** · **Tasks** · **Verify and Ship** (from Verify on) · **Documents** (in Build,
    only if there are any)
-5. Aside: **Your request** (Clarify and Spec) · **Requirements** · **Verify and Ship** (in Build) ·
+5. Aside: **Your request** (Clarify and Spec) · **Requirements** (from Plan on) · **Verify and Ship** (in Build, only once a Verify ran) ·
    **Merge order** (only with two or more slices)
 
 ### 1. Header
 
 No card: the page's own header.
 
-- Title (24 px bold) with badges: current stage (info), "quick flow", "reopened · round 2", "spec
+- Title (24 px bold) with badges: "quick flow", "reopened · round 2", "spec
   changed" (warning), status when not active (warning), "project manager is working" (info).
-- Phase line while something happens: "The project manager is writing plan.md, since 14:05" or
-  "spec.md is waiting for your review".
+- Phase line only while the project manager writes: "The project manager is writing plan.md, since
+  14:05". What waits on you has its own card or button.
 - **Stage track**: a dot per stage (filled done, ringed current, hollow ahead), wrapping as needed.
-- Branch and head (mono) under the title: `shout-mode · head 737ace0`.
+  It is the only place the stage shows.
 - **Planning failed** (danger card): the error and **Retry the planning turn**.
 - **Held branch** (warning card): "Tasks are paused: <branch> changed outside Foundry", why, and
   **Adopt current head**.
-- Actions, right of the title: **Ask the project manager** · **Pause new tasks** · **Resume** (primary,
-  when paused) · **⋯** ("More feature actions"), which reveals **Cancel feature** (danger).
+- Actions, right of the title: **Ask the project manager** · **Resume** (primary, when paused) · **⋯**
+  ("More feature actions"), which reveals **Pause new tasks**, **Cancel feature** (danger) and the branch
+  and head (mono).
 - When paused: what pausing means and which tasks are still running.
 - **Cancel confirmation** (danger card, in place): what cancelling does, **Yes, cancel the feature** /
   **Keep it**.
@@ -75,7 +76,12 @@ One **Send answers** (primary) button for all of them.
 
 ### Your request
 
-In Clarify and Spec, in the aside: the idea as you wrote it, and the flow (standard or quick).
+In Clarify and Spec, in the aside: the idea as you wrote it.
+
+### Next for you
+
+When a task of the feature is In Review or has a question: an accent-bordered card "SHT-2 is ready for
+your review" (or "has a question for you", plus "· 2 more below") and **Review SHT-2** / **Answer SHT-2**.
 
 ### Build summary
 
@@ -90,17 +96,20 @@ It opens on the doc in review, else the newest. The doc card has **modes**:
 
 | Mode | Content |
 |------|---------|
-| Read (default) | Status badge, `at 737ace0 · approved 1a2b3c4`, the rendered markdown, open comments |
+| Read (default) | The rendered markdown and open comments (the doc's status is in its toggle) |
 | Comment on lines | The doc as numbered mono lines. Tap a line to open a comment field under it → **Save comment** (saved, not sent). Existing comments show under their line |
 | Request a revision | Pick which saved comments to send (toggle "✓ Send" / "Don't send"), a note field, **Send revision request with N comments** |
 | Edit | The raw markdown in a mono multiline field, **Save edit**, **Cancel**, and a note on what saving does at this stage |
 | Revisions | Every revision (sha, author, subject, "approved", "current") with **from** / **to** pickers and the diff between them |
 
-Read-mode actions: **Approve spec.md at 737ace0** (primary) · **Request a revision** · **Comment on
-lines (2 not sent yet)** · **Revisions** · **Edit** (spec any time; plan in Plan or Task list stages).
+Read-mode actions: **Approve the spec** / **the plan** / **the task list** (primary) · **Request a
+revision** · **Comment on lines (2 not sent yet)** when comments wait to be sent · **⋯** ("More document
+actions"), which reveals **Comment on lines**, **Revisions** and **Edit** (spec any time; plan in Plan or
+Task list stages). No SHA on the button: the approval still names the revision shown and is refused if
+it moved.
 
 Quick flow: spec and plan show "Quick flow: you approve the spec, plan and tasks together on
-tasks.md." and tasks.md's button reads **Approve spec 1a2b3c4, plan 5d6e7f8 and tasks 9a0b1c2**.
+tasks.md." and tasks.md's button reads **Approve spec, plan and tasks**.
 
 Doc states:
 

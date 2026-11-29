@@ -40,6 +40,7 @@ function Feature({ id }: { id: number }) {
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
         <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 460, minWidth: 0, gap: 20 }}>
           <Questions s={s} f={f} />
+          <NextForYou s={s} f={f} />
           {building ? <BuildSummary row={row} /> : <Docs s={s} f={f} />}
           <Proposal s={s} f={f} />
           <Tasks s={s} f={f} />
@@ -57,6 +58,26 @@ function Feature({ id }: { id: number }) {
   );
 }
 
+/** The first of the feature's tasks that waits on you, one tap away. */
+function NextForYou({ s, f }: { s: State; f: any }) {
+  const c = useColors();
+  const mine = s.issues.filter((i) => i.feature_id === f.id && ["In_Review", "Awaiting_Human"].includes(i.status));
+  const i = mine[0];
+  if (!i) return null;
+  const review = i.status === "In_Review";
+  return (
+    <Card style={{ borderColor: c.accent }}>
+      <Row wrap>
+        <T bold style={{ flexGrow: 1, flexShrink: 1 }}>
+          {i.key} {review ? "is ready for your review" : "has a question for you"}
+          {mine.length > 1 ? <T muted size={13}>{` · ${mine.length - 1} more below`}</T> : null}
+        </T>
+        <Btn label={review ? `Review ${i.key}` : `Answer ${i.key}`} kind="primary" onPress={() => go(SCREEN.issue, { key: i.key })} />
+      </Row>
+    </Card>
+  );
+}
+
 /** What you asked for, while there is no spec to read it in yet. */
 function YourRequest({ f }: { f: any }) {
   if (!["clarify", "spec"].includes(f.stage) || !f.idea) return null;
@@ -64,7 +85,6 @@ function YourRequest({ f }: { f: any }) {
     <Section title="Your request">
       <Card>
         <T size={13}>{f.idea}</T>
-        <T muted size={12}>{f.flow === "quick" ? "Quick flow: one approval for the spec, plan and task list." : "Standard flow: you approve the spec, plan and task list one by one."}</T>
       </Card>
     </Section>
   );
@@ -164,29 +184,29 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260, gap: 4 }}>
           <Row wrap>
             <T bold size={24}>{f.title}</T>
-            <Badge label={STAGE_NAME[f.stage] ?? f.stage} tone="info" />
             {f.flow === "quick" ? <Badge label="quick flow" tone="muted" /> : null}
             {f.round > 1 ? <Badge label={`reopened · round ${f.round}`} tone="muted" /> : null}
             {f.spec_change_open ? <Badge label="spec changed" tone="warning" /> : null}
             {f.status !== "active" ? <Badge label={f.status} tone="warning" /> : null}
             {f.planning_busy ? <Badge label="project manager is working" tone="info" /> : null}
           </Row>
-          <T muted size={12} mono>{f.branch} · head {short(f.head_sha)}</T>
         </View>
         <Row wrap>
           <Btn label="Ask the project manager" onPress={() => go(SCREEN.chat, { project: projectKey, feature: String(f.id) })} />
-          {f.status === "active" && f.stage !== "done" ? <Btn label="Pause new tasks" onPress={() => void act.run("feature.pause", { id: f.id })} /> : null}
           {f.status === "paused" ? <Btn label="Resume" kind="primary" onPress={() => void act.run("feature.resume", { id: f.id })} /> : null}
           {canCancel ? <Btn label={more ? "×" : "⋯"} a11yLabel={more ? "Close feature actions" : "More feature actions"} onPress={() => setMore(!more)} /> : null}
         </Row>
       </View>
       {more && canCancel ? (
         <Row wrap>
+          {f.status === "active" ? <Btn label="Pause new tasks" onPress={() => { setMore(false); void act.run("feature.pause", { id: f.id }); }} /> : null}
           <Btn label="Cancel feature" kind="danger" onPress={() => setCancelling(true)} />
+          <T muted size={12} mono>{f.branch} · {short(f.head_sha)}</T>
         </Row>
       ) : null}
       <Stages stage={f.stage} />
-      {row?.phase && row.phase.state !== "idle" && row.phase.state !== "failed" ? <T size={13}>{phaseText(row.phase)}</T> : null}
+      {/* Only while the project manager writes: what waits on you has its own card or button below. */}
+      {row?.phase?.state === "drafting" ? <T size={13}>{phaseText(row.phase)}</T> : null}
       {f.planning_error ? (
         <Card tone="danger">
           <T>{f.planning_error}</T>
@@ -318,14 +338,16 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
     if (r.error && /^STALE_|^PROPOSAL_CHANGED$/.test(r.error.code)) {
       setStale(r.error.message);
       void doc.refetch();
-    } else if (r.error) toast.error(`${r.error.code}: ${r.error.message}`);
+    } else if (r.error) toast.error(`${r.error.message} · ${r.error.code}`);
     else setStale(null);
   };
   // The Quick flow is approved once, at the task list, naming the spec and plan SHAs shown here too.
   const quick = f.flow === "quick" && !["build", "verify", "ship", "done"].includes(f.stage);
   const docOf = (k: DocKind) => s.docs.find((x) => x.feature_id === f.id && x.kind === k);
   const canApprove = d.status === "in_review" && !f.planning_busy && (kind !== "tasks" || (proposal && proposal.tasks_sha)) && (!quick || kind === "tasks");
-  const approveLabel = quick ? `Approve spec ${short(docOf("spec")?.head_sha)}, plan ${short(docOf("plan")?.head_sha)} and tasks ${short(data?.sha)}` : `Approve ${kind}.md at ${short(data?.sha)}`;
+  // No SHA on the button: the approval still names the revision shown and is refused if it moved.
+  const approveLabel = quick ? "Approve spec, plan and tasks" : `Approve ${kind === "tasks" ? "the task list" : `the ${kind}`}`;
+  const [more, setMore] = useState(false);
   // While the project manager rewrites this doc, say so over it: what you read is about to change (BUGS UX12).
   const phase = (s.overview.rows as any[]).find((r) => r.id === f.id)?.phase;
   const revising = phase?.state === "drafting" && (phase.doc === kind || phase.doc == null);
@@ -336,10 +358,6 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
           <T size={13}>Revising… {phaseText(phase)}. This view updates when the turn ends; approving waits until then.</T>
         </Card>
       ) : null}
-      <Row wrap>
-        <Badge label={d.status.replace("_", " ")} tone={d.status === "in_review" ? "info" : d.status === "approved" ? "success" : d.status === "stale" ? "warning" : "muted"} />
-        <T muted size={12} mono>at {short(d.head_sha)}{d.approved_sha ? ` · approved ${short(d.approved_sha)}` : ""}</T>
-      </Row>
       {mode === "edit" ? (
         <>
           <Field value={text} onChange={setText} multiline mono />
@@ -351,7 +369,7 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
               onPress={async () => {
                 const r = await act.attempt("feature.edit_doc", { id: f.id, kind, text, base_sha: editBase });
                 if (r.error?.code === "STALE_EDIT") setStale(r.error.message);
-                else if (r.error) toast.error(`${r.error.code}: ${r.error.message}`);
+                else if (r.error) toast.error(`${r.error.message} · ${r.error.code}`);
                 else {
                   setStale(null);
                   setMode("read");
@@ -432,7 +450,13 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
           ) : null}
           {d.status === "in_review" && quick && kind !== "tasks" ? <T muted size={12}>Quick flow: you approve the spec, plan and tasks together on tasks.md.</T> : null}
           {d.status === "in_review" ? <Btn label="Request a revision" onPress={() => setMode("revise")} /> : null}
-          {data ? <Btn label={saved.length ? `Comment on lines (${saved.length} not sent yet)` : "Comment on lines"} onPress={() => setMode("comment")} /> : null}
+          {data && saved.length ? <Btn label={`Comment on lines (${saved.length} not sent yet)`} onPress={() => setMode("comment")} /> : null}
+          <Btn label={more ? "×" : "⋯"} a11yLabel={more ? "Fewer document actions" : "More document actions"} onPress={() => setMore(!more)} />
+        </Row>
+      ) : null}
+      {mode === "read" && more ? (
+        <Row wrap>
+          {data && !saved.length ? <Btn label="Comment on lines" onPress={() => setMode("comment")} /> : null}
           <Btn label="Revisions" onPress={() => setMode("history")} />
           {data && f.status !== "cancelled" && (kind === "spec" || (kind === "plan" && ["plan", "tasks"].includes(f.stage))) ? (
             <Btn
@@ -592,7 +616,8 @@ function History({ f, kind, headSha }: { f: any; kind: DocKind; headSha: string 
 function Requirements({ s, f }: { s: State; f: any }) {
   const c = useColors();
   const reqs = s.requirements.filter((r) => r.feature_id === f.id);
-  if (!reqs.length) return null;
+  // During Clarify and Spec the spec beside it lists them already.
+  if (!reqs.length || ["clarify", "spec"].includes(f.stage)) return null;
   const issues = s.issues.filter((i) => i.feature_id === f.id && i.status !== "Cancelled");
   const proposed = parseJson<any[]>(s.proposals.find((x) => x.feature_id === f.id && x.status === "proposed")?.tasks, []);
   return (
@@ -816,7 +841,7 @@ function Delivery({ s, f }: { s: State; f: any }) {
   const prEvent = [...s.events].reverse().find((e) => e.feature_id === f.id && ["pr_closed", "pr_merged", "pr_new_commits"].includes(e.kind));
   const [needConfirm, setNeedConfirm] = useState<string | null>(null);
   const [form, setForm] = useState<{ title: string; description: string; refs: string } | null>(null);
-  if (!["build", "verify", "ship", "done"].includes(f.stage) && !v) return null;
+  if (!["verify", "ship", "done"].includes(f.stage) && !v) return null;
   const checks = parseJson<any[]>(v?.checks, []);
   const reqs = parseJson<any[]>(v?.requirements, []);
   const accept = async (confirm: boolean) => {
@@ -824,7 +849,7 @@ function Delivery({ s, f }: { s: State; f: any }) {
     if (r.error?.code === "BASE_CHECKED_OUT") setNeedConfirm(r.error.message);
     else {
       setNeedConfirm(null);
-      if (r.error) toast.error(`${r.error.code}: ${r.error.message}`);
+      if (r.error) toast.error(`${r.error.message} · ${r.error.code}`);
     }
   };
   return (
