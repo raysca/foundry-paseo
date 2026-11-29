@@ -763,7 +763,7 @@ function ProjectCard({ projectRef, f, s }: { projectRef: ProjectRef; f: any; s: 
     return (
       <Card onPress={() => go(SCREEN.home, { project: f.key })} style={box}>
         <Row wrap>
-          <T bold size={15}>{p.displayName}</T>
+          <T bold size={15}>{f.name}</T>
           <Badge label={f.key} tone="info" />
           {st.waiting ? <Badge label={`${st.waiting} waiting on you`} tone="warning" /> : null}
         </Row>
