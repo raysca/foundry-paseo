@@ -23,6 +23,8 @@ const FALLBACK: PluginTheme["colors"] = {
   accent: "#2563eb", accentForeground: "#fff", statusSuccess: "#16a34a", statusWarning: "#d97706", statusDanger: "#dc2626",
 };
 export const useColors = () => useContext(ThemeCtx) ?? FALLBACK;
+/** A colour at low opacity, for tinted backgrounds; theme colours are #rrggbb. */
+export const tint = (color: string, alpha = "1f") => (/^#[0-9a-f]{6}$/i.test(color) ? color + alpha : "transparent");
 export function Themed({ theme, children }: { theme: PluginTheme; children: ReactNode }) {
   return <ThemeCtx.Provider value={theme.colors}>{children}</ThemeCtx.Provider>;
 }

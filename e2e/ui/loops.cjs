@@ -23,7 +23,7 @@ require("fs").mkdirSync(OUT, { recursive: true });
     await p.getByText("Shout", { exact: false }).locator("visible=true").first().click();
     await press("Project settings");
     await press("Manage loops");
-    await see("Read only: duplicate one");
+    await see("duplicate one to make your own");
     // Project loops come first: "careful" is the only one. Its card opens it.
     await p.getByText("careful", { exact: true }).locator("visible=true").first().click();
     await see("History");
