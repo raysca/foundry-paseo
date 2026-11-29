@@ -10,7 +10,7 @@
 
 One task: where it is in its loop, what supervision did, questions waiting on you, a human sign-off, and
 **your review** of the change (accept or send back), with the diff and the agents' verdicts to judge it
-by. How the loop ran is one folded line. This is where users spend most of their review time, often on a phone.
+by. The loop card at the top shows how it runs, open. This is where users spend most of their review time, often on a phone.
 
 ## Entry points
 
@@ -21,8 +21,8 @@ by. How the loop ran is one folded line. This is where users spend most of their
 
 ## Layout
 
-A header, then two columns: what waits on you and the change in a wide main column, the loop folded to
-one line in a narrower aside. On a phone they stack, so the decision comes first.
+A header, then the **loop card** across the page, then two columns: what waits on you and the change in a
+wide main column, Next and Message the builder in a narrower aside. On a phone they stack.
 
 1. **Breadcrumb:** `Foundry › Project › Feature › Slice 2: title › SHT-3` (feature and slice only when they apply).
 2. **Header** (no card)
@@ -67,14 +67,14 @@ one line in a narrower aside. On a phone they stack, so the decision comes first
 8. **Nothing for you yet** while it runs with no question or sign-off ("The builder is on attempt 2.
    Foundry tells you if it fails, asks a question, or needs a sign-off."), or **Not started** for a
    Ready task ("Starts when a builder is free.") or one in Backlog ("Starts once SHT-2 is done.").
-9. **Loop line** (card): "▸ **backend** loop · attempt 2 · on review" (or "all steps passed", "sent back
-   for rework", "flagged for you", "failed", "not run yet"; the version only from v2). It opens by itself
-   when a run failed or the task is Failed or Blocked. Open:
-   - **Open the builder** and **Open the reviewer** (the agent in Paseo);
+9. **Loop card**, across the page under the header and always open: "BACKEND LOOP · v2" (the version
+   only from v2) and, on the right, "Attempt 2 · on review" (or "all steps passed", "sent back for
+   rework", "flagged for you", "failed"; "Not run yet" before a run) with text links **Open the builder**
+   and **Open the reviewer** (the agent in Paseo) and **Replay**. Then:
    - the **loop canvas** with progress (done steps ✓, current step highlighted, the step it stopped at
      ✕, "rejected 2×" on a gate);
-   - the numbered **replay** of the attempt: runs and gate events with a badge, a description ("check
-     test (fix round 1)"), sha and time;
+   - the numbered **replay** of the attempt, behind **Replay**: runs and gate events with a badge, a
+     description ("check test (fix round 1)"), sha and time;
    - page check screenshots (320×200);
    - the branch and head (mono, muted).
    "Next attempt: careful v1. v3 is the latest." when they differ. While the task isn't running,
@@ -98,12 +98,12 @@ one line in a narrower aside. On a phone they stack, so the decision comes first
 
 | Status | Main things on the page |
 |--------|------------------------|
-| Backlog / Ready | Header, Not started, the loop line with Change loop |
-| In Progress | Nothing for you yet, the loop line ("on build"), supervision badges, Message the builder (queued) |
+| Backlog / Ready | Header, Not started, the loop card with Change loop |
+| In Progress | Nothing for you yet, the loop card ("on build"), supervision badges, Message the builder (queued) |
 | Awaiting Human | Questions and/or Sign-off card |
 | In Review | Your review card |
-| Failed / Blocked | Reason, Ask the project manager, the loop line open, Change loop |
-| Done | "Merged…" / "Shipped…", the loop line (replay inside) |
+| Failed / Blocked | Reason, Ask the project manager, the loop card, Change loop |
+| Done | "Merged…" / "Shipped…", the loop card (Replay) |
 
 ## Flows to other screens
 
@@ -114,6 +114,6 @@ one line in a narrower aside. On a phone they stack, so the decision comes first
 
 ## Desktop and phone
 
-- Desktop: Your review sits above the diff in the main column, the folded loop line beside it.
-- Phone: one column. Questions, sign-off and Your review come first, then the diff, then the loop line.
+- Desktop: the loop card across the top, then Your review above the diff in the main column.
+- Phone: one column. The loop card, then questions, sign-off and Your review, then the diff.
   The canvas scrolls sideways (each step 168 px). Diffs are mono 12 px and long lines wrap.
