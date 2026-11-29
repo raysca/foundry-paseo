@@ -8,7 +8,7 @@ import { useState } from "react";
 import { AppState, Image, Text, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { LoopCanvas } from "./canvas";
-import { epoch, when, type Answer, AnswerInput, answerText, Failed, queryError, Badge, Btn, Card, Choice, Field, go, LoopPick, SupervisionBadges, Page, parseJson, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useFoundry, usable, DiffLines } from "./kit";
+import { useColors, epoch, when, type Answer, AnswerInput, answerText, Failed, queryError, Badge, Btn, Card, Choice, Field, go, LoopPick, SupervisionBadges, Page, parseJson, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useFoundry, usable, DiffLines } from "./kit";
 
 export function IssueScreen(props: PluginScreenProps) {
   return (
@@ -53,42 +53,53 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
     ...(sl && sliceCount > 1 ? [{ label: `Slice ${sl.n}: ${sl.title}`, onPress: () => go(SCREEN.feature, { id: String(f!.id) }) }] : []),
     { label: i.key },
   ];
+  const refs = parseJson<string[]>(i.requirement_refs, []);
+  const waiting = (r?.questions ?? []).filter((x: any) => x.status === "live" || x.status === "waiting");
+  const gate = a && !a.ended_at && a.step === "gate";
+  const running = ["In_Progress", "Awaiting_Human"].includes(i.status) && !gate && !waiting.length;
   return (
     <Page crumbs={crumbs}>
-      <Card>
-        <Row wrap>
-          <T bold size={18}>{i.key}</T>
-          <T size={16}>{i.title}</T>
-          <Badge label={i.status.replace("_", " ")} tone={STATUS_TONE[i.status]} />
-          {i.flag ? <Badge label={i.flag} tone="warning" /> : null}
-          <SupervisionBadges issue={i} attempt={a} />
-        </Row>
-        {i.reason ? <T muted size={13}>{i.reason}</T> : null}
-        <Supervision events={r?.events ?? []} />
-        {i.description ? <T size={13}>{i.description}</T> : null}
-        {i.acceptance ? <T muted size={13}>Exit criteria: {i.acceptance}</T> : null}
-        {parseJson<string[]>(i.requirement_refs, []).length ? <T muted size={12}>Covers {parseJson<string[]>(i.requirement_refs, []).join(", ")}</T> : null}
-        <LoopRow issue={i} attempt={a} versions={s.loop_versions ?? []} events={r?.events ?? []} />
-        {a ? (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260, gap: 6 }}>
           <Row wrap>
-            <T muted size={12} mono>attempt {a.n} · {a.branch} · step {a.step}{a.head_sha ? ` · head ${short(a.head_sha)}` : ""}</T>
-            {openAgent && a.builder_agent_id ? <Btn label="Open the builder" onPress={() => openAgent(a.builder_agent_id)} /> : null}
-            {openAgent && a.reviewer_agent_id ? <Btn label="Open the reviewer" onPress={() => openAgent(a.reviewer_agent_id)} /> : null}
+            <T muted mono size={14}>{i.key}</T>
+            <T bold size={24}>{i.title}</T>
+            <Badge label={i.status.replace("_", " ")} tone={STATUS_TONE[i.status]} />
+            {i.flag ? <Badge label={i.flag} tone="warning" /> : null}
+            <SupervisionBadges issue={i} attempt={a} />
           </Row>
-        ) : null}
-      </Card>
-      {a && !a.ended_at && a.step === "gate" ? <SignOff issueKey={i.key} attempt={a} review={r} /> : null}
-      <Questions questions={(r?.questions ?? []).filter((x: any) => x.status === "live" || x.status === "waiting")} />
-      {i.status === "In_Review" && r ? (
-        <Decide issueKey={i.key} head={r.head_sha} tree={r.tree_sha} flagged={i.flag === "SPEC_CHANGED"} quick={!i.feature_id} ship={parseJson<any>((s.ships ?? []).find((x: any) => x.key === `ship:issue:${i.key}`)?.value, null)} />
-      ) : null}
-      {r ? <FollowUps issueKey={i.key} queued={r.followups ?? []} status={i.status} /> : null}
-      {i.status === "Done" && i.flag === "SPEC_CHANGED" ? <T muted size={13}>Accepted as is after the spec changed: the requirements it covers stay not covered until another task covers them, and Verify reports them.</T> : null}
-      {i.status === "Failed" || i.status === "Blocked" ? <Retry issueKey={i.key} projectKey={p.key} /> : null}
-      {r ? <Verdicts events={r.events} /> : null}
-      {r && a ? <Replay attempt={a} runs={r.runs} events={r.events} /> : null}
-      {r ? <Runs runs={r.runs} /> : null}
-      {i.status === "Done" ? <T muted>{i.feature_id ? "Merged into the feature branch." : "Shipped into base."}</T> : r ? <Diff stat={r.stat} diff={r.diff} fork={r.fork} head={r.head_sha} /> : queryError(review) ? <Failed error={queryError(review)} what="the review" onRetry={() => void review.refetch()} /> : review.isLoading ? <Loading /> : null}
+          {i.description ? <T size={13}>{i.description}</T> : null}
+          {i.acceptance ? <T size={13}><T bold size={13}>Done when</T> {i.acceptance}</T> : null}
+          {refs.length ? <T muted size={12}>Covers {refs.join(", ")}</T> : null}
+          {i.reason ? <T muted size={13}>{i.reason}</T> : null}
+          <Supervision events={r?.events ?? []} />
+        </View>
+        <Btn label="Ask the project manager" onPress={() => go(SCREEN.chat, { project: p.key, issue: i.key })} />
+      </View>
+      {/* The work in the main column; what waits on you beside it (stacked on a phone). */}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
+        <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 460, minWidth: 0, gap: 16 }}>
+          <LoopRow issue={i} attempt={a} versions={s.loop_versions ?? []} events={r?.events ?? []} openAgent={openAgent} />
+          {gate ? <SignOff issueKey={i.key} attempt={a} review={r} /> : null}
+          {r ? <Verdicts events={r.events} runs={r.runs} attempt={a} head={r.head_sha} /> : null}
+          {i.status === "Done" ? <T muted>{i.feature_id ? "Merged into the feature branch." : "Shipped into base."}</T> : r ? <Diff stat={r.stat} diff={r.diff} fork={r.fork} head={r.head_sha} /> : queryError(review) ? <Failed error={queryError(review)} what="the review" onRetry={() => void review.refetch()} /> : review.isLoading ? <Loading /> : null}
+        </View>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 0, gap: 16 }}>
+          <Questions questions={waiting} />
+          {i.status === "In_Review" && r ? (
+            <Decide issueKey={i.key} head={r.head_sha} tree={r.tree_sha} flagged={i.flag === "SPEC_CHANGED"} quick={!i.feature_id} ship={parseJson<any>((s.ships ?? []).find((x: any) => x.key === `ship:issue:${i.key}`)?.value, null)} />
+          ) : null}
+          {running ? (
+            <Card>
+              <T bold>Nothing for you yet</T>
+              <T muted size={13}>{a ? `The builder is on attempt ${a.n}. ` : ""}Foundry tells you if it fails, asks a question, or needs a sign-off.</T>
+            </Card>
+          ) : null}
+          {i.status === "Done" && i.flag === "SPEC_CHANGED" ? <T muted size={13}>Accepted as is after the spec changed: the requirements it covers stay not covered until another task covers them, and Verify reports them.</T> : null}
+          {i.status === "Failed" || i.status === "Blocked" ? <Retry issueKey={i.key} projectKey={p.key} /> : null}
+          {r ? <FollowUps issueKey={i.key} queued={r.followups ?? []} status={i.status} /> : null}
+        </View>
+      </View>
     </Page>
   );
 }
@@ -98,7 +109,7 @@ function Questions({ questions }: { questions: any[] }) {
   const [text, setText] = useState<Record<number, Answer>>({});
   if (!questions.length) return null;
   return (
-    <Section title="Waiting on your answer">
+    <Section title={questions.length > 1 ? "The builder has questions" : "The builder has a question"}>
       {questions.map((x) => {
         const choices = parseJson<string[]>(x.choices, []);
         return (
@@ -121,6 +132,7 @@ function Decide({ issueKey, head, tree, flagged, quick, ship }: { issueKey: stri
   const [feedback, setFeedback] = useState("");
   const [confirm, setConfirm] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
+  const c = useColors();
   if (!head || !tree) return null;
   const draft = async () => {
     const r = (await action({ action: "issue.flag_draft", args: { key: issueKey } })) as any;
@@ -133,8 +145,8 @@ function Decide({ issueKey, head, tree, flagged, quick, ship }: { issueKey: stri
     setRefused(r.error ? `${r.error.code}: ${r.error.message}` : null);
   };
   return (
-    <Card>
-      <T bold>Your review</T>
+    <Card style={{ borderColor: c.accent, padding: 16, gap: 10 }}>
+      <T bold size={16}>Your review</T>
       {flagged ? (
         <>
           <T size={13}>⚠ The spec changed while this task ran. Accept it as is (the requirements it covers stay not covered, and Verify reports them), rework it against the new requirements, or cancel it.</T>
@@ -165,13 +177,12 @@ function Decide({ issueKey, head, tree, flagged, quick, ship }: { issueKey: stri
         </Row>
       ) : null}
       {refused ? <T size={13}>{refused}</T> : null}
-      <Field value={feedback} onChange={setFeedback} placeholder="Feedback (needed for rework, optional for accept)" multiline />
+      <T muted size={12}>Feedback for the builder</T>
+      <Field value={feedback} onChange={setFeedback} placeholder="Needed to send it back. Optional when accepting." multiline />
+      <Btn label={act.busy("issue.accept") ? "Accepting…" : flagged ? `Accept ${short(head)} as is` : `Accept ${short(head)}`} kind="primary" disabled={act.pending || ship?.sha === head} onPress={() => void accept()} />
+      <Btn label={act.busy("issue.rework") ? "Sending back…" : "Send back for rework"} disabled={!feedback.trim() || act.pending} onPress={async () => (await act.run("issue.rework", { key: issueKey, head_sha: head, tree_sha: tree, feedback })) && setFeedback("")} />
       {/* Why "Send back" is greyed out, and what the note is for (BUGS UX7). */}
-      {!feedback.trim() ? <T muted size={12}>To send it back, say what to change: the builder gets your note and makes the changes in the same session. Accept keeps the note with its review.</T> : null}
-      <Row wrap>
-        <Btn label={act.busy("issue.accept") ? "Accepting…" : flagged ? `Accept ${short(head)} as is` : `Accept ${short(head)}`} kind="primary" disabled={act.pending || ship?.sha === head} onPress={() => void accept()} />
-        <Btn label={act.busy("issue.rework") ? "Sending back…" : "Send back for rework"} disabled={!feedback.trim() || act.pending} onPress={async () => (await act.run("issue.rework", { key: issueKey, head_sha: head, tree_sha: tree, feedback })) && setFeedback("")} />
-      </Row>
+      {!feedback.trim() ? <T muted size={12}>Write feedback first so the builder knows what to change: it gets your note in the same session. Accept keeps the note with its review.</T> : null}
     </Card>
   );
 }
@@ -183,7 +194,8 @@ function FollowUps({ issueKey, queued, status }: { issueKey: string; queued: any
   if (["Done", "Cancelled"].includes(status)) return null;
   const running = ["In_Progress", "Awaiting_Human"].includes(status);
   return (
-    <Section title="Message the builder">
+    <Card style={{ padding: 16, gap: 10 }}>
+      <T bold>Message the builder</T>
       {queued.map((q) => (
         <Row key={q.id} wrap>
           <Badge label="waiting for its next turn" tone="info" />
@@ -195,7 +207,7 @@ function FollowUps({ issueKey, queued, status }: { issueKey: string; queued: any
       <Row>
         <Btn label={running ? "Queue for its next turn" : "Send"} disabled={!text.trim() || act.pending} onPress={async () => (await act.run("issue.followup", { key: issueKey, text })) && setText("")} />
       </Row>
-    </Section>
+    </Card>
   );
 }
 
@@ -223,39 +235,43 @@ function Supervision({ events }: { events: any[] }) {
   );
 }
 
-function Verdicts({ events }: { events: any[] }) {
+/** The checks' and agents' verdicts as one card of rows, with the replay of the attempt behind a toggle. */
+function Verdicts({ events, runs, attempt, head }: { events: any[]; runs: any[]; attempt: any; head: string | null }) {
+  const [replay, setReplay] = useState(false);
+  const c = useColors();
   const v = events.filter((e) => e.kind === "verdict");
-  if (!v.length) return null;
+  if (!v.length && !runs.length) return null;
+  const line = { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 10, alignItems: "flex-start" as const, paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.border };
   return (
-    <Section title="Verdicts">
-      {v.map((e) => (
-        <Card key={e.id}>
-          <Row wrap>
-            <Badge label={`${e.detail.role}: ${e.detail.decision}`} tone={e.detail.decision === "pass" ? "success" : e.detail.decision === "human" ? "warning" : "danger"} />
-            <T muted size={12} mono>{short(e.detail.head)} · {when(e.at)}</T>
-          </Row>
-          {e.detail.reason ? <T size={13}>{e.detail.reason}</T> : null}
-        </Card>
-      ))}
-    </Section>
-  );
-}
-
-function Runs({ runs }: { runs: any[] }) {
-  if (!runs.length) return null;
-  return (
-    <Section title="Runs">
-      {runs.map((x) => (
-        <View key={x.id} style={{ gap: 6 }}>
-          <Row wrap>
-            <Badge label={x.status} tone={x.status === "passed" || x.status === "completed" ? "success" : x.status === "running" ? "info" : x.status === "failed" ? "danger" : "muted"} />
-            <T size={13}>{x.kind}{x.detail?.name ? ` ${x.detail.name}` : ""}{x.detail?.round ? ` (fix round ${x.detail.round})` : ""}{x.detail?.rework ? ` (rework ${x.detail.rework})` : ""}</T>
-            <T muted size={12} mono>{short(x.sha)}</T>
-          </Row>
-          {(x.detail?.screenshots ?? []).length ? <Shots runId={x.id} files={x.detail.screenshots} /> : null}
-        </View>
-      ))}
-    </Section>
+    <Card style={{ padding: 0, gap: 0 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 12, paddingHorizontal: 16 }}>
+        <T bold size={15} style={{ flex: 1 }}>{head ? `Verdicts at ${short(head)}` : "Verdicts"}</T>
+        {attempt ? <Btn label={replay ? "Hide the replay" : "Replay"} onPress={() => setReplay(!replay)} /> : null}
+      </View>
+      {replay && attempt ? <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}><Replay attempt={attempt} runs={runs} events={events} /></View> : null}
+      <View style={{ paddingHorizontal: 16 }}>
+        {runs.map((x) => (
+          <View key={`r${x.id}`} style={[line, { flexDirection: "column", alignItems: "stretch", gap: 6 }]}>
+            <Row wrap gap={10}>
+              <Badge label={x.status} tone={x.status === "passed" || x.status === "completed" ? "success" : x.status === "running" ? "info" : x.status === "failed" ? "danger" : "muted"} />
+              <T mono size={12}>{x.kind}{x.detail?.name ? ` ${x.detail.name}` : ""}</T>
+              <T muted size={12}>{[x.detail?.round ? `fix round ${x.detail.round}` : "", x.detail?.rework ? `rework ${x.detail.rework}` : "", short(x.sha)].filter(Boolean).join(" · ")}</T>
+            </Row>
+            {(x.detail?.screenshots ?? []).length ? <Shots runId={x.id} files={x.detail.screenshots} /> : null}
+          </View>
+        ))}
+        {v.map((e) => (
+          <View key={e.id} style={line}>
+            <Badge label={e.detail.decision === "pass" ? "approve" : e.detail.decision} tone={e.detail.decision === "pass" ? "success" : e.detail.decision === "human" ? "warning" : "danger"} />
+            <T mono size={12}>{e.detail.role}</T>
+            <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 200, gap: 2 }}>
+              {e.detail.reason ? <T size={13}>{e.detail.reason}</T> : null}
+              <T muted size={11} mono>{short(e.detail.head)} · {when(e.at)}</T>
+            </View>
+          </View>
+        ))}
+      </View>
+    </Card>
   );
 }
 
@@ -282,14 +298,15 @@ function Shot({ runId, file }: { runId: number; file: string }) {
 }
 
 function Diff({ stat, diff, fork, head }: { stat: string; diff: string; fork?: { sha: string; against: string } | null; head?: string | null }) {
-  if (!diff) return <Section title="Changes"><T muted>No changes against {fork?.against ?? "the feature branch"} yet.</T></Section>;
+  if (!diff) return <Card><T bold size={15}>Changes</T><T muted>No changes against {fork?.against ?? "the feature branch"} yet.</T></Card>;
   return (
-    <Section title={`Changes against ${fork?.against ?? "the feature branch"}`}>
+    <Card style={{ gap: 8 }}>
+      <T bold size={15}>Changes against {fork?.against ?? "the feature branch"}</T>
       {/* Which commits the diff is between, so you know what you're accepting (BUGS UX10). */}
       {fork ? <T mono size={12} muted>{short(fork.sha)} (where it forked from {fork.against}) → {short(head ?? "")}</T> : null}
       <T mono size={12} muted>{stat}</T>
       <DiffLines diff={diff} />
-    </Section>
+    </Card>
   );
 }
 
@@ -297,7 +314,7 @@ function Diff({ stat, diff, fork, head }: { stat: string; diff: string; fork?: {
  * The task's loop: the steps its latest attempt runs (frozen when it started), the step it is on, and
  * a picker while the task isn't running (the next attempt runs the new loop).
  */
-function LoopRow({ issue, attempt, versions, events }: { issue: any; attempt: any; versions: any[]; events: any[] }) {
+function LoopRow({ issue, attempt, versions, events, openAgent }: { issue: any; attempt: any; versions: any[]; events: any[]; openAgent?: (agentId: string) => void }) {
   const frozen = attempt ? parseJson<any>(attempt.loop, null) : null;
   const idle = ["Backlog", "Ready", "Failed", "Blocked"].includes(issue.status);
   const act = useAct();
@@ -314,16 +331,26 @@ function LoopRow({ issue, attempt, versions, events }: { issue: any; attempt: an
     if (st.kind === "human" && rejected) counts[n] = `rejected ${rejected}×`;
   });
   return (
-    <View style={{ gap: 6 }}>
-      <T muted size={12}>
-        Loop: {frozen?.name ?? pinned?.name ?? issue.loop ?? "project default"}
-        {ran ? ` v${ran.n}` : ""}
-        {pinned && pinned.id !== ran?.id ? ` (next attempt: ${pinned.name} v${pinned.n})` : ""}
-        {latest && pinned && latest.id !== pinned.id ? ` · v${latest.n} is the latest` : ""}
-      </T>
+    <Card style={{ padding: 16, gap: 10 }}>
+      <Row wrap>
+        <T muted bold size={12} style={{ textTransform: "uppercase", letterSpacing: 0.6, flexGrow: 1 }}>
+          {frozen?.name ?? pinned?.name ?? issue.loop ?? "project default"}
+          {ran ? ` · v${ran.n}` : ""}
+        </T>
+        {attempt ? <T muted size={12}>Attempt {attempt.n}</T> : null}
+        {openAgent && attempt?.builder_agent_id ? <Btn label="Open the builder" onPress={() => openAgent(attempt.builder_agent_id)} /> : null}
+        {openAgent && attempt?.reviewer_agent_id ? <Btn label="Open the reviewer" onPress={() => openAgent(attempt.reviewer_agent_id)} /> : null}
+      </Row>
+      {(pinned && pinned.id !== ran?.id) || (latest && pinned && latest.id !== pinned.id) ? (
+        <T muted size={12}>
+          {pinned && pinned.id !== ran?.id ? `Next attempt: ${pinned.name} v${pinned.n}. ` : ""}
+          {latest && pinned && latest.id !== pinned.id ? `v${latest.n} is the latest.` : ""}
+        </T>
+      ) : null}
+      {attempt ? <T muted size={12} mono>{attempt.branch} · step {attempt.step}{attempt.head_sha ? ` · head ${short(attempt.head_sha)}` : ""}</T> : null}
       {steps.length ? <LoopCanvas steps={steps} progress={{ index: attempt.step_index, ended: !!attempt.ended_at, outcome: attempt.outcome }} counts={counts} /> : null}
       {idle ? <LoopPick projectId={issue.project_id} value={issue.loop} onChange={(loop) => void act.run("issue.set_loop", { key: issue.key, loop })} /> : null}
-    </View>
+    </Card>
   );
 }
 
@@ -349,7 +376,8 @@ function Replay({ attempt, runs, events }: { attempt: any; runs: any[]; events: 
   ].sort((p, q) => epoch(p.at) - epoch(q.at) || rank(p) - rank(q) || (p.key < q.key ? -1 : 1));
   if (!rows.length) return null;
   return (
-    <Section title={`Replay: attempt ${attempt.n}`}>
+    <View style={{ gap: 6 }}>
+      <T muted size={12}>Replay of attempt {attempt.n}</T>
       {rows.map((x, n) => (
         <Row key={x.key} wrap>
           <T muted size={12} mono>{String(n + 1).padStart(2, " ")}.</T>
@@ -359,7 +387,7 @@ function Replay({ attempt, runs, events }: { attempt: any; runs: any[]; events: 
           <T muted size={11}>{when(x.at, "time")}</T>
         </Row>
       ))}
-    </Section>
+    </View>
   );
 }
 
@@ -373,7 +401,7 @@ function SignOff({ issueKey, attempt, review }: { issueKey: string; attempt: any
   const loop = parseJson<any>(attempt.loop, null);
   const step = loop?.steps?.[attempt.step_index];
   return (
-    <Card>
+    <Card tone="warning" style={{ padding: 16, gap: 10 }}>
       <Row wrap>
         <Badge label="waiting on your sign-off" tone="warning" />
         <T bold>{step?.name ?? "sign-off"}</T>

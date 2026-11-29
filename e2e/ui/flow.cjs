@@ -105,7 +105,7 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
       await p.getByText(key, { exact: true }).locator("visible=true").first().click();
       if (key === "REP-2") {
         // The scripted builder asks whether -s works too; the answer resumes its session.
-        await see("Waiting on your answer", 240000);
+        await see("The builder has a question", 240000);
         await shot("question");
         await p.getByPlaceholder("Your answer").locator("visible=true").first().fill("yes, -s too");
         await press("Answer");
