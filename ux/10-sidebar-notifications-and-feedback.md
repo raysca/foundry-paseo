@@ -23,6 +23,11 @@ open. Tapping it opens [Foundry home](01-welcome-and-projects.md).
 It refreshes every 3 s while a Foundry screen is open, every 10 s otherwise, and not at all in the
 background. No badge when the count is 0.
 
+**Tapping the badge** opens a breakdown (a popover beside the row, a bottom sheet on a phone): "N waiting
+on you" and one row per non-zero part (Tasks to review, Sign-offs and questions, Features waiting on
+you, Cards from the project manager, Unread project manager messages, Auto-start is paused) with its
+count. A row opens its screen: home, or the project manager chat for cards and messages.
+
 ## Push notifications
 
 Foundry asks Paseo to notify; Paseo delivers them (desktop and the Paseo phone app). Tapping one opens
@@ -36,7 +41,7 @@ the right Foundry screen.
 | Builder asks a question | "<KEY> <title>" / "Asks: <question>" | Task review |
 | Discovered work | "Discovered: <title>" / "The builder of SHT-2 found work outside its task…" | Task review |
 | Quick task PR closed / merged with unreviewed commits / new commits pushed | per event | Task review |
-| Clarify questions | "<feature>: the project manager has N question(s)" / first question | [Feature](03-feature.md) |
+| Clarify questions | "<feature>: the project manager has a question" (or "has N questions") / first question | [Feature](03-feature.md) |
 | Slice needs a hand, feature PR closed | per event | Feature |
 | Card needs your yes | "The project manager needs your yes" / the warnings | [PM chat](05-project-manager.md), card's thread |
 | Auto-start paused | "Foundry paused auto-start" / why and what to check | [Foundry home](01-welcome-and-projects.md) |
@@ -45,7 +50,7 @@ the right Foundry screen.
 
 Paseo's toast component. Foundry uses it for:
 
-- **Refusals** of any action: `CODE: message` (e.g. `STALE_APPROVAL: It changed since you read it`).
+- **Refusals** of any action: `message · CODE` (e.g. `It changed since you read it · STALE_APPROVAL`).
   Some refusals also carry a place to fix them, and Foundry navigates there (e.g. a pending gate takes
   you to Foundry's home).
 - **Confirmations** of a few actions: "Quick task created", "Feature cancelled", "Comment saved, not

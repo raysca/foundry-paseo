@@ -139,7 +139,8 @@ export function useAct() {
         if (done) toast.show(done);
         return r;
       } catch (e: any) {
-        toast.error(e?.code ? `${e.code}: ${e.message}` : String(e?.message ?? e));
+        // What happened first; the code (a stable name agents and the docs use) after it.
+        toast.error(e?.code ? `${e.message} · ${e.code}` : String(e?.message ?? e));
         // A refusal that names where to fix it (a gate's Got it on Foundry's home) takes you there.
         if (e?.details?.open?.screenId) go(e.details.open.screenId, e.details.open.params ?? {});
         return null;
