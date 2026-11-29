@@ -379,10 +379,6 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
     const pinned = (history.data?.versions ?? []).flatMap((x) => x.pinned).filter((k) => movable.has(s?.issues.find((i: any) => i.key === k)?.status));
     return (
       <Page crumbs={crumbs}>
-        <Row wrap>
-          <T bold size={18}>{name}</T>
-          <Badge label="editing" tone="warning" />
-        </Row>
         <Editor
           projectKey={projectKey}
           name={name}

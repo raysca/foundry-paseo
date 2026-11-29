@@ -19,30 +19,34 @@ go.
 
 ## Layout
 
-1. Breadcrumb as on the loop page, then the name (18 px bold) with an "editing" badge.
+1. Breadcrumb as on the loop page, then a header row: the name (mono, 20 px bold), an "editing" badge
+   and, on the right, the **Canvas** · **YAML** toggle.
 2. **Toolbar card:**
    - badge "draft · based on v2" or "draft · new loop";
    - save state: "Saving…", "Unsaved changes" or "Draft saved";
    - "valid" (success) or "N problems" (danger);
-   - right-aligned: **Publish** (primary; enabled when valid and saved), **Discard draft** (danger,
-     confirms in place), **Close editor**.
+   - right-aligned: **Close editor**, **Discard draft** (danger, confirms in place), **Publish**
+     (primary; enabled when valid and saved). With problems, "Fix the problem to publish." under them.
    - A refused save: danger card "Your last change wasn't saved: <code>: <message>" with **Retry save**
      (and **Close and lose it** / **Keep editing** if you tried to close).
    - Problems that belong to no step, as "⚠" lines.
 3. **Publish panel** (when Publish is pressed), see below.
-4. Toggle **Canvas** · **YAML**.
 
 ### Canvas view
 
 - The **canvas** at the top, with the selected step outlined in accent and steps with problems in danger
   and a ⚠.
-- Below it, two columns that wrap on a narrow screen:
-  - **Left (260 px):**
-    - "Add a step": one button per kind (**+ Agent**, **+ Checks**, **+ Repro**, **+ Page check**,
-      **+ Review**, **+ Human gate**) and "A new step goes after the selected one."
-    - "Steps": one item per step: "1. build" and its kind, **Edit** (select), **↑**, **↓**, **Remove**
-      (confirms in place). Empty: "No steps yet: add an agent first."
-  - **Right (≥320 px):** the **properties** of the selected step, or "Select a step to edit it."
+- Below it, two columns that stack on a narrow screen:
+  - **Left (about 300 px):**
+    - **ADD A STEP** card: one button per kind (**+ Agent**, **+ Checks**, **+ Repro**, **+ Page
+      check**, **+ Review**, **+ Human gate**) and "A new step goes after the selected one."
+    - **STEPS** card: one row per step: "1. build" (tap to select; the selected row is highlighted with
+      an accent edge), a ⚠ when it has a problem, its kind, then **↑**, **↓** and **✕** ("Move build
+      up", "Move build down", "Remove build"; remove confirms in place). Empty: "No steps yet: add an
+      agent first."
+  - **Right:** the **properties** card of the selected step: "5. sign-off" with its kind muted, its
+    problems in a danger box (and a danger border on the card), then its fields. A draft opens with
+    its first step selected; with none, "Select a step to edit it."
 
 ### Properties by kind
 
@@ -93,7 +97,7 @@ field, and the problems as "⚠" lines. Edits show on the canvas once they parse
 
 ## Desktop and phone
 
-- Desktop: canvas on top, steps list on the left and properties on the right.
-- Phone: the two columns stack (palette and steps first, properties below), so editing a step's
-  properties means scrolling past the whole step list. The toolbar's right-aligned buttons wrap under
-  the badges. The editor is usable on a phone but clearly designed for desktop.
+- Desktop: canvas on top, the palette and steps on the left and properties on the right.
+- Phone: the columns stack (palette and steps first, properties below), so editing a step's
+  properties means scrolling past the step list. The toolbar's buttons wrap under the badges. The
+  editor is usable on a phone but designed for desktop.
