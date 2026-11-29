@@ -53,7 +53,7 @@ test("the sidebar count adds what waits on you, cards to decide, unread chat and
   store.run("INSERT INTO chat(project_id,thread,role,text) VALUES(?,?,?,?)", p.id, "main", "pm", "fine");
   store.run("INSERT INTO chat(project_id,thread,role,text) VALUES(?,?,?,?)", p.id, "updates", "system", "SHT-1 failed");
   store.run("INSERT INTO cards(project_id,kind,actions) VALUES(?,?,?)", p.id, "retry", "[]");
-  assert.deepEqual(attention(store, true), { total: 5, waiting: 1, cards: 1, unread: 2, paused: 1 });
+  assert.deepEqual(attention(store, true), { total: 5, waiting: 1, reviews: 0, signoffs: 0, features: 1, cards: 1, unread: 2, paused: 1 });
   store.markChatRead(p.id, "main");
   assert.equal(attention(store, false).unread, 1, "your own messages never count, and a read thread is clear");
   store.markChatRead(p.id, "updates");

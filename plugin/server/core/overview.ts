@@ -173,15 +173,27 @@ function sliceInfo(store: Store, featureId: number) {
 
 /** What Foundry's sidebar row counts: everything waiting on you, cards to decide, unread chat, and a
  *  paused auto-start (BUGS UX13). */
+/**
+ * What waits on you, for the sidebar badge and its breakdown: tasks to review, sign-offs and questions on
+ * tasks, feature decisions (a document in review, a planning question, a failed planning turn, a ship),
+ * cards to decide, unread project manager messages and a paused auto-start. `waiting` is the first three.
+ */
 export function attention(store: Store, autostartPaused: boolean) {
-  const waiting = store
-    .features()
-    .filter((f) => f.status !== "cancelled" && f.stage !== "done")
-    .reduce((n, f) => n + featureRow(store, f).waiting_on_you, 0);
+  let reviews = 0;
+  let signoffs = 0;
+  let features = 0;
+  for (const f of store.features().filter((f) => f.status !== "cancelled" && f.stage !== "done")) {
+    const r = featureRow(store, f);
+    reviews += r.progress.split.in_review;
+    signoffs += r.progress.split.waiting;
+    features += r.waiting_on_you - r.progress.split.in_review - r.progress.split.waiting;
+  }
   // Quick tasks and discovered work belong to no feature: count the ones in review or waiting for you too.
-  const quick = store.get<{ n: number }>("SELECT COUNT(*) n FROM issues WHERE feature_id IS NULL AND status IN ('In_Review','Awaiting_Human')")?.n ?? 0;
+  reviews += store.get<{ n: number }>("SELECT COUNT(*) n FROM issues WHERE feature_id IS NULL AND status='In_Review'")?.n ?? 0;
+  signoffs += store.get<{ n: number }>("SELECT COUNT(*) n FROM issues WHERE feature_id IS NULL AND status='Awaiting_Human'")?.n ?? 0;
   const cards = store.get<{ n: number }>("SELECT COUNT(*) n FROM cards WHERE status='proposed'")?.n ?? 0;
   const unread = store.unreadChat().reduce((n, r) => n + r.n, 0);
   const paused = autostartPaused ? 1 : 0;
-  return { total: waiting + quick + cards + unread + paused, waiting: waiting + quick, cards, unread, paused };
+  const waiting = reviews + signoffs + features;
+  return { total: waiting + cards + unread + paused, waiting, reviews, signoffs, features, cards, unread, paused };
 }

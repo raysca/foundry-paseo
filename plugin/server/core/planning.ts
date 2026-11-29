@@ -471,7 +471,7 @@ export class Planning {
         );
       this.store.event("questions_asked", { actor: "pm", project: f.project_id, feature: f.id, detail: { round, ids: questions.map((q) => q.id) } });
     });
-    void this.host.notify({ title: `${f.title}: the project manager has ${questions.length} question(s)`, body: questions[0]!.text, key: `clarify:${f.id}:${round}`, open: { screen: "feature", id: f.id } });
+    void this.host.notify({ title: `${f.title}: the project manager has ${questions.length === 1 ? "a question" : `${questions.length} questions`}`, body: questions[0]!.text, key: `clarify:${f.id}:${round}`, open: { screen: "feature", id: f.id } });
     const answers = await new Promise<Record<string, string> | null>((resolve) => {
       const t = setTimeout(() => resolve(null), this.settings.questionWindowMs);
       signal?.addEventListener("abort", () => {
