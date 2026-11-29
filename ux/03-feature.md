@@ -26,17 +26,20 @@ or Ship) or **cancelled** (can't be resumed).
 
 ## Layout (top to bottom)
 
-Sections render only when they have something to show. A header, then two columns: a wide main
-column and a narrower aside (they stack on a phone, aside below).
+The stage track works as tabs: only the open stage's content is on screen. The current stage is open;
+when it completes the page moves on to the next one and the previous stage's content leaves the
+screen. A done stage can be opened to look back at it ("An earlier stage, done. **Back to Build**");
+stages ahead can't be opened. Sections render only when they have something to show. A header, then
+two columns: a wide main column and a narrower aside (they stack on a phone, aside below).
 
 1. Breadcrumb `Foundry › Project › Feature title`.
 2. **Header**
 3. **Spec change** card
-4. Main column: **Clarify** questions · **Next for you** (a task waiting on you) · **Build summary** (in Build) or **Documents** · **Proposed
-   tasks** / **Change set** · **Tasks** · **Verify and Ship** (from Verify on) · **Documents** (in Build,
-   only if there are any)
-5. Aside: **Your request** (Clarify and Spec) · **Requirements** (from Plan on) · **Verify and Ship** (in Build, only once a Verify ran) ·
-   **Merge order** (only with two or more slices)
+4. Main column, by open tab: **Next for you** (current stage only) · Clarify: the **questions** · Spec,
+   Plan, Task list: that stage's **document** (Task list adds **Proposed tasks** / **Change set**) ·
+   Build to Done: **Build summary**, **Tasks**, **Verify and Ship** (from Verify on).
+5. Aside, by open tab: Clarify and Spec: **Your request** · Plan on: **Requirements** · Build: **Verify
+   and Ship** (only once a Verify ran) · Build to Done: **Merge order** (only with two or more slices).
 
 ### 1. Header
 
@@ -48,8 +51,9 @@ No card: the page's own header.
   "The project manager is writing spec.md" and "Since 14:05 · approval opens when its turn ends · this
   view updates by itself" (in Clarify: "it may ask you Clarify questions first"), and **Watch it in
   Paseo** (opens the planner's agent). Approve and Edit stay disabled while it runs.
-- **Stage track**: a dot per stage (filled done, ringed current, hollow ahead), wrapping as needed.
-  It is the only place the stage shows.
+- **Stage track** (tabs): eight equal columns, each a 4 px bar over the stage name: done (green,
+  dimmed), current (accent), ahead (grey). The open tab's name is bold (underlined when it is a done
+  stage you opened). It is the only place the stage shows.
 - **Planning failed** (danger card): the error and **Retry the planning turn**.
 - **Held branch** (warning card): "Tasks are paused: <branch> changed outside Foundry", why, and
   **Adopt current head**.
@@ -98,8 +102,9 @@ started 1").
 
 ### 4. Documents
 
-A toggle row picks the doc: `spec.md · approved`, `plan.md · in review`, `tasks.md · being written`.
-It opens on the doc in review, else the newest. The doc card has **modes**:
+The Spec, Plan and Task list tabs each show their own doc under a title (`spec.md` and a status badge:
+approved, in review). With no doc yet: "No plan.md yet." (or the working card while it is written).
+The doc card has **modes**:
 
 | Mode | Content |
 |------|---------|
