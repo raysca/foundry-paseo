@@ -30,33 +30,35 @@ require("fs").mkdirSync(OUT, { recursive: true });
     await see("History");
     await shot("loop-page");
     await press("Edit");
-    await see("· saved");
+    await see("Draft saved");
     await shot("editor");
+    // The same draft at phone width: the step list and Publish at the bottom.
+    await p.setViewportSize({ width: 390, height: 844 }); await see("Editing careful"); await shot("editor-phone");
+    await p.setViewportSize({ width: 1400, height: 1000 }); await see("Add a step");
     // select review, change max reworks to 3
     await p.getByRole("button", { name: "Step 3: review" }).locator("visible=true").first().click();
     const mr = p.getByPlaceholder("default").locator("visible=true").last();
     await mr.fill("3");
     await see("Unsaved changes", 5000).catch(() => {});
-    await see("· saved");
+    await see("Draft saved");
     // add a page check after review then remove it via list
-    await press("+ Add step");
-    await press("+ Page check");
-    await see("pages"); await see("· saved");
+    await press("Add a Page check step");
+    await see("pages"); await see("Draft saved");
     await shot("editor-added-page");
     await p.getByText("YAML", { exact: true }).locator("visible=true").first().click();
     await see("max_reworks: 3"); await shot("editor-yaml");
     await p.getByText("Canvas", { exact: true }).locator("visible=true").first().click();
-    // remove the page step (selected once added) from its properties
+    // remove the page step from the step list
     await press("Remove pages");
     // Removing a step asks first (BUGS UI6).
     await press("Yes, remove it");
-    await see("· saved");
+    await see("Draft saved");
     await press("Publish");
     await see("Publish careful");
     await p.getByPlaceholder("Two reworks before it comes to me").fill("three reworks");
-    await press("☐ SHT-1");
+    await p.getByRole("checkbox", { name: "SHT-1" }).locator("visible=true").first().click();
     await shot("publish-dialog");
-    await p.getByRole("button", { name: "Publish", exact: true }).locator("visible=true").last().click();
+    await press("Publish v2 and move 1");
     await see("Commit there"); await shot("confirm-checkout");
     await press("Commit there");
     await see("Published careful v2"); await shot("published");
@@ -69,10 +71,10 @@ require("fs").mkdirSync(OUT, { recursive: true });
     const nameField = p.locator("input").locator("visible=true").last();
     await nameField.fill("strict");
     await press("Create draft");
-    await see("Draft · new loop");
+    await see("draft · new loop");
     await shot("new-loop-editor");
     await press("Publish");
-    await p.getByRole("button", { name: "Publish", exact: true }).locator("visible=true").last().click();
+    await press("Publish v1");
     await see("Commit there"); await press("Commit there");
     await see("Published strict v1"); await press("Done");
     // One version has no History card: the version line says it was published.

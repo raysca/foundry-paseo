@@ -280,10 +280,11 @@ export function Badge({ label, tone = "muted" }: { label: string; tone?: Tone })
   );
 }
 
-export function Btn({ label, onPress, kind = "secondary", disabled, a11yLabel }: { label: string; onPress: () => void; kind?: "primary" | "secondary" | "danger"; disabled?: boolean; a11yLabel?: string }) {
+export function Btn({ label, onPress, kind = "secondary", disabled, a11yLabel }: { label: string; onPress: () => void; kind?: "primary" | "secondary" | "danger" | "dangerText"; disabled?: boolean; a11yLabel?: string }) {
   const c = useColors();
+  // dangerText: a plain button in the danger colour, for a destructive step that asks before it acts.
   const bg = kind === "primary" ? c.accent : kind === "danger" ? c.statusDanger : c.surface2;
-  const fg = kind === "secondary" ? c.foreground : c.accentForeground;
+  const fg = kind === "secondary" ? c.foreground : kind === "dangerText" ? c.statusDanger : c.accentForeground;
   return (
     <Pressable
       accessibilityRole="button"
