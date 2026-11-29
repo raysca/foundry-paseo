@@ -171,7 +171,10 @@ async function script(s: Session, text: string): Promise<string> {
       return `Where we are: ${board.map((i) => `${i.key} is ${i.status}`).join("; ")}.`;
     }
     const cancel = /Cancel (\S+-\d+)/.exec(text);
-    if (cancel) return `Proposed: ${await call(s, "propose_actions", { reason: `You asked to cancel ${cancel[1]}.`, actions: [{ action: "cancel", issue: cancel[1] }] })}`;
+    if (cancel) {
+      await call(s, "propose_actions", { reason: `You asked to cancel ${cancel[1]}.`, actions: [{ action: "cancel", issue: cancel[1] }] });
+      return `I proposed cancelling ${cancel[1]}.`;
+    }
     return "Noted.";
   }
 

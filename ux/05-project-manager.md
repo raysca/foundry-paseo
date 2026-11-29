@@ -21,7 +21,8 @@ also posts failed and flagged tasks to an **Updates** thread, where the PM propo
 ## Layout
 
 1. Breadcrumb `Foundry › Project › Project manager`.
-2. **Header:** "Project manager" (24 px bold) and, when cards wait, a warning badge "2 cards wait for you".
+2. No heading (the title bar and the crumb say "Project manager"); when cards wait, a warning badge "2
+   cards wait for you".
 3. **Threads:** on a desktop a 200 px column on the left ("THREADS", one row per thread: Main, Updates,
    then any you started in mono; the open one highlighted; a warning count of cards waiting in it),
    then **+ New thread**. On a phone the threads are a wrapping row of chips with **+ New thread** at
@@ -32,9 +33,11 @@ also posts failed and flagged tasks to an **Updates** thread, where the PM propo
      do. You can't write in this thread; ask in Main."
    - When the list is capped: "Showing the newest N messages of this thread."
    - **Messages**, oldest first: yours right-aligned, others left-aligned, max 85% wide; a small header
-     "You · 28 Nov, 14:05", "Project manager · …" or "Foundry · …"; a bubble (yours plain text on
-     surface 2; theirs rendered markdown on surface 1); an **action card** under a message that
-     proposed one.
+     "You · 28 Nov, 14:05", "Project manager · …" or "Foundry · …", once per run of messages from the
+     same sender within five minutes; a bubble (yours plain text on surface 2; theirs rendered markdown
+     on surface 1). A proposal shows as its **action card** alone (its reason is on the card).
+     Foundry's "Card 3 applied." and "Card 3 declined; nothing changed." are not shown, since the
+     card's badge says it; a failure or a partial start ("could not start SHT-4") is.
    - **Busy line:** "The project manager is replying… since 14:05", or a warning card "The project
      manager is waiting for a permission" ("Open its agent in Paseo to allow or deny it").
    - **Retry** (primary) when the PM didn't answer the last message.
@@ -46,9 +49,9 @@ The page scrolls to the newest message when it opens and follows new messages.
 
 ## Action card
 
-- Title "Proposed change" (or "Proposed changes" for several) with a badge: "waiting for you"
-  (warning, and the card gets a warning border), applied/accepted (success), rejected (muted), and
-  "by you" / "by pm" once decided.
+- Title "Proposed change" (or "Proposed changes"; "Change" / "Changes" once decided) with a badge:
+  "waiting for you" (warning, and the card gets a warning border), "you said yes" or "applied by the
+  project manager" (success), "declined" (muted), "couldn't be applied".
 - One row per action, numbered when there are several: "Set SHT-3 to priority 1", "Retry SHT-4",
   "Cancel SHT-5", with its reason under it.
 - The card's reason (muted), then warnings as "⚠" rows in the warning colour (e.g. what else is affected).
