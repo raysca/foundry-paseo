@@ -168,7 +168,7 @@ async function script(s: Session, text: string): Promise<string> {
   if (s.pm) {
     if (/Where are we/.test(text)) {
       const board = JSON.parse(await call(s, "get_board", {})) as { key: string; status: string }[];
-      return `Where we are: ${board.map((i) => `${i.key} is ${i.status.replace("_", " ")}`).join("; ")}.`;
+      return `Where we are: ${board.map((i) => `${i.key} is ${i.status}`).join("; ")}.`;
     }
     const cancel = /Cancel (\S+-\d+)/.exec(text);
     if (cancel) {
