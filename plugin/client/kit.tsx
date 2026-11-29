@@ -286,7 +286,7 @@ export function Btn({ label, onPress, kind = "secondary", disabled, a11yLabel }:
       onPress={disabled ? undefined : onPress}
       // 36px drawn, 44px to touch (BUGS UI5): wrapped rows of buttons stay compact on a desktop.
       hitSlop={{ top: 4, bottom: 4 }}
-      style={{ backgroundColor: bg, opacity: disabled ? 0.5 : 1, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8, minHeight: 36, justifyContent: "center" }}
+      style={{ backgroundColor: bg, opacity: disabled ? 0.5 : 1, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8, minHeight: 36, justifyContent: "center", alignItems: "center" }}
     >
       <Text style={{ color: fg, fontSize: 13, fontWeight: "500" }}>{label}</Text>
     </Pressable>

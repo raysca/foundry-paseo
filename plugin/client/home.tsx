@@ -5,7 +5,7 @@ import { useProject, useProjects, useRpc } from "@getpaseo/plugin/client";
 import { Loading, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, LoopPick, Page, Pick, plural, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
 import { actionRpc } from "../shared/rpc";
 import { PROFILE_ROLES } from "../shared/roles";
@@ -52,12 +52,11 @@ function Home({ projectKey }: { projectKey?: string }) {
   const crumbs = [{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: project.name }];
   const pm = <PmTarget project={project.key} />;
   const close = () => setForm(null);
-  if (form)
+  if (form === "quick" || form === "settings")
     return (
       <Page crumbs={crumbs}>
         {pm}
         <T bold size={24}>{project.name}</T>
-        {form === "feature" ? <NewFeature projectKey={project.key} onClose={close} /> : null}
         {form === "quick" ? <NewQuickTask project={project} onClose={close} /> : null}
         {form === "settings" ? <ProjectSettings project={project} onClose={close} /> : null}
       </Page>
@@ -65,6 +64,7 @@ function Home({ projectKey }: { projectKey?: string }) {
   return (
     <Page crumbs={crumbs}>
       {pm}
+      {form === "feature" ? <NewFeature projectKey={project.key} onClose={close} /> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 200, flexDirection: "row", alignItems: "center", gap: 12 }}>
           <T bold size={24}>{project.name}</T>
@@ -324,41 +324,97 @@ const Label = ({ text, note }: { text: string; note?: string }) => (
   </T>
 );
 
+/** A radio card: a title and a line on what it means. */
+function OptionCard({ on, title, note, onPress }: { on: boolean; title: string; note: string; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={onPress} style={{ flexGrow: 1, flexBasis: 200, flexDirection: "row", gap: 10, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? c.surface2 : "transparent" }}>
+      <View style={{ width: 16, height: 16, marginTop: 2, borderRadius: 8, borderWidth: on ? 5 : 1.5, borderColor: on ? c.accent : c.foregroundMuted }} />
+      <View style={{ flex: 1 }}>
+        <T bold>{title}</T>
+        <T muted size={12}>{note}</T>
+      </View>
+    </Pressable>
+  );
+}
+
+const Legend = ({ text }: { text: string }) => {
+  const c = useColors();
+  return <Text style={{ color: c.foregroundMuted, fontSize: 11, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase" }}>{text}</Text>;
+};
+
+/** New feature: a dialog over the project home on a desktop, a full-screen sheet on a phone. */
 function NewFeature({ projectKey, onClose }: { projectKey: string; onClose: () => void }) {
   const act = useAct();
+  const c = useColors();
+  const phone = useWindowDimensions().width < 700;
   const [idea, setIdea] = useState("");
   const [grill, setGrill] = useState<"none" | "light" | "normal">("light");
   const [flow, setFlow] = useState<"standard" | "quick">("standard");
+  const create = async () => {
+    const r = await act.run("feature.create", { project: projectKey, idea, grill, flow });
+    if (r?.id) {
+      onClose();
+      go(SCREEN.feature, { id: String(r.id) });
+    }
+  };
+  const createBtn = <Btn label={act.pending ? "Creating…" : "Create feature"} kind="primary" disabled={!idea.trim() || act.pending} onPress={create} />;
+  const fields = (
+    <>
+      <View style={{ gap: 6 }}>
+        <Legend text="Describe it" />
+        <Field value={idea} onChange={setIdea} placeholder={"Shout mode\nLet the CLI print its input in upper case."} multiline />
+        {phone ? <T muted size={12}>The first line is the title.</T> : null}
+      </View>
+      <View accessibilityRole="radiogroup" style={{ gap: 8 }}>
+        <Legend text="Flow" />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <OptionCard on={flow === "standard"} title="Standard" note="Approve the spec, plan and task list one by one" onPress={() => setFlow("standard")} />
+          <OptionCard on={flow === "quick"} title="Quick" note="One approval for all three" onPress={() => setFlow("quick")} />
+        </View>
+      </View>
+      <View style={{ gap: 8 }}>
+        <Legend text="Clarify questions" />
+        <Choice value={grill} onChange={setGrill} options={[{ value: "none", label: "None" }, { value: "light", label: "One round" }, { value: "normal", label: phone ? "Two rounds" : "Up to two rounds" }]} />
+      </View>
+    </>
+  );
   return (
-    <FormCard title="New feature" intro="The first line is the title." onClose={onClose}>
-      <Field value={idea} onChange={setIdea} placeholder={"Shout mode\nLet the CLI print its input in upper case."} multiline />
-      <Options summary={`${flow === "quick" ? "Quick" : "Standard"} flow · ${grill === "none" ? "no questions" : grill === "light" || flow === "quick" ? "one round of questions" : "up to two rounds of questions"}`}>
-        <View style={{ gap: 6 }}>
-          <Label text="Flow" />
-          <Choice value={flow} onChange={setFlow} options={[{ value: "standard", label: "Standard" }, { value: "quick", label: "Quick" }]} />
-          <T muted size={12}>{flow === "quick" ? "One approval for the spec, plan and task list together." : "You approve the spec, the plan and the task list one by one."}</T>
+    <Modal transparent visible animationType="fade" onRequestClose={onClose}>
+      {phone ? (
+        <View style={{ flex: 1, backgroundColor: c.surface0 }}>
+          <View style={{ height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: 4, borderBottomWidth: 1, borderColor: c.border }}>
+            <Pressable accessibilityRole="button" onPress={onClose} style={{ minHeight: 44, minWidth: 72, paddingHorizontal: 12, justifyContent: "center" }}>
+              <Text style={{ color: c.accent, fontSize: 15 }}>Cancel</Text>
+            </Pressable>
+            <Text accessibilityRole="header" style={{ flex: 1, textAlign: "center", color: c.foreground, fontSize: 16, fontWeight: "600" }}>New feature</Text>
+            <View style={{ width: 72 }} />
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 18 }} keyboardShouldPersistTaps="handled">{fields}</ScrollView>
+          <View style={{ padding: 16, paddingBottom: 24, borderTopWidth: 1, borderColor: c.border }}>{createBtn}</View>
         </View>
-        <View style={{ gap: 6 }}>
-          <Label text="Questions before the spec" />
-          <Choice value={grill} onChange={setGrill} options={[{ value: "none", label: "None" }, { value: "light", label: "One round" }, ...(flow === "quick" ? [] : [{ value: "normal" as const, label: "Up to two rounds" }])]} />
+      ) : (
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center", padding: 32 }}>
+          <Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+          <ScrollView style={{ width: 620, maxWidth: "100%", flexGrow: 0 }} contentContainerStyle={{ backgroundColor: c.surface1, borderColor: c.border, borderWidth: 1, borderRadius: 14, padding: 24, gap: 18 }} keyboardShouldPersistTaps="handled">
+            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 18, fontWeight: "600" }}>New feature</Text>
+                <T muted size={13}>The first line is the title. The project manager can ask you Clarify questions before it writes the spec.</T>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ color: c.foregroundMuted, fontSize: 18 }}>×</Text>
+              </Pressable>
+            </View>
+            {fields}
+            <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
+              <Btn label="Cancel" onPress={onClose} />
+              {createBtn}
+            </View>
+          </ScrollView>
         </View>
-      </Options>
-      <Row wrap>
-        <Btn label="Cancel" onPress={onClose} />
-        <Btn
-          label={act.pending ? "Creating…" : "Create feature"}
-          kind="primary"
-          disabled={!idea.trim() || act.pending}
-          onPress={async () => {
-            const r = await act.run("feature.create", { project: projectKey, idea, grill: flow === "quick" && grill === "normal" ? "light" : grill, flow });
-            if (r?.id) {
-              onClose();
-              go(SCREEN.feature, { id: String(r.id) });
-            }
-          }}
-        />
-      </Row>
-    </FormCard>
+      )}
+    </Modal>
   );
 }
 
