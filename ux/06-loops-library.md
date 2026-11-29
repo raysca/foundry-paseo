@@ -13,37 +13,38 @@ default, duplicate one to customise it, and archive or delete project loops.
 
 ## Entry points
 
-- **Loops** on the [project home](02-project-home.md).
+- **Manage loops** in the project home's [Project settings](02-project-home.md#project-settings), and
+  **Open Loops** on its "A loop file can't be used" banner.
 - The "Loops" crumb on a [loop page](07-loop-page.md).
 
 ## Layout
 
 1. Breadcrumb `Foundry › Project › Loops`.
-2. **Header:** "Loops" (26 px bold) with a muted explanation under it (tasks keep the version they were
-   planned with; publishing makes a new version and you choose which waiting tasks move; built-ins are
-   read only, duplicate one to make your own), and **New loop** (primary) on the right.
-3. Filter toggles **Active 5** · **Archived 0** · **Invalid 0**.
+2. **Header:** "Loops" (26 px bold), "The steps each task runs through." under it, and **New loop**
+   (primary) on the right.
+3. Filter toggles **Active 5** · **Archived 1** · **Invalid 1**, only once a loop is archived or invalid,
+   and only the ones with something in them.
 4. **New loop form** (when open): "New loop, starting from" + a toggle of existing loops, a name field
    (mono, default "<loop>-copy") with inline validation ("Use lower case letters, digits and dashes.",
    "That name is taken."), **Create draft** and **Cancel**. Creating opens the editor.
 5. **NOT PUBLISHED YET** (Active only): dashed cards with the name (mono) and "draft, not published"
    (warning), "publishing" or "waiting on PR #3" (info), and ›. Tap → [loop page](07-loop-page.md)
    (opens in the editor).
-6. **PROJECT LOOPS**, then **BUILT IN**: loop cards for the current filter, two to a row when there's room.
+6. **PROJECT LOOPS**, then **BUILT IN** (with "Read only: duplicate one to change it." beside the
+   title): loop cards for the current filter, two to a row when there's room.
 
 ## Loop card
 
-- Name (mono, bold) and badges: "built-in, read only" or "project", `v2`, "project default" (success),
+- The whole card opens the [loop page](07-loop-page.md).
+- Name (mono, bold) and badges: `v2` (from v2 on), "project default" (success),
   "archived", "deleted from base", "invalid" (danger), and the draft state ("draft pending", "publishing",
   "waiting on PR #3").
 - The steps as small boxes joined by arrows: `1. build` over `Agent`, → `2. check` over `Checks`, …
   wrapping when they don't fit.
 - Invalid: "⚠ <errors>". Deleted from base: what that means for pinned tasks.
-- Footer: a muted line "2 tasks on it (1 waiting, 1 running) · v2 published by Ray 28 Nov · <note>", or
-  "No tasks on it · v1 ships with Foundry", then **Open** · **Duplicate** · **⋯** ("More actions for
-  <loop>").
-- **⋯** reveals **Make default** · **Archive** / **Unarchive** (project loops) · **Delete** (danger,
-  project loops).
+- Footer: a muted "2 tasks on it" or "No tasks on it", then **⋯** ("More actions for <loop>").
+- **⋯** reveals **Duplicate** · **Make default** · **Archive** / **Unarchive** (project loops) ·
+  **Delete** (danger, project loops).
 - **Duplicate** expands a small form in the card ("Duplicate backend as a draft named:", name, **Create draft**).
 
 ## Delete flow
