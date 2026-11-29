@@ -363,7 +363,7 @@ function LoopCard({ projectKey, project, l, isDefault, all, phone }: { projectKe
 }
 
 /** A phone's bottom sheet of actions for one thing. */
-function Sheet({ title, note, items, onClose }: { title: string; note?: string; items: { label: string; onPress: () => void; disabled?: boolean; note?: string; danger?: boolean }[]; onClose: () => void }) {
+export function Sheet({ title, note, items, onClose }: { title: string; note?: string; items: { label: string; onPress: () => void; disabled?: boolean; note?: string; danger?: boolean }[]; onClose: () => void }) {
   const c = useColors();
   return (
     <Modal transparent visible animationType="slide" onRequestClose={onClose}>
@@ -509,22 +509,27 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
   const canEdit = !g.read_only && !publishing;
   // A new loop (a duplicate not published yet) has only its draft: it opens in the editor.
   if ((editing || (!v && g.draft && !publishing)) && canEdit) {
+    // Tasks on an older version: waiting ones can move to the new version, running ones finish where they are.
     const movable = new Set(["Backlog", "Ready", "Failed", "Blocked"]);
-    const pinned = (history.data?.versions ?? []).flatMap((x) => x.pinned).filter((k) => movable.has(s?.issues.find((i: any) => i.key === k)?.status));
-    return (
-      <Page crumbs={crumbs}>
-        <Editor
-          projectKey={projectKey}
-          name={name}
-          baseVersionId={g.draft ? g.draft.base_version_id : (v?.id ?? null)}
-          initialYaml={g.draft ? g.draft.yaml : (g.yaml ?? "steps: []\n")}
-          initialSteps={g.draft ? [] : steps}
-          pinnedElsewhere={pinned}
-          versions={(history.data?.versions ?? []).map((x) => ({ id: x.id, n: x.n }))}
-          onClose={() => (setEditing(false), setVersionId(undefined), void got.refetch(), void history.refetch())}
-        />
-      </Page>
+    const busy = new Set(["In_Progress", "In_Review", "Awaiting_Human"]);
+    const statusOf = (k: string) => s?.issues.find((i: any) => i.key === k)?.status;
+    const onVersions = (history.data?.versions ?? []).flatMap((x) => x.pinned.map((key) => ({ key, n: x.n })));
+    const editor = (
+      <Editor
+        projectKey={projectKey}
+        projectName={project.name}
+        baseRef={project.base_ref}
+        name={name}
+        baseVersionId={g.draft ? g.draft.base_version_id : (v?.id ?? null)}
+        initialYaml={g.draft ? g.draft.yaml : (g.yaml ?? "steps: []\n")}
+        initialSteps={g.draft ? [] : steps}
+        waiting={onVersions.filter((x) => movable.has(statusOf(x.key)))}
+        running={onVersions.filter((x) => busy.has(statusOf(x.key))).map((x) => x.key)}
+        versions={(history.data?.versions ?? []).map((x) => ({ id: x.id, n: x.n }))}
+        onClose={() => (setEditing(false), setVersionId(undefined), void got.refetch(), void history.refetch())}
+      />
     );
+    return phone ? editor : <Page crumbs={crumbs}>{editor}</Page>;
   }
   const old = !!v && g.latest_id !== v.id;
   const latestN = history.data?.versions.find((x) => x.id === g.latest_id)?.n;
