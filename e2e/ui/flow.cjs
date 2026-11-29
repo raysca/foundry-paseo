@@ -114,7 +114,7 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
       await see("Changes against");
       await see("where it forked from");
       await shot(`review-${key}`);
-      await press(/^Accept /, false);
+      await press("Accept");
       await see("Done", 60000);
       await p.getByText("Shout mode", { exact: true }).locator("visible=true").first().click();
     });
