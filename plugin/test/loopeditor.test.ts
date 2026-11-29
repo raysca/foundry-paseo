@@ -4,7 +4,7 @@
 // can't be deleted but can be archived, and an archived loop can't be picked while pinned tasks still run.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../server/core/store";
@@ -244,4 +244,16 @@ test("auto-start notes a setup that blocks it once, and once again when it clear
   ok = true;
   assert.equal(await loop.setupAllowsAutoStart(), true);
   assert.deepEqual(store.events({}).filter((e) => e.kind.startsWith("autostart_")).map((e) => e.kind), ["autostart_blocked", "autostart_unblocked"]);
+});
+
+test("an invalid file on base: get returns its steps as far as they parse, with each error placed on its step", async () => {
+  const { repo, foundry, p } = setup();
+  mkdirSync(join(repo, ".foundry/loops"), { recursive: true });
+  writeFileSync(join(repo, ".foundry/loops/bad.yaml"), "steps:\n  - kind: agent\n    name: build\n  - kind: review\n    name: review\n    back_to: deploy\n");
+  run(repo, "git", "add", "-A");
+  run(repo, "git", "commit", "-q", "-m", "bad loop");
+  const g = await foundry.loops.get(p.id, "bad");
+  assert.ok(g.invalid?.length);
+  assert.deepEqual(g.broken?.steps?.map((s: any) => s.name), ["build", "review"]);
+  assert.ok(g.broken!.located.some((e) => e.step === 1), JSON.stringify(g.broken!.located));
 });

@@ -7,9 +7,9 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { AppState, Modal, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { AppState, Linking, Modal, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { actionRpc } from "../shared/rpc";
-import { KIND_LABEL, LoopCanvas, stepSummary, type Step } from "./canvas";
+import { backEdges, KIND_ICON, KIND_LABEL, kindTone, LoopCanvas, stepSummary, type Step } from "./canvas";
 import { Editor } from "./editor";
 import { useColors, plural, when, Badge, Btn, Card, Choice, DiffLines, Empty, Failed, Field, go, Page, Row, SCREEN, T, tint, useAct, useFoundry, usable, type ActError } from "./kit";
 
@@ -462,6 +462,7 @@ interface LoopGet {
   def: { steps: Step[] } | null;
   yaml: string | null;
   draft: any;
+  broken: { steps: unknown[] | null; located: { message: string; step: number | null }[] } | null;
 }
 interface VersionInfo {
   id: number;
@@ -487,6 +488,10 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
   const [selected, setSelected] = useState<number | null>(0);
   const [tab, setTab] = useState<"steps" | "yaml">("steps");
   const [duplicating, setDuplicating] = useState(false);
+  const [lastGood, setLastGood] = useState(false);
+  const [ptab, setPtab] = useState<"steps" | "yaml" | "history">("steps");
+  const phone = useWindowDimensions().width < 600;
+  const c = useColors();
   if (!s && blocked) return blocked;
   if (!project) return <Page><T>{s ? `No Foundry project ${projectKey}.` : "Loading…"}</T></Page>;
   const crumbs = [
@@ -500,7 +505,6 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
   if (!g) return <Page crumbs={crumbs}><T>Loading…</T></Page>;
   const steps = g.def?.steps ?? [];
   const v = g.version;
-  const sel = selected !== null ? steps[selected] : undefined;
   const publishing = g.draft?.status === "publishing";
   const canEdit = !g.read_only && !publishing;
   // A new loop (a duplicate not published yet) has only its draft: it opens in the editor.
@@ -523,133 +527,320 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
     );
   }
   const old = !!v && g.latest_id !== v.id;
+  const latestN = history.data?.versions.find((x) => x.id === g.latest_id)?.n;
+  const isDefault = (project.default_loop ?? "backend") === name;
+  // An invalid file on base: its own steps with their errors, unless you look at the last good version.
+  const broken = g.invalid && g.broken?.steps && !lastGood ? g.broken : null;
+  // A broken file can hold anything: every entry becomes a step with a string kind and name.
+  const shownSteps: Step[] = broken
+    ? (broken.steps as unknown[]).map((x) => {
+        const o = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
+        return { ...o, kind: String(o.kind ?? "?"), name: String(o.name ?? "?") } as Step;
+      })
+    : steps;
+  const errors: Record<number, string[]> = {};
+  for (const e of broken?.located ?? []) if (e.step !== null) (errors[e.step] ??= []).push(e.message);
+  const shownSel = selected !== null ? shownSteps[selected] : undefined;
+  const fix = () => setEditing(true);
+  const pr = publishing ? g.draft.pr : null;
+  const banners = (
+    <>
+      {duplicating ? <Duplicate projectKey={projectKey} from={name} names={[name]} onDone={() => setDuplicating(false)} /> : null}
+      {g.read_only ? (
+        <Card style={{ borderRadius: 12, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+          <T size={13} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220 }}>Built-in loops are read only. Duplicate one to change it.</T>
+          <Btn label="Duplicate" onPress={() => setDuplicating(!duplicating)} />
+        </Card>
+      ) : null}
+      {g.draft && !publishing && !old ? (
+        <Card style={{ borderRadius: 12, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+          <T size={13} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220 }}>You have unpublished changes from {when(g.draft.updated_at, "date")}.</T>
+          {canEdit ? <Btn label="Continue draft" kind="primary" onPress={() => setEditing(true)} /> : null}
+        </Card>
+      ) : null}
+      {publishing ? (
+        <Card style={{ borderRadius: 12, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+          <T size={13} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220 }}>
+            v{(latestN ?? v?.n ?? 0) + 1} publishes {pr ? `when PR #${pr.number} merges into ${project.base_ref}` : `when ${project.base_ref} takes the commit`}. Editing waits until then.
+          </T>
+          {pr ? <Btn label={`Open PR #${pr.number}`} onPress={() => void Linking.openURL(pr.url)} /> : null}
+        </Card>
+      ) : null}
+      {g.invalid ? (
+        <View accessibilityRole="alert" style={{ gap: 10, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: c.statusDanger, backgroundColor: tint(c.statusDanger, "14") }}>
+          <T bold>⚠ The file on base can't be used</T>
+          <View style={{ gap: 2 }}>
+            {g.invalid.map((e) => <T key={e} size={13}>• {e}</T>)}
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
+            {v && g.broken?.steps ? <Btn label={lastGood ? "Show the file on base" : `View v${v.n} (last good)`} onPress={() => setLastGood(!lastGood)} /> : null}
+            {canEdit ? <Btn label="Fix it in the editor" kind="primary" onPress={fix} /> : null}
+          </View>
+        </View>
+      ) : null}
+    </>
+  );
+  const stepPanel = (
+    <View style={{ gap: 12 }}>
+      {shownSel ? <StepDetails step={shownSel} steps={shownSteps} errors={errors[selected!] ?? []} /> : <T muted>Select a step on the canvas.</T>}
+    </View>
+  );
+  const yamlPanel = <YamlPanel projectKey={projectKey} name={name} base={project.base_ref} yaml={g.yaml} onBase={!old} version={v} versions={history.data?.versions ?? []} />;
+  const historyList = history.data ? (
+    <History projectKey={projectKey} name={name} versions={history.data.versions} viewing={v?.id ?? null} onView={(id) => setVersionId(id === g.latest_id ? undefined : id)} phone={phone} />
+  ) : history.error ? (
+    // Loading and failure are shown like the rest of the loop screens (BUGS UI11).
+    <Failed error={history.error} what="this loop's history" onRetry={() => void history.refetch()} />
+  ) : null;
+  const sub = [v ? `v${v.n}` : "", isDefault ? "project default" : "", plural(shownSteps.length, "step")].filter(Boolean).join(" · ");
+
+  if (phone)
+    return (
+      <View>
+        <View style={{ flexDirection: "row", alignItems: "center", minHeight: 52, paddingHorizontal: 4, borderBottomWidth: 1, borderColor: c.border }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to loops" onPress={() => go(SCREEN.loops, { project: projectKey })} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ color: c.foreground, fontSize: 22 }}>‹</Text>
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <T mono bold size={14}>{name}</T>
+            <T muted size={12}>{sub}{old ? " · not the latest" : ""}</T>
+          </View>
+          {canEdit && !old ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Edit this loop" onPress={() => setEditing(true)} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ color: c.foreground, fontSize: 18 }}>✎</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <View accessibilityRole="tablist" style={{ flexDirection: "row", borderBottomWidth: 1, borderColor: c.border }}>
+          {(["steps", "yaml", "history"] as const).map((t) => (
+            <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: ptab === t }} onPress={() => setPtab(t)} style={{ flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderBottomWidth: 2, borderColor: ptab === t ? c.accent : "transparent" }}>
+              <Text style={{ color: ptab === t ? c.foreground : c.foregroundMuted, fontWeight: "500", fontSize: 14 }}>{t === "yaml" ? "YAML" : t === "steps" ? "Steps" : "History"}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <View style={{ paddingVertical: 14, paddingHorizontal: 16, gap: 12 }}>
+          {old ? <Btn label={`Back to v${latestN ?? ""}`} onPress={() => setVersionId(undefined)} /> : null}
+          {banners}
+          {ptab === "steps" ? <StepList steps={shownSteps} errors={errors} /> : ptab === "yaml" ? yamlPanel : historyList}
+        </View>
+      </View>
+    );
+
   return (
     <Page crumbs={crumbs}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}>
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260, gap: 4 }}>
           <Row wrap>
             <T mono bold size={22}>{name}</T>
-            {v && (v.n > 1 || old) ? <Badge label={`v${v.n}${old ? " (not the latest)" : ""}`} tone={old ? "warning" : "muted"} /> : null}
-            {g.read_only ? <Badge label="built-in, read only" tone="muted" /> : null}
+            {v ? <Badge label={`v${v.n}${old ? " (not the latest)" : ""}`} tone={old ? "warning" : "muted"} /> : null}
+            <Badge label={g.read_only ? "built-in, read only" : "project"} tone={g.read_only ? "muted" : "info"} />
+            {isDefault ? <Badge label="project default" tone="success" /> : null}
             {g.archived ? <Badge label="archived" tone="warning" /> : null}
             {g.invalid ? <Badge label="invalid on base" tone="danger" /> : null}
             {g.draft && !publishing ? <Badge label="draft pending" tone="warning" /> : null}
-            {publishing ? <Badge label={g.draft.pr ? `waiting on PR #${g.draft.pr.number}` : "publish waiting on base"} tone="info" /> : null}
+            {publishing ? <Badge label={pr ? `waiting on PR #${pr.number}` : "publish waiting on base"} tone="info" /> : null}
           </Row>
           {v ? <T muted size={13}>{plural(steps.length, "step")} · {plural(v.pinned.length, "task")} on this version · {old ? "read only" : `ran ${plural(v.attempts, "attempt")}`}</T> : null}
         </View>
         <Row wrap>
-          {old ? <Btn label="Back to the latest" onPress={() => setVersionId(undefined)} /> : null}
-          {v ? <Btn label="Duplicate" onPress={() => setDuplicating(!duplicating)} /> : null}
-          {canEdit && !old ? <Btn label={g.draft ? "Continue draft" : "Edit"} kind="primary" onPress={() => setEditing(true)} /> : null}
+          {old ? <Btn label={`Back to v${latestN ?? ""}`} onPress={() => setVersionId(undefined)} /> : null}
+          {v && !g.read_only ? <Btn label="Duplicate" onPress={() => setDuplicating(!duplicating)} /> : null}
+          {canEdit && !old && !g.draft ? <Btn label="Edit" kind="primary" onPress={() => setEditing(true)} /> : null}
         </Row>
       </View>
-      {duplicating ? <Duplicate projectKey={projectKey} from={name} names={[name]} onDone={() => setDuplicating(false)} /> : null}
-      {g.draft && !publishing && !old ? <T muted size={13}>You have unpublished changes from {when(g.draft.updated_at, "date")}.</T> : null}
-      {publishing ? <T muted size={13}>The next version publishes {g.draft.pr ? `when PR #${g.draft.pr.number} merges` : "when base takes the commit"}. Editing waits until then.</T> : null}
-      {g.invalid ? (
-        <Card tone="danger">
-          <T bold>⚠ The file on base can't be used</T>
-          {g.invalid.map((e) => <T key={e} size={13}>{e}</T>)}
-        </Card>
-      ) : null}
-      {steps.length ? <LoopCanvas steps={steps} selected={selected} onSelect={setSelected} /> : null}
-      {/* The step (or the YAML) beside the history; stacked on a phone. */}
+      {banners}
+      {shownSteps.length ? <LoopCanvas steps={shownSteps} selected={selected} onSelect={setSelected} errors={errors} /> : null}
+      {/* The step (or the YAML) beside the history. */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
-        <Card style={{ flexGrow: 3, flexShrink: 1, flexBasis: 420, minWidth: 0, padding: 16, gap: 12 }}>
+        <Card style={{ flexGrow: 3, flexShrink: 1, flexBasis: 420, minWidth: 0, padding: 16, gap: 12, borderRadius: 12 }}>
           <Row wrap>
-            <T bold size={15} style={{ flexGrow: 1 }}>{tab === "yaml" ? `YAML${v ? ` · v${v.n}` : ""}` : sel ? `${selected! + 1}. ${sel.name}` : "Step"}</T>
+            <View style={{ flexGrow: 1, flexDirection: "row", alignItems: "center", gap: 6 }}>
+              {tab === "steps" && shownSel ? <Text style={{ color: kindTone(c)[shownSel.kind] ?? c.foreground, fontWeight: "700" }}>{KIND_ICON[shownSel.kind] ?? ""}</Text> : null}
+              <T bold size={15}>{tab === "yaml" ? `YAML${v ? ` · v${v.n}` : ""}` : shownSel ? `${selected! + 1}. ${shownSel.name}` : "Step"}</T>
+            </View>
             <Choice value={tab} onChange={setTab} options={[{ value: "steps", label: "Step" }, { value: "yaml", label: "YAML" }]} />
           </Row>
-          {tab === "steps" ? sel ? <StepDetails step={sel} /> : <T muted>Select a step on the canvas.</T> : <T mono size={12}>{g.yaml ?? ""}</T>}
+          {tab === "steps" ? stepPanel : yamlPanel}
         </Card>
-        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 300, minWidth: 0 }}>
-          {/* One version has no history to show. */}
-          {history.data && (history.data.versions.length > 1 || old) ? (
-            <History
-              projectKey={projectKey}
-              name={name}
-              versions={history.data.versions}
-              viewing={v?.id ?? null}
-              onView={(id) => setVersionId(id === g.latest_id ? undefined : id)}
-            />
-          ) : history.error ? (
-            // Loading and failure are shown like the rest of the loop screens (BUGS UI11).
-            <Failed error={history.error} what="this loop's history" onRetry={() => void history.refetch()} />
-          ) : null}
-        </View>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 300, minWidth: 0 }}>{historyList}</View>
       </View>
     </Page>
   );
 }
 
-function StepDetails({ step }: { step: Step }) {
-  const rows: [string, string][] = [
-    ["Kind", KIND_LABEL[step.kind] ?? step.kind],
-    ["Runs", stepSummary(step)],
+/** A step's settings as label / value rows with a line between them. */
+function StepDetails({ step, steps, errors = [] }: { step: Step; steps: Step[]; errors?: string[] }) {
+  const c = useColors();
+  const back = step.back_to ? steps.findIndex((x) => x.name === step.back_to) : -1;
+  const rows: [string, React.ReactNode][] = [
+    ["Kind", <T key="k" mono size={12}>{step.kind}</T>],
+    ...(step.profile ? ([["Profile", step.profile]] as [string, string][]) : []),
+    ...(step.kind === "check" || step.kind === "repro" || step.kind === "page" ? ([["Runs", stepSummary(step)]] as [string, string][]) : []),
     ...(step.prompt ? ([["Prompt", step.prompt]] as [string, string][]) : []),
-    ...(step.back_to ? ([["Sends back to", step.back_to]] as [string, string][]) : []),
+    ...(step.back_to
+      ? ([["Sends back to", <Text key="b" style={{ color: c.foreground, fontSize: 13 }}>{back >= 0 ? `${back + 1}. ${step.back_to}` : step.back_to} <Text style={{ fontFamily: "monospace", fontSize: 11, color: c.foregroundMuted }}>back_to: {step.back_to}</Text></Text>]] as [string, React.ReactNode][])
+      : []),
     ...(step.max_reworks !== undefined ? ([["Max reworks", String(step.max_reworks)]] as [string, string][]) : []),
     ...(step.max_fix_rounds !== undefined ? ([["Max fix rounds", String(step.max_fix_rounds)]] as [string, string][]) : []),
     ...(step.timeout_minutes !== undefined ? ([["Timeout", `${step.timeout_minutes} min`]] as [string, string][]) : []),
     ...(step.paths?.length ? ([["Paths", step.paths.join(", ")]] as [string, string][]) : []),
   ];
   return (
-    <View style={{ gap: 8 }}>
+    <View>
+      {errors.map((e) => <T key={e} size={13} style={{ color: c.statusDanger, paddingBottom: 6 }}>⚠ {e}</T>)}
       {rows.map(([k, val]) => (
-        <Row key={k} wrap>
-          <T muted size={13} style={{ width: 120 }}>{k}</T>
-          <T size={13} style={{ flexShrink: 1 }}>{val}</T>
-        </Row>
+        <View key={k} style={{ flexDirection: "row", gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.border }}>
+          <T muted size={13} style={{ width: 130 }}>{k}</T>
+          <View style={{ flex: 1, minWidth: 0 }}>{typeof val === "string" ? <T size={13}>{val}</T> : val}</View>
+        </View>
       ))}
     </View>
   );
 }
 
-export function Code({ text }: { text: string }) {
+/** A phone's steps: a rail of kind icons, a card per step that opens its settings in place. */
+function StepList({ steps, errors }: { steps: Step[]; errors: Record<number, string[]> }) {
+  const c = useColors();
+  const [open, setOpen] = useState<number | null>(null);
+  const tone = kindTone(c);
+  const edges = backEdges(steps);
   return (
-    <Card>
-      <T mono size={12}>{text}</T>
-    </Card>
+    <View>
+      {steps.map((st, i) => {
+        const col = tone[st.kind] ?? c.foreground;
+        const on = open === i;
+        const bad = !!errors[i]?.length;
+        return (
+          <View key={`${i}-${st.name}`} style={{ flexDirection: "row", gap: 12, alignItems: "stretch" }}>
+            <View style={{ width: 20, alignItems: "center" }}>
+              <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 1, borderColor: col, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ color: col, fontSize: 9, fontWeight: "700" }}>{KIND_ICON[st.kind] ?? "?"}</Text>
+              </View>
+              {i < steps.length - 1 ? <View style={{ flex: 1, width: 1, minHeight: 8, backgroundColor: c.border }} /> : null}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: on }}
+              onPress={() => setOpen(on ? null : i)}
+              style={{ flex: 1, minWidth: 0, borderWidth: on || bad ? 2 : 1, borderColor: bad ? c.statusDanger : on ? c.accent : c.border, borderRadius: 10, backgroundColor: c.surface1, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 8, gap: 2 }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <T bold size={14} style={{ flex: 1 }}>{i + 1}. {st.name}{bad ? " ⚠" : ""}</T>
+                <T muted size={11}>{KIND_LABEL[st.kind] ?? st.kind}</T>
+              </View>
+              <T mono size={11}>{stepSummary(st)}</T>
+              {edges
+                .filter((e) => e.from === i)
+                .map((e) => {
+                  const [head, ...rest] = e.label.split(" · ");
+                  return (
+                    <T key={e.to} size={11} style={{ color: head === "on failure" ? c.statusWarning : c.statusDanger }}>
+                      ↩ {head} → {e.to + 1}. {steps[e.to]?.name}{rest.length ? ` · ${rest.join(" · ")}` : ""}
+                    </T>
+                  );
+                })}
+              {on ? <View style={{ marginTop: 6 }}><StepDetails step={st} steps={steps} errors={errors[i]} /></View> : null}
+            </Pressable>
+          </View>
+        );
+      })}
+    </View>
   );
 }
 
-function History({ projectKey, name, versions, viewing, onView }: { projectKey: string; name: string; versions: VersionInfo[]; viewing: number | null; onView: (id: number) => void }) {
+/** The loop's YAML in a code box, then what changed from the version before. */
+function YamlPanel({ projectKey, name, base, yaml, onBase, version, versions }: { projectKey: string; name: string; base: string; yaml: string | null; onBase: boolean; version: VersionInfo | null; versions: VersionInfo[] }) {
+  const c = useColors();
+  const at = version ? versions.findIndex((x) => x.id === version.id) : -1;
+  const prev = at >= 0 ? versions[at + 1] : undefined;
+  const diff = useLoopQuery<{ diff: string }>("loop.diff", { project: projectKey, name, from: prev?.id ?? 0, to: version?.id ?? 0 }, !!prev && !!version, { immutable: true });
+  const lines = (diff.data?.diff ?? "").split("\n");
+  const added = lines.filter((l) => l.startsWith("+") && !l.startsWith("+++")).length;
+  const removed = lines.filter((l) => l.startsWith("-") && !l.startsWith("---")).length;
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, padding: 12 }}>
+        <T mono size={12} muted>{onBase ? `# .foundry/loops/${name}.yaml on ${base}` : `# ${name} v${version?.n ?? ""}`}</T>
+        <T mono size={12}>{(yaml ?? "").replace(/^(#[^\n]*\n)+/, "")}</T>
+      </View>
+      {prev ? (
+        <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 8, overflow: "hidden" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, paddingHorizontal: 12 }}>
+            <T bold size={13} style={{ flex: 1 }}>Changes from v{prev.n}</T>
+            {diff.data?.diff ? (
+              <>
+                <T mono size={12} style={{ color: c.statusSuccess }}>+{added}</T>
+                <T mono size={12} style={{ color: c.statusDanger }}>−{removed}</T>
+              </>
+            ) : null}
+          </View>
+          {diff.data ? (
+            diff.data.diff ? <DiffLines diff={diff.data.diff} /> : <T muted size={12} style={{ padding: 12 }}>No change to the steps.</T>
+          ) : diff.error ? (
+            <Failed error={diff.error} what={`the changes from v${prev.n}`} onRetry={() => void diff.refetch()} />
+          ) : (
+            <T muted size={12} style={{ padding: 12 }}>Loading the changes…</T>
+          )}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** A text link in the accent colour. */
+function Link({ label, onPress }: { label: string; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable accessibilityRole="link" onPress={onPress} hitSlop={8} style={{ minHeight: 24, justifyContent: "center" }}>
+      <Text style={{ color: c.accent, fontSize: 13 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function History({ projectKey, name, versions, viewing, onView, phone }: { projectKey: string; name: string; versions: VersionInfo[]; viewing: number | null; onView: (id: number) => void; phone: boolean }) {
   const [diffOf, setDiffOf] = useState<number | null>(null);
   const c = useColors();
   const prev = (id: number) => versions[versions.findIndex((v) => v.id === id) + 1];
   const diff = useLoopQuery<{ diff: string }>("loop.diff", { project: projectKey, name, from: diffOf ? prev(diffOf)?.id : 0, to: diffOf ?? 0 }, !!diffOf && !!prev(diffOf), { immutable: true });
+  const entry = (v: VersionInfo, n: number) => {
+    const p = prev(v.id);
+    return (
+      <View
+        key={v.id}
+        style={phone ? { borderWidth: 1, borderColor: v.id === viewing ? c.accent : c.border, borderRadius: 12, backgroundColor: c.surface1, paddingVertical: 12, paddingHorizontal: 14, gap: 4 } : { borderTopWidth: 1, borderTopColor: c.border, paddingVertical: 12, gap: 4 }}
+      >
+        <Row wrap>
+          <T mono bold>v{v.n}</T>
+          {v.id === viewing ? <Badge label="viewing" tone="info" /> : null}
+          <Badge label={v.source === "built-in" ? `built-in ${v.ref ?? ""}` : v.source === "editor" ? "published in Foundry" : "file edit on base"} />
+        </Row>
+        <T muted size={12}>
+          {[v.author ?? "", when(v.created_at, phone ? "date" : "full"), phone ? "" : plural(v.steps, "step"), v.pinned.length ? `on it: ${v.pinned.join(", ")}` : ""].filter(Boolean).join(" · ")}
+        </T>
+        {v.note ? <T size={13}>{v.note}</T> : null}
+        {v.id !== viewing || p ? (
+          <View style={{ flexDirection: "row", gap: phone ? 16 : 12, marginTop: 2 }}>
+            {v.id !== viewing ? <Link label="View" onPress={() => onView(v.id)} /> : null}
+            {p ? <Link label={diffOf === v.id ? `Hide changes from v${p.n}` : `Changes from v${p.n}`} onPress={() => setDiffOf(diffOf === v.id ? null : v.id)} /> : null}
+          </View>
+        ) : null}
+        {diffOf === v.id ? (
+          diff.data ? (
+            diff.data.diff ? <DiffLines diff={diff.data.diff} /> : <T muted size={12}>No change to the steps.</T>
+          ) : diff.error ? (
+            <Failed error={diff.error} what={`the changes from v${p?.n ?? ""}`} onRetry={() => void diff.refetch()} />
+          ) : (
+            <T muted size={12}>Loading the changes…</T>
+          )
+        ) : null}
+      </View>
+    );
+  };
+  if (phone) return <View style={{ gap: 10 }}>{versions.map(entry)}</View>;
   return (
-    <Card style={{ paddingVertical: 4, paddingHorizontal: 16, gap: 0 }}>
+    <Card style={{ paddingVertical: 4, paddingHorizontal: 16, gap: 0, borderRadius: 12 }}>
       <T muted bold size={11} style={{ textTransform: "uppercase", letterSpacing: 0.6, paddingVertical: 10 }}>History ({versions.length})</T>
-      {versions.map((v) => (
-        <View key={v.id} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: 12, gap: 4 }}>
-          <Row wrap>
-            <T mono bold>v{v.n}</T>
-            {v.id === viewing ? <Badge label="viewing" tone="info" /> : null}
-            <Badge label={v.source === "built-in" ? `built-in ${v.ref ?? ""}` : v.source === "editor" ? "published in Foundry" : "file edit on base"} />
-            <T muted size={12}>
-              {v.author ? `${v.author} · ` : ""}
-              {when(v.created_at)} · {v.steps} steps
-              {v.pinned.length ? ` · on it: ${v.pinned.join(", ")}` : ""}
-            </T>
-          </Row>
-          {v.note ? <T size={13}>{v.note}</T> : null}
-          <Row>
-            {v.id !== viewing ? <Btn label="View" onPress={() => onView(v.id)} /> : null}
-            {prev(v.id) ? <Btn label={diffOf === v.id ? "Hide changes" : `Changes from v${prev(v.id)!.n}`} onPress={() => setDiffOf(diffOf === v.id ? null : v.id)} /> : null}
-          </Row>
-          {diffOf === v.id ? (
-            diff.data ? (
-              diff.data.diff ? <DiffLines diff={diff.data.diff} /> : <T muted size={12}>No change to the steps.</T>
-            ) : diff.error ? (
-              <Failed error={diff.error} what={`the changes from v${prev(v.id)?.n ?? ""}`} onRetry={() => void diff.refetch()} />
-            ) : (
-              <T muted size={12}>Loading the changes…</T>
-            )
-          ) : null}
-        </View>
-      ))}
+      {versions.map(entry)}
     </Card>
   );
 }
