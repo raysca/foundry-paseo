@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkSetup, PASEO_ORCHESTRATION_TOOLS, roleProfile, setupReady } from "../server/core/setup";
+import { checkSetup, PASEO_ORCHESTRATION_TOOLS, roleProfile, runProvider, setupReady, unwrappedProviders } from "../server/core/setup";
 import type { HostFacts } from "../server/core/host";
 
 const good = (): HostFacts => ({
@@ -65,10 +65,32 @@ test("a provider that leaves Paseo's orchestration tools on is an error", () => 
   assert.ok(codes(facts).includes("PROVIDER_TOOLS_OPEN"));
 });
 
-test("a profile on a non-Foundry provider is a warning", () => {
+test("a profile on a bare provider runs through Foundry's wrapper of it, so it needs no warning", () => {
   const facts = good();
   facts.profiles![0] = { id: "foundry-builder", provider: "claude", model: "claude-sonnet-5-5" };
+  assert.equal(runProvider("claude", facts.providers), "foundry-claude");
+  assert.equal(runProvider("claude/claude-sonnet-5-5", facts.providers), "foundry-claude/claude-sonnet-5-5");
+  assert.deepEqual(unwrappedProviders(facts), []);
+  assert.ok(!codes(facts).includes("PROVIDER_NOT_FOUNDRY"));
+});
+
+test("a bare provider with no wrapper is listed for wrapping, and warned about until it has one", () => {
+  const facts = good();
+  facts.profiles![0] = { id: "foundry-builder", provider: "opencode", model: "kimi" };
+  facts.profiles![1] = { id: "foundry-reviewer", provider: "antigravity", model: "gemini" };
+  assert.deepEqual(unwrappedProviders(facts), ["opencode", "antigravity"]);
+  assert.equal(runProvider("opencode", facts.providers), "opencode");
   const f = checkSetup(facts);
-  assert.ok(f.some((x) => x.code === "PROVIDER_NOT_FOUNDRY" && x.level === "warn"));
+  assert.ok(f.some((x) => x.code === "PROVIDER_NOT_FOUNDRY" && x.level === "warn" && x.message.includes("antigravity")));
   assert.ok(setupReady(f));
+});
+
+test("a provider with Paseo's tools turned off on itself runs as it is", () => {
+  const facts = good();
+  facts.providers!.antigravity = { disabledTools: [...PASEO_ORCHESTRATION_TOOLS] };
+  facts.profiles![1] = { id: "foundry-reviewer", provider: "antigravity", model: "gemini" };
+  assert.equal(runProvider("antigravity", facts.providers), "antigravity");
+  assert.deepEqual(unwrappedProviders(facts), []);
+  assert.ok(setupReady(checkSetup(facts)));
+  assert.ok(!codes(facts).includes("PROVIDER_NOT_FOUNDRY"));
 });
