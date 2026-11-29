@@ -45,7 +45,7 @@ the right Foundry screen.
 
 Paseo's toast component. Foundry uses it for:
 
-- **Refusals** of any action: `CODE: message` (e.g. `STALE_SPEC: spec.md moved since you read it`).
+- **Refusals** of any action: `CODE: message` (e.g. `STALE_APPROVAL: It changed since you read it`).
   Some refusals also carry a place to fix them, and Foundry navigates there (e.g. a pending gate takes
   you to Foundry's home).
 - **Confirmations** of a few actions: "Quick task created", "Feature cancelled", "Comment saved, not
