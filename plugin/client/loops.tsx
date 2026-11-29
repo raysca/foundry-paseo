@@ -10,7 +10,7 @@ import { AppState, ScrollView, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { KIND_LABEL, LoopCanvas, stepSummary, type Step } from "./canvas";
 import { Editor } from "./editor";
-import { plural, when, Badge, Btn, Card, Choice, DiffLines, Empty, Failed, Field, go, Page, Row, SCREEN, Section, T, Themed, useAct, useFoundry, usable, type ActError } from "./kit";
+import { useColors, plural, when, Badge, Btn, Card, Choice, DiffLines, Empty, Failed, Field, go, Page, Row, SCREEN, Section, T, Themed, useAct, useFoundry, usable, type ActError } from "./kit";
 
 export function LoopsScreen(props: PluginScreenProps) {
   return (
@@ -98,35 +98,77 @@ function Library({ projectKey }: { projectKey: string }) {
   if (!project) return <Page><T>{s ? `No Foundry project ${projectKey}.` : "Loading…"}</T></Page>;
   const loops = list.data?.loops ?? [];
   const shown = loops.filter((l) => (filter === "invalid" ? l.invalid : filter === "archived" ? l.archived : !l.archived && !l.invalid));
+  const card = (l: LoopRow) => <LoopCard key={l.name} projectKey={projectKey} project={project} l={l} isDefault={list.data?.default === l.name} all={loops} />;
+  const own = shown.filter((l) => l.source === "project");
+  const builtIn = shown.filter((l) => l.source === "built-in");
+  const drafts = filter === "active" ? (list.data?.new ?? []) : [];
   return (
     <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: project.name, onPress: () => go(SCREEN.home, { project: project.key }) }, { label: "Loops" }]}>
-      <T muted size={13}>
-        Each task runs through a loop. A task keeps the version it was planned with: publishing a change makes a new version, and you choose which waiting tasks move to it. Built-in loops are read only; duplicate one to make your own in .foundry/loops on {project.base_ref}.
-      </T>
-      <Row wrap>
-        <Choice
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: "active", label: `Active (${loops.filter((l) => !l.archived && !l.invalid).length})` },
-            { value: "archived", label: `Archived (${loops.filter((l) => l.archived).length})` },
-            { value: "invalid", label: `Invalid (${loops.filter((l) => l.invalid).length})` },
-          ]}
-        />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, alignItems: "flex-end" }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 300, gap: 4 }}>
+          <T bold size={26}>Loops</T>
+          <T muted size={13}>
+            The steps a task runs through. Tasks keep the version they were planned with; publishing makes a new version and you choose which waiting tasks move. Built-ins are read only: duplicate one to make your own in .foundry/loops on {project.base_ref}.
+          </T>
+        </View>
         {!adding ? <Btn label="New loop" kind="primary" onPress={() => setAdding(true)} /> : null}
-      </Row>
+      </View>
+      <Choice
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { value: "active", label: `Active ${loops.filter((l) => !l.archived && !l.invalid).length}` },
+          { value: "archived", label: `Archived ${loops.filter((l) => l.archived).length}` },
+          { value: "invalid", label: `Invalid ${loops.filter((l) => l.invalid).length}` },
+        ]}
+      />
       {adding ? <Duplicate projectKey={projectKey} from="backend" names={loops.map((l) => l.name)} onDone={() => setAdding(false)} title="New loop, starting from" pickFrom={loops.filter((l) => l.latest && !l.archived).map((l) => l.name)} /> : null}
       {list.error ? <Failed error={list.error} what="the loops" onRetry={() => void list.refetch()} /> : null}
-      {(list.data?.new ?? []).map((d) => (
-        <Card key={d.name} onPress={() => go(SCREEN.loops, { project: projectKey, loop: d.name })}>
-          <Row wrap>
-            <T bold>{d.name}</T>
-            <Badge label={d.status === "publishing" ? (d.pr ? `waiting on PR #${d.pr.number}` : "publishing") : "draft, not published"} tone="warning" />
-          </Row>
-        </Card>
-      ))}
-      {shown.length ? shown.map((l) => <LoopCard key={l.name} projectKey={projectKey} project={project} l={l} isDefault={list.data?.default === l.name} all={loops} />) : <Empty text={filter === "active" ? "No loops." : `No ${filter} loops.`} />}
+      {drafts.length ? (
+        <Group title="Not published yet">
+          {drafts.map((d) => (
+            <Card key={d.name} style={{ borderStyle: "dashed", flexGrow: 1, flexShrink: 1, minWidth: 0, flexBasis: 420 }} onPress={() => go(SCREEN.loops, { project: projectKey, loop: d.name })}>
+              <Row wrap>
+                <T mono bold style={{ flexGrow: 1 }}>{d.name}</T>
+                <Badge label={d.status === "publishing" ? (d.pr ? `waiting on PR #${d.pr.number}` : "publishing") : "draft, not published"} tone={d.status === "publishing" ? "info" : "warning"} />
+                <T muted>›</T>
+              </Row>
+            </Card>
+          ))}
+        </Group>
+      ) : null}
+      {own.length ? <Group title="Project loops">{own.map(card)}</Group> : null}
+      {builtIn.length ? <Group title="Built in">{builtIn.map(card)}</Group> : null}
+      {!shown.length && !drafts.length ? <Empty text={filter === "active" ? "No loops." : `No ${filter} loops.`} /> : null}
     </Page>
+  );
+}
+
+/** A labelled group of cards, two to a row when there's room. */
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <View style={{ gap: 8 }}>
+      <T muted bold size={11} style={{ textTransform: "uppercase", letterSpacing: 0.6 }}>{title}</T>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "stretch" }}>{children}</View>
+    </View>
+  );
+}
+
+/** A loop's steps as small boxes joined by arrows, wrapping on a narrow screen. */
+function StepFlow({ steps }: { steps: { kind: string; name: string }[] }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }} accessibilityLabel="Steps">
+      {steps.map((st, n) => (
+        <View key={st.name} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          {n ? <T muted size={12}>→</T> : null}
+          <View style={{ borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
+            <T size={12}>{n + 1}. {st.name}</T>
+            <T muted size={11}>{KIND_LABEL[st.kind] ?? st.kind}</T>
+          </View>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -136,13 +178,14 @@ function LoopCard({ projectKey, project, l, isDefault, all }: { projectKey: stri
   const [mode, setMode] = useState<null | "duplicate" | "delete">(null);
   const [inUse, setInUse] = useState<{ tasks: string[]; upcoming: string[]; running: string[]; proposals: number[] } | null>(null);
   const [moveTo, setMoveTo] = useState("backend");
+  const [more, setMore] = useState(false);
   const open = () => go(SCREEN.loops, { project: projectKey, loop: l.name });
   const pinnedTotal = l.pinned.upcoming.length + l.pinned.running.length;
   const targets = all.filter((x) => x.name !== l.name && !x.archived && !x.invalid).map((x) => x.name);
   return (
-    <Card>
+    <Card style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, flexBasis: 420, padding: 14, gap: 10 }}>
       <Row wrap>
-        <T bold>{l.name}</T>
+        <T mono bold size={15}>{l.name}</T>
         <Badge label={l.source === "built-in" ? "built-in, read only" : "project"} tone={l.source === "built-in" ? "muted" : "info"} />
         {l.latest ? <Badge label={`v${l.latest.n}`} /> : null}
         {isDefault ? <Badge label="project default" tone="success" /> : null}
@@ -151,27 +194,27 @@ function LoopCard({ projectKey, project, l, isDefault, all }: { projectKey: stri
         {l.invalid ? <Badge label="invalid" tone="danger" /> : null}
         {l.draft ? <Badge label={l.draft.status === "publishing" ? (l.draft.pr ? `waiting on PR #${l.draft.pr.number}` : "publishing") : "draft pending"} tone="warning" /> : null}
       </Row>
-      {l.steps.length ? (
-        <Row wrap gap={4}>
-          {l.steps.map((st, n) => (
-            <Badge key={st.name} label={`${n + 1}. ${st.name} (${KIND_LABEL[st.kind] ?? st.kind})`} />
-          ))}
-        </Row>
-      ) : null}
+      {l.steps.length ? <StepFlow steps={l.steps} /> : null}
       {l.invalid ? <T size={12}>⚠ {l.invalid.join(" ")}</T> : null}
       {l.deleted ? <T size={12}>Its file is gone from {project.base_ref}. Tasks pinned to it still run it; move them to another loop when they aren't running.</T> : null}
-      <T muted size={12}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+      <T muted size={12} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 180 }}>
         {pinnedTotal ? `${plural(l.pinned.upcoming.length + l.pinned.running.length, "task")} on it (${l.pinned.upcoming.length} waiting, ${l.pinned.running.length} running)` : "No tasks on it"}
         {l.latest ? ` · v${l.latest.n} ${l.latest.source === "built-in" ? "ships with Foundry" : `${l.latest.source === "editor" ? "published" : "from a file edit"}${l.latest.author ? ` by ${l.latest.author}` : ""}`} ${when(l.latest.created_at, "date")}` : ""}
         {l.latest?.note ? ` · ${l.latest.note}` : ""}
       </T>
-      <Row wrap>
         <Btn label="Open" onPress={open} />
         {l.latest ? <Btn label="Duplicate" onPress={() => setMode(mode === "duplicate" ? null : "duplicate")} /> : null}
+        <Btn label={more ? "×" : "⋯"} a11yLabel={more ? `Close actions for ${l.name}` : `More actions for ${l.name}`} onPress={() => setMore(!more)} />
+      </View>
+      {more ? (
+      <Row wrap>
         {!isDefault && !l.archived && !l.invalid && !l.deleted ? <Btn label="Make default" disabled={act.pending} onPress={() => void act.run("project.set_default_loop", { id: project.id, loop: l.name })} /> : null}
         {l.source === "project" && !l.invalid && !l.deleted ? <Btn label={l.archived ? "Unarchive" : "Archive"} disabled={w.pending} onPress={() => void w.run(l.archived ? "loop.unarchive" : "loop.archive", { project: projectKey, name: l.name })} /> : null}
         {l.source === "project" && !l.deleted ? <Btn label="Delete" kind="danger" onPress={() => (setMode(mode === "delete" ? null : "delete"), setInUse(null))} /> : null}
+        {l.source === "built-in" && isDefault ? <T muted size={12}>Built-ins can't be archived or deleted.</T> : null}
       </Row>
+      ) : null}
       {w.confirm}
       {mode === "duplicate" ? <Duplicate projectKey={projectKey} from={l.name} names={all.map((x) => x.name)} onDone={() => setMode(null)} /> : null}
       {mode === "delete" ? (

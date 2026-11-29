@@ -19,27 +19,31 @@ default, duplicate one to customise it, and archive or delete project loops.
 ## Layout
 
 1. Breadcrumb `Foundry › Project › Loops`.
-2. Muted explanation: tasks keep the version they were planned with; publishing makes a new version and
-   you choose which waiting tasks move; built-ins are read only, duplicate one to make your own.
-3. Filter toggles **Active (5)** · **Archived (0)** · **Invalid (0)**, and **New loop** (primary).
+2. **Header:** "Loops" (26 px bold) with a muted explanation under it (tasks keep the version they were
+   planned with; publishing makes a new version and you choose which waiting tasks move; built-ins are
+   read only, duplicate one to make your own), and **New loop** (primary) on the right.
+3. Filter toggles **Active 5** · **Archived 0** · **Invalid 0**.
 4. **New loop form** (when open): "New loop, starting from" + a toggle of existing loops, a name field
    (mono, default "<loop>-copy") with inline validation ("Use lower case letters, digits and dashes.",
    "That name is taken."), **Create draft** and **Cancel**. Creating opens the editor.
-5. **Unpublished new loops:** cards with the name and "draft, not published", "publishing" or "waiting
-   on PR #3". Tap → [loop page](07-loop-page.md) (opens in the editor).
-6. **Loop cards** for the current filter.
+5. **NOT PUBLISHED YET** (Active only): dashed cards with the name (mono) and "draft, not published"
+   (warning), "publishing" or "waiting on PR #3" (info), and ›. Tap → [loop page](07-loop-page.md)
+   (opens in the editor).
+6. **PROJECT LOOPS**, then **BUILT IN**: loop cards for the current filter, two to a row when there's room.
 
 ## Loop card
 
-- Name (bold) and badges: "built-in, read only" or "project", `v2`, "project default" (success),
+- Name (mono, bold) and badges: "built-in, read only" or "project", `v2`, "project default" (success),
   "archived", "deleted from base", "invalid" (danger), and the draft state ("draft pending", "publishing",
   "waiting on PR #3").
-- The steps as small badges in order: `1. build (Agent)`, `2. check (Checks)`, `3. review (Review)`.
+- The steps as small boxes joined by arrows: `1. build` over `Agent`, → `2. check` over `Checks`, …
+  wrapping when they don't fit.
 - Invalid: "⚠ <errors>". Deleted from base: what that means for pinned tasks.
-- Muted line: "2 tasks on it (1 waiting, 1 running) · v2 published by Ray 28 Nov · <note>", or "No tasks
-  on it · v1 ships with Foundry".
-- Actions: **Open** · **Duplicate** · **Make default** · **Archive** / **Unarchive** (project loops) ·
-  **Delete** (danger, project loops).
+- Footer: a muted line "2 tasks on it (1 waiting, 1 running) · v2 published by Ray 28 Nov · <note>", or
+  "No tasks on it · v1 ships with Foundry", then **Open** · **Duplicate** · **⋯** ("More actions for
+  <loop>").
+- **⋯** reveals **Make default** · **Archive** / **Unarchive** (project loops) · **Delete** (danger,
+  project loops).
 - **Duplicate** expands a small form in the card ("Duplicate backend as a draft named:", name, **Create draft**).
 
 ## Delete flow
@@ -72,5 +76,5 @@ default, duplicate one to customise it, and archive or delete project loops.
 
 ## Desktop and phone
 
-- Desktop: full-width cards; step badges fit one line.
-- Phone: step badges wrap; the action row (up to five buttons) wraps over two lines.
+- Desktop: two cards to a row; the steps fit one line.
+- Phone: one card to a row; the steps wrap, and Duplicate and ⋯ wrap under the footer line.
