@@ -107,21 +107,22 @@ function Library({ projectKey }: { projectKey: string }) {
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, alignItems: "flex-end" }}>
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 300, gap: 4 }}>
           <T bold size={26}>Loops</T>
-          <T muted size={13}>
-            The steps a task runs through. Tasks keep the version they were planned with; publishing makes a new version and you choose which waiting tasks move. Built-ins are read only: duplicate one to make your own in .foundry/loops on {project.base_ref}.
-          </T>
+          <T muted size={13}>The steps each task runs through.</T>
         </View>
         {!adding ? <Btn label="New loop" kind="primary" onPress={() => setAdding(true)} /> : null}
       </View>
-      <Choice
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { value: "active", label: `Active ${loops.filter((l) => !l.archived && !l.invalid).length}` },
-          { value: "archived", label: `Archived ${loops.filter((l) => l.archived).length}` },
-          { value: "invalid", label: `Invalid ${loops.filter((l) => l.invalid).length}` },
-        ]}
-      />
+      {/* Only the filters that have something in them, and none while every loop is active. */}
+      {loops.some((l) => l.archived || l.invalid) ? (
+        <Choice
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "active" as const, label: `Active ${loops.filter((l) => !l.archived && !l.invalid).length}` },
+            ...(loops.some((l) => l.archived) ? [{ value: "archived" as const, label: `Archived ${loops.filter((l) => l.archived).length}` }] : []),
+            ...(loops.some((l) => l.invalid) ? [{ value: "invalid" as const, label: `Invalid ${loops.filter((l) => l.invalid).length}` }] : []),
+          ]}
+        />
+      ) : null}
       {adding ? <Duplicate projectKey={projectKey} from="backend" names={loops.map((l) => l.name)} onDone={() => setAdding(false)} title="New loop, starting from" pickFrom={loops.filter((l) => l.latest && !l.archived).map((l) => l.name)} /> : null}
       {list.error ? <Failed error={list.error} what="the loops" onRetry={() => void list.refetch()} /> : null}
       {drafts.length ? (
@@ -138,17 +139,20 @@ function Library({ projectKey }: { projectKey: string }) {
         </Group>
       ) : null}
       {own.length ? <Group title="Project loops">{own.map(card)}</Group> : null}
-      {builtIn.length ? <Group title="Built in">{builtIn.map(card)}</Group> : null}
+      {builtIn.length ? <Group title="Built in" note="Read only: duplicate one to change it.">{builtIn.map(card)}</Group> : null}
       {!shown.length && !drafts.length ? <Empty text={filter === "active" ? "No loops." : `No ${filter} loops.`} /> : null}
     </Page>
   );
 }
 
 /** A labelled group of cards, two to a row when there's room. */
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
+function Group({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
     <View style={{ gap: 8 }}>
-      <T muted bold size={11} style={{ textTransform: "uppercase", letterSpacing: 0.6 }}>{title}</T>
+      <Row wrap>
+        <T muted bold size={11} style={{ textTransform: "uppercase", letterSpacing: 0.6 }}>{title}</T>
+        {note ? <T muted size={12}>{note}</T> : null}
+      </Row>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "stretch" }}>{children}</View>
     </View>
   );
@@ -183,11 +187,10 @@ function LoopCard({ projectKey, project, l, isDefault, all }: { projectKey: stri
   const pinnedTotal = l.pinned.upcoming.length + l.pinned.running.length;
   const targets = all.filter((x) => x.name !== l.name && !x.archived && !x.invalid).map((x) => x.name);
   return (
-    <Card style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, flexBasis: 420, padding: 14, gap: 10 }}>
+    <Card onPress={open} style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, flexBasis: 420, padding: 14, gap: 10 }}>
       <Row wrap>
         <T mono bold size={15}>{l.name}</T>
-        <Badge label={l.source === "built-in" ? "built-in, read only" : "project"} tone={l.source === "built-in" ? "muted" : "info"} />
-        {l.latest ? <Badge label={`v${l.latest.n}`} /> : null}
+        {l.latest && l.latest.n > 1 ? <Badge label={`v${l.latest.n}`} /> : null}
         {isDefault ? <Badge label="project default" tone="success" /> : null}
         {l.archived ? <Badge label="archived" tone="warning" /> : null}
         {l.deleted ? <Badge label="deleted from base" tone="warning" /> : null}
@@ -199,16 +202,13 @@ function LoopCard({ projectKey, project, l, isDefault, all }: { projectKey: stri
       {l.deleted ? <T size={12}>Its file is gone from {project.base_ref}. Tasks pinned to it still run it; move them to another loop when they aren't running.</T> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
       <T muted size={12} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 180 }}>
-        {pinnedTotal ? `${plural(l.pinned.upcoming.length + l.pinned.running.length, "task")} on it (${l.pinned.upcoming.length} waiting, ${l.pinned.running.length} running)` : "No tasks on it"}
-        {l.latest ? ` · v${l.latest.n} ${l.latest.source === "built-in" ? "ships with Foundry" : `${l.latest.source === "editor" ? "published" : "from a file edit"}${l.latest.author ? ` by ${l.latest.author}` : ""}`} ${when(l.latest.created_at, "date")}` : ""}
-        {l.latest?.note ? ` · ${l.latest.note}` : ""}
+        {pinnedTotal ? `${plural(pinnedTotal, "task")} on it` : "No tasks on it"}
       </T>
-        <Btn label="Open" onPress={open} />
-        {l.latest ? <Btn label="Duplicate" onPress={() => setMode(mode === "duplicate" ? null : "duplicate")} /> : null}
         <Btn label={more ? "×" : "⋯"} a11yLabel={more ? `Close actions for ${l.name}` : `More actions for ${l.name}`} onPress={() => setMore(!more)} />
       </View>
       {more ? (
       <Row wrap>
+        {l.latest ? <Btn label="Duplicate" onPress={() => setMode(mode === "duplicate" ? null : "duplicate")} /> : null}
         {!isDefault && !l.archived && !l.invalid && !l.deleted ? <Btn label="Make default" disabled={act.pending} onPress={() => void act.run("project.set_default_loop", { id: project.id, loop: l.name })} /> : null}
         {l.source === "project" && !l.invalid && !l.deleted ? <Btn label={l.archived ? "Unarchive" : "Archive"} disabled={w.pending} onPress={() => void w.run(l.archived ? "loop.unarchive" : "loop.archive", { project: projectKey, name: l.name })} /> : null}
         {l.source === "project" && !l.deleted ? <Btn label="Delete" kind="danger" onPress={() => (setMode(mode === "delete" ? null : "delete"), setInUse(null))} /> : null}
@@ -399,8 +399,8 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260, gap: 4 }}>
           <Row wrap>
             <T mono bold size={22}>{name}</T>
-            {v ? <Badge label={`v${v.n}${old ? " (not the latest)" : ""}`} tone={old ? "warning" : "muted"} /> : null}
-            <Badge label={g.read_only ? "built-in, read only" : "project"} tone={g.read_only ? "muted" : "info"} />
+            {v && (v.n > 1 || old) ? <Badge label={`v${v.n}${old ? " (not the latest)" : ""}`} tone={old ? "warning" : "muted"} /> : null}
+            {g.read_only ? <Badge label="built-in, read only" tone="muted" /> : null}
             {g.archived ? <Badge label="archived" tone="warning" /> : null}
             {g.invalid ? <Badge label="invalid on base" tone="danger" /> : null}
             {g.draft && !publishing ? <Badge label="draft pending" tone="warning" /> : null}
@@ -415,7 +415,6 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
         </Row>
       </View>
       {duplicating ? <Duplicate projectKey={projectKey} from={name} names={[name]} onDone={() => setDuplicating(false)} /> : null}
-      {g.read_only ? <T muted size={13}>Built-in loops are read only. Duplicate one to change it.</T> : null}
       {g.draft && !publishing && !old ? <T muted size={13}>You have unpublished changes from {when(g.draft.updated_at, "date")}.</T> : null}
       {publishing ? <T muted size={13}>The next version publishes {g.draft.pr ? `when PR #${g.draft.pr.number} merges` : "when base takes the commit"}. Editing waits until then.</T> : null}
       {g.invalid ? (
@@ -435,7 +434,8 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
           {tab === "steps" ? sel ? <StepDetails step={sel} /> : <T muted>Select a step on the canvas.</T> : <T mono size={12}>{g.yaml ?? ""}</T>}
         </Card>
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 300, minWidth: 0 }}>
-          {history.data ? (
+          {/* One version has no history to show. */}
+          {history.data && (history.data.versions.length > 1 || old) ? (
             <History
               projectKey={projectKey}
               name={name}
@@ -446,8 +446,6 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
           ) : history.error ? (
             // Loading and failure are shown like the rest of the loop screens (BUGS UI11).
             <Failed error={history.error} what="this loop's history" onRetry={() => void history.refetch()} />
-          ) : got.data?.version ? (
-            <T muted size={12}>Loading the history…</T>
           ) : null}
         </View>
       </View>

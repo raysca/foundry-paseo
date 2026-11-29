@@ -53,6 +53,8 @@ export function Editor({ projectKey, name, baseVersionId, initialYaml, initialSt
   const [saved, setSaved] = useState<Saved | null>(null);
   const [state, setState] = useState<"saved" | "saving" | "unsaved">("saved");
   const [publishing, setPublishing] = useState(false);
+  const [more, setMore] = useState(false);
+  const [adding, setAdding] = useState(false);
   const pending = useRef<{ steps?: Step[]; yaml?: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -150,17 +152,23 @@ export function Editor({ projectKey, name, baseVersionId, initialYaml, initialSt
     <View style={{ gap: 14 }}>
       <Row wrap>
         <T mono bold size={20}>{name}</T>
-        <Badge label="editing" tone="warning" />
         <View style={{ flexGrow: 1 }} />
         <Choice value={view} onChange={setView} options={[{ value: "visual", label: "Canvas" }, { value: "yaml", label: "YAML" }]} />
       </Row>
       <Card style={{ paddingVertical: 10, paddingHorizontal: 14 }}>
         <Row wrap>
-          <Badge label={base ? `draft · based on v${baseLabel(base)}` : "draft · new loop"} tone="warning" />
-          <T muted size={12}>{state === "saving" ? "Saving…" : state === "unsaved" ? "Unsaved changes" : "Draft saved"}</T>
-          {problems ? <Badge label={`${problems} problem${problems === 1 ? "" : "s"}`} tone="danger" /> : saved ? <Badge label="valid" tone="success" /> : null}
+          {/* One line for where the draft stands; a problem is the only thing that adds a badge. */}
+          <T muted size={12}>
+            {base ? `Draft of v${baseLabel(base)}` : "Draft · new loop"} · {state === "saving" ? "saving…" : state === "unsaved" ? "unsaved changes" : "saved"}
+          </T>
+          {problems ? <Badge label={`${problems} problem${problems === 1 ? "" : "s"}`} tone="danger" /> : null}
           <View style={{ flexGrow: 1 }} />
-          <Btn label="Close editor" disabled={state === "saving"} onPress={() => void close()} />
+          <Btn label={more ? "×" : "⋯"} a11yLabel={more ? "Fewer draft actions" : "More draft actions"} onPress={() => setMore(!more)} />
+          <Btn label="Done" disabled={state === "saving"} onPress={() => void close()} />
+          <Btn label="Publish" kind="primary" disabled={!valid || state !== "saved"} onPress={() => setPublishing(true)} />
+        </Row>
+        {more ? (
+          <Row wrap>
           <ConfirmBtn
             label="Discard draft"
             question={base ? `Discard every unpublished change to ${name}? The published version stays.` : `Discard ${name}? It was never published, so the whole loop goes.`}
@@ -169,8 +177,8 @@ export function Editor({ projectKey, name, baseVersionId, initialYaml, initialSt
               if (await act.run("loop.draft_discard", { project: projectKey, name })) (base ? onClose() : go(SCREEN.loops, { project: projectKey }));
             }}
           />
-          <Btn label="Publish" kind="primary" disabled={!valid || state !== "saved"} onPress={() => setPublishing(true)} />
-        </Row>
+          </Row>
+        ) : null}
         {/* Why Publish is greyed out. */}
         {problems ? <T muted size={12} style={{ textAlign: "right" }}>Fix the problem{problems === 1 ? "" : "s"} to publish.</T> : null}
         {saveError ? (
@@ -191,24 +199,26 @@ export function Editor({ projectKey, name, baseVersionId, initialYaml, initialSt
           <LoopCanvas steps={steps} selected={selected} onSelect={setSelected} errors={errorsByStep} />
           <View style={{ flexDirection: "row", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>
             <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, maxWidth: 340, gap: 14 }}>
-              <Card style={{ padding: 14, gap: 10 }}>
-                <Label>Add a step</Label>
-                <Row wrap gap={6}>
-                  {PALETTE.map((p) => (
-                    <Btn key={p.kind} label={`+ ${KIND_LABEL[p.kind]}`} onPress={() => add(p.kind)} />
-                  ))}
+              {adding ? (
+                <Card style={{ padding: 14, gap: 10 }}>
+                  <Label>{`Add after ${sel ? sel.name : "the last step"}`}</Label>
+                  <Row wrap gap={6}>
+                    {PALETTE.map((p) => (
+                      <Btn key={p.kind} label={`+ ${KIND_LABEL[p.kind]}`} onPress={() => (setAdding(false), add(p.kind))} />
+                    ))}
+                  </Row>
+                  <Row>
+                    <Btn label="Cancel" onPress={() => setAdding(false)} />
+                  </Row>
+                </Card>
+              ) : (
+                <Row>
+                  <Btn label="+ Add step" onPress={() => setAdding(true)} />
                 </Row>
-                <T muted size={12}>A new step goes after the selected one.</T>
-              </Card>
-              <Card style={{ paddingVertical: 10, paddingHorizontal: 6, gap: 2 }}>
-                <View style={{ paddingHorizontal: 8, paddingBottom: 6 }}><Label>Steps</Label></View>
-                {steps.map((s, i) => (
-                  <StepItem key={`${i}-${s.name}`} s={s} i={i} last={i === steps.length - 1} selected={i === selected} errors={errorsByStep[i]} onSelect={() => setSelected(i)} onUp={() => move(i, -1)} onDown={() => move(i, 1)} onRemove={() => remove(i)} />
-                ))}
-                {!steps.length ? <T muted size={13}>No steps yet: add an agent first.</T> : null}
-              </Card>
+              )}
+              {!steps.length ? <T muted size={13}>No steps yet: add an agent first.</T> : null}
             </View>
-            <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 360, minWidth: 0 }}>{sel ? <Properties key={selected} step={sel} steps={steps} i={selected!} errors={errorsByStep[selected!] ?? []} onChange={(patch) => setStep(selected!, patch)} /> : <T muted>Select a step to edit it.</T>}</View>
+            <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 360, minWidth: 0 }}>{sel ? <Properties key={selected} step={sel} steps={steps} i={selected!} errors={errorsByStep[selected!] ?? []} onChange={(patch) => setStep(selected!, patch)} onUp={() => move(selected!, -1)} onDown={() => move(selected!, 1)} onRemove={() => remove(selected!)} /> : <T muted>Select a step on the canvas to edit it.</T>}</View>
           </View>
         </>
       ) : (
@@ -228,23 +238,6 @@ export function Editor({ projectKey, name, baseVersionId, initialYaml, initialSt
 
 function Label({ children }: { children: React.ReactNode }) {
   return <T muted bold size={11} style={{ textTransform: "uppercase", letterSpacing: 0.6 }}>{children}</T>;
-}
-
-/** One row of the step list: tap the name to select it; move it up or down, or remove it. */
-function StepItem({ s, i, last, selected, errors, onSelect, onUp, onDown, onRemove }: { s: Step; i: number; last: boolean; selected: boolean; errors?: string[]; onSelect: () => void; onUp: () => void; onDown: () => void; onRemove: () => void }) {
-  const c = useColors();
-  return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 6, backgroundColor: selected ? c.surface2 : "transparent", borderLeftWidth: 2, borderLeftColor: selected ? c.accent : "transparent" }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Select ${s.name}`} onPress={onSelect} style={{ flexGrow: 1, flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32 }}>
-        <Text style={{ color: c.foreground, fontSize: 13, fontWeight: selected ? "600" : "400" }}>{`${i + 1}. ${s.name}`}</Text>
-        {errors?.length ? <Text accessibilityLabel="has a problem" style={{ color: c.statusDanger }}>⚠</Text> : null}
-        <Text style={{ color: c.foregroundMuted, fontSize: 11 }}>{KIND_LABEL[s.kind] ?? s.kind}</Text>
-      </Pressable>
-      <Btn label="↑" a11yLabel={`Move ${s.name} up`} disabled={i === 0} onPress={onUp} />
-      <Btn label="↓" a11yLabel={`Move ${s.name} down`} disabled={last} onPress={onDown} />
-      <ConfirmBtn label="✕" kind="secondary" a11yLabel={`Remove ${s.name}`} question={`Remove ${s.name} from the draft?`} confirmLabel="Yes, remove it" onConfirm={onRemove} />
-    </View>
-  );
 }
 
 function NumberField({ label, value, onChange, hint }: { label: string; value: number | undefined; onChange: (v: number | undefined) => void; hint?: string }) {
@@ -284,7 +277,7 @@ function ListField({ label, value, onChange, hint, placeholder }: { label: strin
 }
 
 /** The selected step's fields, as the loop file has them. */
-function Properties({ step, steps, i, errors, onChange }: { step: Step; steps: Step[]; i: number; errors: string[]; onChange: (patch: Partial<Step>) => void }) {
+function Properties({ step, steps, i, errors, onChange, onUp, onDown, onRemove }: { step: Step; steps: Step[]; i: number; errors: string[]; onChange: (patch: Partial<Step>) => void; onUp: () => void; onDown: () => void; onRemove: () => void }) {
   const agents = steps.slice(0, i).filter((s) => s.kind === "agent").map((s) => s.name);
   const [name, setName] = useState(step.name);
   const [prompt, setPrompt] = useState(step.prompt ?? "");
@@ -293,7 +286,10 @@ function Properties({ step, steps, i, errors, onChange }: { step: Step; steps: S
     <Card tone={errors.length ? "danger" : undefined} style={{ padding: 16, gap: 14 }}>
       <Row wrap>
         <T bold size={15}>{`${i + 1}. ${step.name}`}</T>
-        <T muted size={13}>{KIND_LABEL[step.kind] ?? step.kind}</T>
+        <T muted size={13} style={{ flexGrow: 1 }}>{KIND_LABEL[step.kind] ?? step.kind}</T>
+        <Btn label="↑" a11yLabel={`Move ${step.name} up`} disabled={i === 0} onPress={onUp} />
+        <Btn label="↓" a11yLabel={`Move ${step.name} down`} disabled={i === steps.length - 1} onPress={onDown} />
+        <ConfirmBtn label="Remove" kind="secondary" a11yLabel={`Remove ${step.name}`} question={`Remove ${step.name} from the draft?`} confirmLabel="Yes, remove it" onConfirm={onRemove} />
       </Row>
       {errors.length ? (
         <Card tone="danger" style={{ gap: 4 }}>

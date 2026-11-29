@@ -19,14 +19,13 @@ go.
 
 ## Layout
 
-1. Breadcrumb as on the loop page, then a header row: the name (mono, 20 px bold), an "editing" badge
-   and, on the right, the **Canvas** · **YAML** toggle.
+1. Breadcrumb as on the loop page, then a header row: the name (mono, 20 px bold) and, on the right, the **Canvas** · **YAML** toggle.
 2. **Toolbar card:**
-   - badge "draft · based on v2" or "draft · new loop";
-   - save state: "Saving…", "Unsaved changes" or "Draft saved";
-   - "valid" (success) or "N problems" (danger);
-   - right-aligned: **Close editor**, **Discard draft** (danger, confirms in place), **Publish**
-     (primary; enabled when valid and saved). With problems, "Fix the problem to publish." under them.
+   - one muted line: "Draft of v2 · saved" or "Draft · new loop · saved" ("saving…", "unsaved changes");
+   - "N problems" (danger) only when there are problems;
+   - right-aligned: **⋯** ("More draft actions", reveals **Discard draft**, danger, confirms in place),
+     **Done**, **Publish** (primary; enabled when valid and saved). With problems, "Fix the problem to
+     publish." under them.
    - A refused save: danger card "Your last change wasn't saved: <code>: <message>" with **Retry save**
      (and **Close and lose it** / **Keep editing** if you tried to close).
    - Problems that belong to no step, as "⚠" lines.
@@ -37,16 +36,15 @@ go.
 - The **canvas** at the top, with the selected step outlined in accent and steps with problems in danger
   and a ⚠.
 - Below it, two columns that stack on a narrow screen:
-  - **Left (about 300 px):**
-    - **ADD A STEP** card: one button per kind (**+ Agent**, **+ Checks**, **+ Repro**, **+ Page
-      check**, **+ Review**, **+ Human gate**) and "A new step goes after the selected one."
-    - **STEPS** card: one row per step: "1. build" (tap to select; the selected row is highlighted with
-      an accent edge), a ⚠ when it has a problem, its kind, then **↑**, **↓** and **✕** ("Move build
-      up", "Move build down", "Remove build"; remove confirms in place). Empty: "No steps yet: add an
-      agent first."
-  - **Right:** the **properties** card of the selected step: "5. sign-off" with its kind muted, its
-    problems in a danger box (and a danger border on the card), then its fields. A draft opens with
-    its first step selected; with none, "Select a step to edit it."
+  - **Left (about 300 px):** **+ Add step**, which opens "ADD AFTER <selected step>" with one button
+    per kind (**+ Agent**, **+ Checks**, **+ Repro**, **+ Page check**, **+ Review**, **+ Human gate**)
+    and **Cancel**. Empty: "No steps yet: add an agent first." Steps are picked on the canvas; there
+    is no separate step list.
+  - **Right:** the **properties** card of the selected step: "5. sign-off" with its kind muted, then
+    **↑**, **↓** and **Remove** ("Move sign-off up", "Move sign-off down", "Remove sign-off"; remove
+    confirms in place), its problems in a danger box (and a danger border on the card), then its
+    fields. A draft opens with its first step selected; with none, "Select a step on the canvas to edit
+    it."
 
 ### Properties by kind
 
@@ -92,12 +90,11 @@ field, and the problems as "⚠" lines. Edits show on the canvas once they parse
 
 ## Flows to other screens
 
-- Close editor / Done after publishing → [Loop page](07-loop-page.md)
+- Done (or Done after publishing) → [Loop page](07-loop-page.md)
 - Discard a new loop → [Loops library](06-loops-library.md)
 
 ## Desktop and phone
 
-- Desktop: canvas on top, the palette and steps on the left and properties on the right.
-- Phone: the columns stack (palette and steps first, properties below), so editing a step's
-  properties means scrolling past the step list. The toolbar's buttons wrap under the badges. The
+- Desktop: canvas on top, **+ Add step** on the left and properties on the right.
+- Phone: the columns stack: **+ Add step**, then the properties right under it. The toolbar's buttons wrap under the badges. The
   editor is usable on a phone but designed for desktop.

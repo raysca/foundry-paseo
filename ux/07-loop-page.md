@@ -18,14 +18,13 @@ the changes between them. It is also where you start editing.
 ## Layout (reading mode)
 
 1. Breadcrumb `Foundry › Project › Loops › <name>`.
-2. **Header:** the name (mono, 22 px bold) and badges: `v2` (or "v1 (not the latest)" in warning when
-   viewing an old version), "built-in, read only" or "project", "archived", "invalid on base", "draft
+2. **Header:** the name (mono, 22 px bold) and badges: `v2` (from v2 on; "v1 (not the latest)" in warning when
+   viewing an old version), "built-in, read only", "archived", "invalid on base", "draft
    pending", "waiting on PR #3". A muted line: "3 steps · 2 tasks on this version · ran 5 attempts"
    ("read only" instead of the attempts on an old version). On the right: **Back to the latest** (on
    an old version), **Duplicate** (opens the duplicate form under the header) and **Edit** (primary;
    "Continue draft" when a draft exists), Edit only for project loops on their latest version.
-3. Notes under the header: built-ins "Built-in loops are read only. Duplicate one to change it."; a
-   draft "You have unpublished changes from 27 Nov."; a publish in progress "The next version publishes
+3. Notes under the header: a draft "You have unpublished changes from 27 Nov."; a publish in progress "The next version publishes
    when PR #3 merges. Editing waits until then."
 4. Invalid: a danger card "⚠ The file on base can't be used" with each error.
 5. **Canvas** (see [components](components.md#loop-canvas)), full width. Tapping a step selects it.
@@ -34,7 +33,7 @@ the changes between them. It is also where you start editing.
      **YAML** toggle beside it. Step: the selected step's kind, what it runs, prompt, sends back to,
      max reworks, max fix rounds, timeout and paths as label/value rows; none selected: "Select a step
      on the canvas." YAML: the loop file in mono.
-   - **History (N)** card: one row per version, newest first: `v3`, "viewing", source badge ("built-in
+   - **History (N)** card, once there are two versions (or you view an old one): one row per version, newest first: `v3`, "viewing", source badge ("built-in
      v1.2", "published in Foundry", "file edit on base"), "Ray · 28 Nov, 14:05 · 3 steps · on it:
      SHT-3, SHT-5", the note. **View** (switch the page to that version) and **Changes from v2** (the
      YAML diff inline; "No change to the steps." when equal).
