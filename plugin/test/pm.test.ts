@@ -219,3 +219,67 @@ test("after a restart, a thread whose turn was cut off gets its messages again i
   assert.deepEqual(chat().map((m) => m.role), ["you", "pm"]);
   cut.open();
 });
+
+test("a PM turn that goes silent is interrupted, the chat says so with Retry, and Retry asks again in a fresh session", async () => {
+  const { store, host, foundry, p, chat } = await setup();
+  host.agentStatus = async () => "running" as const;
+  // Like the shell call that never returned: no activity, and the turn only ends when interrupted.
+  host.behaviours.pm = async (t) => {
+    await t.stopped;
+    return "canceled";
+  };
+  await foundry.pm.send(p.id, "So the feature is now completed?");
+  const first = store.get<{ agent_id: string }>("SELECT agent_id FROM pm_threads WHERE project_id=?", p.id)!.agent_id;
+  const t0 = Date.now();
+  await foundry.pm.supervise(t0);
+  await foundry.pm.supervise(t0 + 2 * 60_000);
+  assert.equal(host.interrupted.length, 0, "two minutes of quiet is not stuck yet");
+  await foundry.pm.supervise(t0 + 6 * 60_000);
+  assert.deepEqual(host.interrupted, [first]);
+  await host.idle();
+  const note = chat().at(-1)!;
+  assert.equal(note.role, "system");
+  assert.match(note.text, /interrupted it: silent for/);
+  assert.equal(parse<{ retry?: boolean }>(note.context, {}).retry, true);
+  assert.equal(store.get<{ busy: number }>("SELECT busy FROM pm_threads WHERE project_id=?", p.id)!.busy, 0);
+
+  host.behaviours.pm = (t) => {
+    assert.match(t.text, /So the feature is now completed\?/);
+    assert.doesNotMatch(t.text, /interrupted it/, "Foundry's note isn't sent to the PM");
+    t.reply("Yes: every task is Done.");
+  };
+  await foundry.pm.retry(p.id);
+  await until(() => chat().at(-1)!.role === "pm");
+  const second = store.get<{ agent_id: string }>("SELECT agent_id FROM pm_threads WHERE project_id=?", p.id)!.agent_id;
+  assert.notEqual(second, first, "a fresh session");
+  await assert.rejects(foundry.pm.retry(p.id), code("NOTHING_TO_RETRY"));
+});
+
+test("a PM turn that ignores the interrupt is stopped; one waiting on your permission card is left alone", async () => {
+  const { store, host, foundry, p, chat } = await setup();
+  host.agentStatus = async () => "running" as const;
+  const never = gate();
+  host.behaviours.pm = async () => {
+    await never.p;
+  };
+  await foundry.pm.send(p.id, "Where are we?");
+  const agent = store.get<{ agent_id: string }>("SELECT agent_id FROM pm_threads WHERE project_id=?", p.id)!.agent_id;
+  const t0 = Date.now();
+  foundry.onPermission(agent, true);
+  await foundry.pm.supervise(t0);
+  await foundry.pm.supervise(t0 + 30 * 60_000);
+  assert.equal(host.interrupted.length, 0, "waiting on you doesn't count");
+  foundry.onPermission(agent, false);
+  await foundry.pm.supervise(t0 + 31 * 60_000);
+  await foundry.pm.supervise(t0 + 37 * 60_000);
+  assert.deepEqual(host.interrupted, [agent]);
+  await foundry.pm.supervise(t0 + 38 * 60_000 + 1000);
+  assert.deepEqual(host.killed, [agent]);
+  await host.idle();
+  const note = chat().at(-1)!;
+  assert.match(note.text, /stopped without replying/);
+  assert.equal(parse<{ retry?: boolean }>(note.context, {}).retry, true);
+  const t = store.get<{ busy: number; agent_id: string | null }>("SELECT busy, agent_id FROM pm_threads WHERE project_id=?", p.id)!;
+  assert.deepEqual([t.busy, t.agent_id], [0, null]);
+  never.open();
+});

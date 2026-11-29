@@ -8,7 +8,7 @@ import type { NotifyOpen } from "../shared/screens";
 import { dirname, join } from "node:path";
 import { sh } from "../server/core/git";
 import { profilesPatch, removeProfilesPatch } from "../server/adapter/profiles";
-import type { AgentSpec, Harness, Host, WorktreeRequest, HostFacts, ProfileChoice, ScriptResult, ServiceStart, StartedAgent, TimelineData } from "../server/core/host";
+import type { AgentSpec, AgentStatus, Harness, Host, WorktreeRequest, HostFacts, ProfileChoice, ScriptResult, ServiceStart, StartedAgent, TimelineData } from "../server/core/host";
 import type { Role } from "../server/core/model";
 import type { Store } from "../server/core/store";
 
@@ -212,8 +212,8 @@ export class FakeHost implements Host {
     this.killed.push(agentId);
     this.killers.get(agentId)?.();
   }
-  async agentStatus() {
-    return "idle" as const;
+  async agentStatus(_agentId?: string): Promise<AgentStatus> {
+    return "idle";
   }
   async lastReply(agentId: string) {
     return this.replies.get(agentId) ?? "";
