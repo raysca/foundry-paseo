@@ -6,7 +6,7 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { AppState, ScrollView, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { KIND_LABEL, LoopCanvas, stepSummary, type Step } from "./canvas";
 import { Editor } from "./editor";
@@ -15,18 +15,23 @@ import { plural, when, Badge, Btn, Card, Choice, DiffLines, Empty, Failed, Field
 export function LoopsScreen(props: PluginScreenProps) {
   return (
     <Themed theme={props.theme}>
-      <ScrollView>{props.params.loop ? <LoopPage key={props.params.loop} projectKey={props.params.project!} name={props.params.loop} startEditing={props.params.edit === "1"} /> : <Library projectKey={props.params.project!} />}</ScrollView>
+      <ScrollView keyboardShouldPersistTaps="handled">{props.params.loop ? <LoopPage key={props.params.loop} projectKey={props.params.project!} name={props.params.loop} startEditing={props.params.edit === "1"} /> : <Library projectKey={props.params.project!} />}</ScrollView>
     </Themed>
   );
 }
 
-/** A read-only loop action, cached and refreshed with the state. */
-export function useLoopQuery<T>(action: string, args: Record<string, unknown>, enabled = true) {
+/**
+ * A read-only loop action, cached and refreshed every 4 s while Paseo is in front, like every other
+ * poll; never in the background. An immutable one (a diff between two fixed versions) is read once
+ * (BUGS UI7).
+ */
+export function useLoopQuery<T>(action: string, args: Record<string, unknown>, enabled = true, o: { immutable?: boolean } = {}) {
   const rpc = useRpc(actionRpc);
   return useQuery({
     queryKey: ["foundry-loop", action, args],
     enabled,
-    refetchInterval: 4000,
+    refetchInterval: o.immutable ? false : () => (AppState.currentState === "active" ? 4000 : false),
+    ...(o.immutable ? { staleTime: Infinity } : {}),
     queryFn: async () => {
       const r = (await rpc({ action, args })) as any;
       if (r && typeof r === "object" && r.error) throw Object.assign(new Error(r.error.message), { code: r.error.code });
@@ -421,7 +426,7 @@ export function Code({ text }: { text: string }) {
 function History({ projectKey, name, versions, viewing, onView }: { projectKey: string; name: string; versions: VersionInfo[]; viewing: number | null; onView: (id: number) => void }) {
   const [diffOf, setDiffOf] = useState<number | null>(null);
   const prev = (id: number) => versions[versions.findIndex((v) => v.id === id) + 1];
-  const diff = useLoopQuery<{ diff: string }>("loop.diff", { project: projectKey, name, from: diffOf ? prev(diffOf)?.id : 0, to: diffOf ?? 0 }, !!diffOf && !!prev(diffOf));
+  const diff = useLoopQuery<{ diff: string }>("loop.diff", { project: projectKey, name, from: diffOf ? prev(diffOf)?.id : 0, to: diffOf ?? 0 }, !!diffOf && !!prev(diffOf), { immutable: true });
   return (
     <Section title={`History (${versions.length})`}>
       {versions.map((v) => (

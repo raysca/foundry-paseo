@@ -2,18 +2,26 @@
 // proposes. A card that touches active work waits with its warnings for your yes.
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Loading, Markdown, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { actionRpc } from "../shared/rpc";
-import { View } from "react-native";
+import { View, type ScrollView as NativeScrollView } from "react-native";
 import { when, Badge, Btn, Card, Choice, Field, go, Page, parseJson, Row, SCREEN, T, Themed, useAct, useColors, useFoundry, usable, type State } from "./kit";
 
 export function ChatScreen(props: PluginScreenProps) {
+  const scroller = useRef<NativeScrollView>(null);
   return (
     <Themed theme={props.theme}>
-      <ScrollView>
-        <Chat projectKey={props.params.project} feature={props.params.feature} issue={props.params.issue} initialThread={props.params.thread} />
+      {/* A tap on Send with the keyboard up sends at once, not only closing it (BUGS UI12). */}
+      <ScrollView ref={scroller} keyboardShouldPersistTaps="handled">
+        <Chat
+          projectKey={props.params.project}
+          feature={props.params.feature}
+          issue={props.params.issue}
+          initialThread={props.params.thread}
+          toNewest={(animated) => scroller.current?.scrollToEnd({ animated })}
+        />
       </ScrollView>
     </Themed>
   );
@@ -21,7 +29,7 @@ export function ChatScreen(props: PluginScreenProps) {
 
 const UPDATES = "updates";
 
-function Chat({ projectKey, feature, issue, initialThread }: { projectKey?: string; feature?: string; issue?: string; initialThread?: string }) {
+function Chat({ projectKey, feature, issue, initialThread, toNewest }: { projectKey?: string; feature?: string; issue?: string; initialThread?: string; toNewest?: (animated: boolean) => void }) {
   const q = useFoundry();
   const act = useAct();
   const [thread, setThread] = useState(initialThread || "main");
@@ -35,6 +43,16 @@ function Chat({ projectKey, feature, issue, initialThread }: { projectKey?: stri
   const { s: ready, blocked } = usable(q);
   const seenProject = ready ? (ready.projects.find((x) => x.key === projectKey) ?? ready.projects[0]) : undefined;
   const lastId = seenProject ? Math.max(0, ...(ready!.chat ?? []).filter((m) => m.project_id === seenProject.id && m.thread === thread).map((m) => m.id)) : 0;
+  // The newest reply and the composer are at the bottom: open there, and follow new messages (BUGS UI4).
+  const shownThread = useRef<string | null>(null);
+  useEffect(() => {
+    if (!lastId) return;
+    const first = shownThread.current !== thread;
+    shownThread.current = thread;
+    // After this render has laid the messages out.
+    const t = setTimeout(() => toNewest?.(!first), 0);
+    return () => clearTimeout(t);
+  }, [thread, lastId]);
   useEffect(() => {
     if (!seenProject) return;
     void (action({ action: "chat.mark_read", args: { project: seenProject.key, thread } }) as Promise<unknown>).then(() => qc.invalidateQueries({ queryKey: ["foundry-attention"] }));

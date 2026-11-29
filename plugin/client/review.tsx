@@ -13,7 +13,8 @@ import { epoch, when, type Answer, AnswerInput, answerText, Failed, queryError, 
 export function IssueScreen(props: PluginScreenProps) {
   return (
     <Themed theme={props.theme}>
-      <ScrollView>
+      {/* A tap on a button with the keyboard up acts at once, not only closing it (BUGS UI12). */}
+      <ScrollView keyboardShouldPersistTaps="handled">
         <Issue issueKey={props.params.key ?? ""} openAgent={props.navigation ? (agentId) => props.navigation!.openAgent({ agentId }) : undefined} />
       </ScrollView>
     </Themed>

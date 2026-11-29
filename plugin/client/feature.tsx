@@ -12,7 +12,8 @@ import { type Answer, AnswerInput, answerText, phaseText, queryError, Badge, Btn
 export function FeatureScreen(props: PluginScreenProps) {
   return (
     <Themed theme={props.theme}>
-      <ScrollView>
+      {/* A tap on a button with the keyboard up acts at once, not only closing it (BUGS UI12). */}
+      <ScrollView keyboardShouldPersistTaps="handled">
         <Feature id={Number(props.params.id)} />
       </ScrollView>
     </Themed>
