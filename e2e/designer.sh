@@ -42,7 +42,7 @@ fact loop.draft_save "{\"project\":\"SHT\",\"name\":\"careful\",\"steps\":$STEPS
 fact loop.publish '{"project":"SHT","name":"careful","base_version_id":null,"note":"a sign-off gate"}' | code BASE_CHECKED_OUT
 fact loop.publish '{"project":"SHT","name":"careful","base_version_id":null,"note":"a sign-off gate","confirm":true}' \
   | python3 -c "import json,sys;r=json.load(sys.stdin);assert r['version']['n']==1 and r['version']['source']=='editor', r;print('careful v1 on base')"
-git -C "$R" show main:.foundry/loops/careful.yaml | grep -q "kind: human" && echo "the file on base has the gate"
+git -C "$R" show main:.foundry/loops/careful.yaml | grep "kind: human" >/dev/null && echo "the file on base has the gate"
 V1=$(ver careful 1)
 
 log "plan a feature: two docs tasks on careful, pinned to v1"

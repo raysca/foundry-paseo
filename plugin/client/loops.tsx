@@ -10,7 +10,7 @@ import { AppState, ScrollView, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { KIND_LABEL, LoopCanvas, stepSummary, type Step } from "./canvas";
 import { Editor } from "./editor";
-import { useColors, plural, when, Badge, Btn, Card, Choice, DiffLines, Empty, Failed, Field, go, Page, Row, SCREEN, Section, T, Themed, useAct, useFoundry, usable, type ActError } from "./kit";
+import { useColors, plural, when, Badge, Btn, Card, Choice, DiffLines, Empty, Failed, Field, go, Page, Row, SCREEN, T, Themed, useAct, useFoundry, usable, type ActError } from "./kit";
 
 export function LoopsScreen(props: PluginScreenProps) {
   return (
@@ -356,6 +356,7 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
   const history = useLoopQuery<{ versions: VersionInfo[] }>("loop.history", { project: projectKey, name }, !!project && !!got.data?.version);
   const [selected, setSelected] = useState<number | null>(0);
   const [tab, setTab] = useState<"steps" | "yaml">("steps");
+  const [duplicating, setDuplicating] = useState(false);
   if (!s && blocked) return blocked;
   if (!project) return <Page><T>{s ? `No Foundry project ${projectKey}.` : "Loading…"}</T></Page>;
   const crumbs = [
@@ -395,44 +396,70 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
       </Page>
     );
   }
+  const old = !!v && g.latest_id !== v.id;
   return (
     <Page crumbs={crumbs}>
-      <Row wrap>
-        <T bold size={18}>{name}</T>
-        {v ? <Badge label={`v${v.n}${g.latest_id === v.id ? "" : " (not the latest)"}`} tone={g.latest_id === v.id ? "muted" : "warning"} /> : null}
-        {g.read_only ? <Badge label="built-in, read only" /> : null}
-        {g.archived ? <Badge label="archived" tone="warning" /> : null}
-        {g.invalid ? <Badge label="invalid on base" tone="danger" /> : null}
-        {v ? <T muted size={12}>{plural(steps.length, "step")} · {plural(v.pinned.length, "task")} on this version · ran {plural(v.attempts, "attempt")}</T> : null}
-      </Row>
-      {g.invalid ? <T size={13}>⚠ The file on base can't be used: {g.invalid.join(" ")}</T> : null}
-      <Row wrap>
-        {canEdit && g.latest_id === v?.id ? <Btn label={g.draft ? "Continue draft" : "Edit"} kind="primary" onPress={() => setEditing(true)} /> : null}
-        {g.read_only ? <T muted size={12}>Built-in loops are read only. Duplicate one from the library to change it.</T> : null}
-        {publishing ? <Badge label={g.draft.pr ? `publish waiting on PR #${g.draft.pr.number}` : "publish waiting on base"} tone="warning" /> : null}
-      </Row>
-      {steps.length ? <LoopCanvas steps={steps} selected={selected} onSelect={setSelected} /> : null}
-      <Choice value={tab} onChange={setTab} options={[{ value: "steps", label: "Step" }, { value: "yaml", label: "YAML" }]} />
-      {tab === "steps" ? sel ? <StepDetails step={sel} n={selected! + 1} /> : <Empty text="Select a step on the canvas." /> : <Code text={g.yaml ?? ""} />}
-      {history.data ? (
-        <History
-          projectKey={projectKey}
-          name={name}
-          versions={history.data.versions}
-          viewing={v?.id ?? null}
-          onView={(id) => setVersionId(id === g.latest_id ? undefined : id)}
-        />
-      ) : history.error ? (
-        // Loading and failure are shown like the rest of the loop screens (BUGS UI11).
-        <Failed error={history.error} what="this loop's history" onRetry={() => void history.refetch()} />
-      ) : got.data?.version ? (
-        <T muted size={12}>Loading the history…</T>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260, gap: 4 }}>
+          <Row wrap>
+            <T mono bold size={22}>{name}</T>
+            {v ? <Badge label={`v${v.n}${old ? " (not the latest)" : ""}`} tone={old ? "warning" : "muted"} /> : null}
+            <Badge label={g.read_only ? "built-in, read only" : "project"} tone={g.read_only ? "muted" : "info"} />
+            {g.archived ? <Badge label="archived" tone="warning" /> : null}
+            {g.invalid ? <Badge label="invalid on base" tone="danger" /> : null}
+            {g.draft && !publishing ? <Badge label="draft pending" tone="warning" /> : null}
+            {publishing ? <Badge label={g.draft.pr ? `waiting on PR #${g.draft.pr.number}` : "publish waiting on base"} tone="info" /> : null}
+          </Row>
+          {v ? <T muted size={13}>{plural(steps.length, "step")} · {plural(v.pinned.length, "task")} on this version · {old ? "read only" : `ran ${plural(v.attempts, "attempt")}`}</T> : null}
+        </View>
+        <Row wrap>
+          {old ? <Btn label="Back to the latest" onPress={() => setVersionId(undefined)} /> : null}
+          {v ? <Btn label="Duplicate" onPress={() => setDuplicating(!duplicating)} /> : null}
+          {canEdit && !old ? <Btn label={g.draft ? "Continue draft" : "Edit"} kind="primary" onPress={() => setEditing(true)} /> : null}
+        </Row>
+      </View>
+      {duplicating ? <Duplicate projectKey={projectKey} from={name} names={[name]} onDone={() => setDuplicating(false)} /> : null}
+      {g.read_only ? <T muted size={13}>Built-in loops are read only. Duplicate one to change it.</T> : null}
+      {g.draft && !publishing && !old ? <T muted size={13}>You have unpublished changes from {when(g.draft.updated_at, "date")}.</T> : null}
+      {publishing ? <T muted size={13}>The next version publishes {g.draft.pr ? `when PR #${g.draft.pr.number} merges` : "when base takes the commit"}. Editing waits until then.</T> : null}
+      {g.invalid ? (
+        <Card tone="danger">
+          <T bold>⚠ The file on base can't be used</T>
+          {g.invalid.map((e) => <T key={e} size={13}>{e}</T>)}
+        </Card>
       ) : null}
+      {steps.length ? <LoopCanvas steps={steps} selected={selected} onSelect={setSelected} /> : null}
+      {/* The step (or the YAML) beside the history; stacked on a phone. */}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
+        <Card style={{ flexGrow: 3, flexShrink: 1, flexBasis: 420, minWidth: 0, padding: 16, gap: 12 }}>
+          <Row wrap>
+            <T bold size={15} style={{ flexGrow: 1 }}>{tab === "yaml" ? `YAML${v ? ` · v${v.n}` : ""}` : sel ? `${selected! + 1}. ${sel.name}` : "Step"}</T>
+            <Choice value={tab} onChange={setTab} options={[{ value: "steps", label: "Step" }, { value: "yaml", label: "YAML" }]} />
+          </Row>
+          {tab === "steps" ? sel ? <StepDetails step={sel} /> : <T muted>Select a step on the canvas.</T> : <T mono size={12}>{g.yaml ?? ""}</T>}
+        </Card>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 300, minWidth: 0 }}>
+          {history.data ? (
+            <History
+              projectKey={projectKey}
+              name={name}
+              versions={history.data.versions}
+              viewing={v?.id ?? null}
+              onView={(id) => setVersionId(id === g.latest_id ? undefined : id)}
+            />
+          ) : history.error ? (
+            // Loading and failure are shown like the rest of the loop screens (BUGS UI11).
+            <Failed error={history.error} what="this loop's history" onRetry={() => void history.refetch()} />
+          ) : got.data?.version ? (
+            <T muted size={12}>Loading the history…</T>
+          ) : null}
+        </View>
+      </View>
     </Page>
   );
 }
 
-function StepDetails({ step, n }: { step: Step; n: number }) {
+function StepDetails({ step }: { step: Step }) {
   const rows: [string, string][] = [
     ["Kind", KIND_LABEL[step.kind] ?? step.kind],
     ["Runs", stepSummary(step)],
@@ -444,17 +471,14 @@ function StepDetails({ step, n }: { step: Step; n: number }) {
     ...(step.paths?.length ? ([["Paths", step.paths.join(", ")]] as [string, string][]) : []),
   ];
   return (
-    <Card>
-      <T bold>
-        {n}. {step.name}
-      </T>
+    <View style={{ gap: 8 }}>
       {rows.map(([k, val]) => (
         <Row key={k} wrap>
           <T muted size={13} style={{ width: 120 }}>{k}</T>
           <T size={13} style={{ flexShrink: 1 }}>{val}</T>
         </Row>
       ))}
-    </Card>
+    </View>
   );
 }
 
@@ -468,14 +492,16 @@ export function Code({ text }: { text: string }) {
 
 function History({ projectKey, name, versions, viewing, onView }: { projectKey: string; name: string; versions: VersionInfo[]; viewing: number | null; onView: (id: number) => void }) {
   const [diffOf, setDiffOf] = useState<number | null>(null);
+  const c = useColors();
   const prev = (id: number) => versions[versions.findIndex((v) => v.id === id) + 1];
   const diff = useLoopQuery<{ diff: string }>("loop.diff", { project: projectKey, name, from: diffOf ? prev(diffOf)?.id : 0, to: diffOf ?? 0 }, !!diffOf && !!prev(diffOf), { immutable: true });
   return (
-    <Section title={`History (${versions.length})`}>
+    <Card style={{ paddingVertical: 4, paddingHorizontal: 16, gap: 0 }}>
+      <T muted bold size={11} style={{ textTransform: "uppercase", letterSpacing: 0.6, paddingVertical: 10 }}>History ({versions.length})</T>
       {versions.map((v) => (
-        <Card key={v.id}>
+        <View key={v.id} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: 12, gap: 4 }}>
           <Row wrap>
-            <T bold>v{v.n}</T>
+            <T mono bold>v{v.n}</T>
             {v.id === viewing ? <Badge label="viewing" tone="info" /> : null}
             <Badge label={v.source === "built-in" ? `built-in ${v.ref ?? ""}` : v.source === "editor" ? "published in Foundry" : "file edit on base"} />
             <T muted size={12}>
@@ -498,8 +524,8 @@ function History({ projectKey, name, versions, viewing, onView }: { projectKey: 
               <T muted size={12}>Loading the changes…</T>
             )
           ) : null}
-        </Card>
+        </View>
       ))}
-    </Section>
+    </Card>
   );
 }

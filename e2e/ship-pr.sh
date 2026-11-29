@@ -70,7 +70,7 @@ git -C "$WORK/clone" add -A && git -C "$WORK/clone" commit -q -m "review fix" &&
 fact feature.refresh_pr "{\"id\":$FID}" | python3 -c "import json,sys;r=json.load(sys.stdin);assert r['results'][0]['result']=='reverify', r;print('back to Verify')"
 wait_for "$(verif)['id']==2 and $(verif)['status']!='running' and $(feat)['stage']=='verify'" 300 "verified again on the new head"
 fact feature.ship_with_gaps "{\"id\":$FID}" | ok "shipping with the gap again"
-git -C "$WORK/repo" show "$B:FIX.md" | grep -q "review fix" && echo "the fix is on $B"
+git -C "$WORK/repo" show "$B:FIX.md" | grep "review fix" >/dev/null && echo "the fix is on $B"
 fact feature.prepare_ship "{\"id\":$FID}" | python3 -c "import json,sys;r=json.load(sys.stdin);assert r['pr']['number']==1, r;print('reused PR #1')"
 
 log "merged on GitHub: the next check moves the feature to Done"
@@ -88,7 +88,7 @@ wait_for "$(feat)['round']==2 and $(feat)['stage']=='spec' and $(feat)['spec_cha
 B2=$(q "print($(feat)['branch'])")
 [ "$B2" = "$B-r2" ] && echo "new branch $B2"
 git -C "$WORK/repo" merge-base --is-ancestor "origin/main" "$B2" && echo "cut from origin/main (local main is behind)"
-git -C "$WORK/repo" show "$B2:FIX.md" | grep -q "review fix" && echo "the shipped work is on $B2"
+git -C "$WORK/repo" show "$B2:FIX.md" | grep "review fix" >/dev/null && echo "the shipped work is on $B2"
 q "assert 'R3' in [r['ref'] for r in d['requirements'] if r['feature_id']==$FID]; print('R3 added')"
 
 log "approve the changed spec and the PM's change set: keep the shipped tasks, one new task for R3"

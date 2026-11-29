@@ -16,7 +16,7 @@ q "assert [p['key'] for p in d['projects']]==['SHT']; print('project ok')"
 log "1. the preview lists what a reset removes and changes nothing"
 out="$(bash "$ROOT/scripts/dev-reset.sh")"
 echo "$out" | tail -5
-echo "$out" | grep -q '"workspaces"' || { log "no plan in the preview"; exit 1; }
+echo "$out" | grep '"workspaces"' >/dev/null || { log "no plan in the preview"; exit 1; }
 q "assert [p['key'] for p in d['projects']]==['SHT']; print('preview changed nothing')"
 
 log "2. --yes resets"
