@@ -2,7 +2,7 @@
 // and review runs, the agents' verdicts, questions waiting on you, then Accept or Rework.
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
-import { Loading } from "@getpaseo/plugin/client/ui";
+import { Loading, Markdown } from "@getpaseo/plugin/client/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { AppState, Image, Pressable, Text, View } from "react-native";
@@ -66,8 +66,9 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
             {i.flag ? <Badge label={i.flag} tone="warning" /> : null}
             <SupervisionBadges issue={i} attempt={a} />
           </Row>
-          {i.description ? <T size={13}>{i.description}</T> : null}
-          {i.acceptance ? <T size={13}><T bold size={13}>Done when</T> {i.acceptance}</T> : null}
+          {/* The planner writes these in markdown (code spans, lists): render them, not their syntax. */}
+          {i.description ? <Markdown>{i.description}</Markdown> : null}
+          {i.acceptance ? <Markdown>{`**Done when** ${i.acceptance}`}</Markdown> : null}
           {refs.length ? <T muted size={12}>Covers {refs.join(", ")}</T> : null}
           {i.reason ? <T muted size={13}>{i.reason}</T> : null}
           <Supervision events={r?.events ?? []} />

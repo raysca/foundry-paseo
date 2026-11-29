@@ -781,7 +781,7 @@ function Proposal({ s, f, embedded }: { s: State; f: any; embedded?: boolean }) 
               {t.loop ? <Badge label={`${t.loop} loop${loopV(t.loop)}`} tone="muted" /> : null}
               {isCut ? <Badge label="cut" tone="warning" /> : null}
             </Row>
-            {t.description ? <T muted size={13}>{t.description}</T> : null}
+            {t.description ? <Markdown>{t.description}</Markdown> : null}
             <T muted size={12}>
               {(t.requirement_refs ?? []).length ? `Covers ${(t.requirement_refs ?? []).join(", ")}` : ""}
               {(t.depends_on ?? []).length ? ` · after ${(t.depends_on ?? []).map((d: any) => d.ref).join(", ")}` : ""}
