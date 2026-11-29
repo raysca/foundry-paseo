@@ -5,7 +5,7 @@ import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
 import { Loading, ScrollView } from "@getpaseo/plugin/client/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { AppState, Image, Text, View } from "react-native";
+import { AppState, Image, Pressable, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { LoopCanvas } from "./canvas";
 import { useColors, epoch, when, type Answer, AnswerInput, answerText, Failed, queryError, Badge, Btn, Card, Choice, Field, go, LoopPick, SupervisionBadges, Page, parseJson, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useFoundry, usable, DiffLines } from "./kit";
@@ -76,31 +76,52 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
         </View>
         <Btn label="Ask the project manager" onPress={() => go(SCREEN.chat, { project: p.key, issue: i.key })} />
       </View>
-      {/* The work in the main column; what waits on you beside it (stacked on a phone). */}
+      {/* What waits on you first, then the change; how the loop ran is one folded line beside it. */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
         <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 460, minWidth: 0, gap: 16 }}>
-          <LoopRow issue={i} attempt={a} versions={s.loop_versions ?? []} events={r?.events ?? []} openAgent={openAgent} />
+          <Questions questions={waiting} />
           {gate ? <SignOff issueKey={i.key} attempt={a} review={r} /> : null}
-          {r ? <Verdicts events={r.events} runs={r.runs} attempt={a} head={r.head_sha} /> : null}
-          {i.status === "Done" ? <T muted>{i.feature_id ? "Merged into the feature branch." : "Shipped into base."}</T> : r ? <Diff stat={r.stat} diff={r.diff} fork={r.fork} head={r.head_sha} /> : queryError(review) ? <Failed error={queryError(review)} what="the review" onRetry={() => void review.refetch()} /> : review.isLoading ? <Loading /> : null}
+          {i.status === "In_Review" && r ? (
+            <Decide issueKey={i.key} head={r.head_sha} tree={r.tree_sha} flagged={i.flag === "SPEC_CHANGED"} quick={!i.feature_id} verdicts={(r.events ?? []).filter((e: any) => e.kind === "verdict" && e.detail?.head === r.head_sha)} ship={parseJson<any>((s.ships ?? []).find((x: any) => x.key === `ship:issue:${i.key}`)?.value, null)} />
+          ) : null}
+          {i.status === "Failed" || i.status === "Blocked" ? <Retry issueKey={i.key} projectKey={p.key} /> : null}
+          {i.status === "Done" ? (
+            <T muted>{i.feature_id ? "Merged into the feature branch." : "Shipped into base."}{i.flag === "SPEC_CHANGED" ? " Accepted as is after the spec changed: the requirements it covers stay not covered until another task covers them, and Verify reports them." : ""}</T>
+          ) : r ? (
+            r.diff || a ? <Diff stat={r.stat} diff={r.diff} fork={r.fork} head={r.head_sha} /> : null
+          ) : queryError(review) ? (
+            <Failed error={queryError(review)} what="the review" onRetry={() => void review.refetch()} />
+          ) : review.isLoading ? (
+            <Loading />
+          ) : null}
         </View>
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 0, gap: 16 }}>
-          <Questions questions={waiting} />
-          {i.status === "In_Review" && r ? (
-            <Decide issueKey={i.key} head={r.head_sha} tree={r.tree_sha} flagged={i.flag === "SPEC_CHANGED"} quick={!i.feature_id} ship={parseJson<any>((s.ships ?? []).find((x: any) => x.key === `ship:issue:${i.key}`)?.value, null)} />
-          ) : null}
-          {running ? (
-            <Card>
-              <T bold>Nothing for you yet</T>
-              <T muted size={13}>{a ? `The builder is on attempt ${a.n}. ` : ""}Foundry tells you if it fails, asks a question, or needs a sign-off.</T>
-            </Card>
-          ) : null}
-          {i.status === "Done" && i.flag === "SPEC_CHANGED" ? <T muted size={13}>Accepted as is after the spec changed: the requirements it covers stay not covered until another task covers them, and Verify reports them.</T> : null}
-          {i.status === "Failed" || i.status === "Blocked" ? <Retry issueKey={i.key} projectKey={p.key} /> : null}
-          {r ? <FollowUps issueKey={i.key} queued={r.followups ?? []} status={i.status} /> : null}
+          <Next issue={i} attempt={a} running={running} />
+          <LoopRow issue={i} attempt={a} versions={s.loop_versions ?? []} events={r?.events ?? []} runs={r?.runs ?? []} openAgent={openAgent} />
+          {r && i.status !== "In_Review" && a ? <FollowUps issueKey={i.key} queued={r.followups ?? []} status={i.status} /> : null}
         </View>
       </View>
     </Page>
+  );
+}
+
+/** What happens next while nothing waits on you: one line, so a quiet page still says where it stands. */
+function Next({ issue, attempt, running }: { issue: any; attempt: any; running: boolean }) {
+  const text = running
+    ? `The builder is on attempt ${attempt?.n ?? 1}. Foundry tells you if it fails, asks a question, or needs a sign-off.`
+    : issue.status === "Ready"
+      ? "Starts when a builder is free."
+      : issue.status === "Backlog"
+        ? issue.waits_on?.length
+          ? `Starts once ${issue.waits_on.join(", ")} ${issue.waits_on.length === 1 ? "is" : "are"} done.`
+          : "Not started. Start it from the project page."
+        : null;
+  if (!text) return null;
+  return (
+    <Card>
+      <T bold>{running ? "Nothing for you yet" : "Not started"}</T>
+      <T muted size={13}>{text}</T>
+    </Card>
   );
 }
 
@@ -126,7 +147,7 @@ function Questions({ questions }: { questions: any[] }) {
   );
 }
 
-function Decide({ issueKey, head, tree, flagged, quick, ship }: { issueKey: string; head: string | null; tree: string | null; flagged: boolean; quick?: boolean; ship?: any }) {
+function Decide({ issueKey, head, tree, flagged, quick, ship, verdicts }: { issueKey: string; head: string | null; tree: string | null; flagged: boolean; quick?: boolean; ship?: any; verdicts: any[] }) {
   const act = useAct();
   const action = useRpc(actionRpc);
   const [feedback, setFeedback] = useState("");
@@ -164,12 +185,13 @@ function Decide({ issueKey, head, tree, flagged, quick, ship }: { issueKey: stri
           <Btn label="Check the PR now" disabled={act.pending} onPress={() => void act.run("issue.refresh_pr", { key: issueKey })} />
         </Row>
       ) : null}
-      <T muted size={13}>
-        {quick
-          ? `Accept ships this quick task at ${short(head)} on its own: a PR into base when the project ships by PR, else a merge into base.`
-          : `Accept merges this task into the feature branch at ${short(head)}.`}{" "}
-        If it moved since this page loaded, Foundry refuses and shows the new head.
-      </T>
+      {verdicts.map((e) => (
+        <Row key={e.id} wrap>
+          <Badge label={e.detail.decision === "pass" ? "approve" : e.detail.decision} tone={e.detail.decision === "pass" ? "success" : e.detail.decision === "human" ? "warning" : "danger"} />
+          <T size={13} style={{ flexShrink: 1 }}>The {e.detail.role}{e.detail.reason ? `: ${e.detail.reason}` : ""}</T>
+        </Row>
+      ))}
+      <T muted size={13}>{quick ? "Accept ships this quick task on its own." : "Accept merges it into the feature branch."}</T>
       {confirm ? (
         <Row wrap>
           <T size={13}>{confirm}</T>
@@ -177,12 +199,9 @@ function Decide({ issueKey, head, tree, flagged, quick, ship }: { issueKey: stri
         </Row>
       ) : null}
       {refused ? <T size={13}>{refused}</T> : null}
-      <T muted size={12}>Feedback for the builder</T>
-      <Field value={feedback} onChange={setFeedback} placeholder="Needed to send it back. Optional when accepting." multiline />
-      <Btn label={act.busy("issue.accept") ? "Accepting…" : flagged ? `Accept ${short(head)} as is` : `Accept ${short(head)}`} kind="primary" disabled={act.pending || ship?.sha === head} onPress={() => void accept()} />
+      <Field value={feedback} onChange={setFeedback} placeholder="Feedback for the builder (needed to send it back)" multiline />
+      <Btn label={act.busy("issue.accept") ? "Accepting…" : flagged ? "Accept as is" : "Accept"} kind="primary" disabled={act.pending || ship?.sha === head} onPress={() => void accept()} />
       <Btn label={act.busy("issue.rework") ? "Sending back…" : "Send back for rework"} disabled={!feedback.trim() || act.pending} onPress={async () => (await act.run("issue.rework", { key: issueKey, head_sha: head, tree_sha: tree, feedback })) && setFeedback("")} />
-      {/* Why "Send back" is greyed out, and what the note is for (BUGS UX7). */}
-      {!feedback.trim() ? <T muted size={12}>Write feedback first so the builder knows what to change: it gets your note in the same session. Accept keeps the note with its review.</T> : null}
     </Card>
   );
 }
@@ -235,43 +254,22 @@ function Supervision({ events }: { events: any[] }) {
   );
 }
 
-/** The checks' and agents' verdicts as one card of rows, with the replay of the attempt behind a toggle. */
-function Verdicts({ events, runs, attempt, head }: { events: any[]; runs: any[]; attempt: any; head: string | null }) {
-  const [replay, setReplay] = useState(false);
-  const c = useColors();
-  const v = events.filter((e) => e.kind === "verdict");
-  if (!v.length && !runs.length) return null;
-  const line = { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 10, alignItems: "flex-start" as const, paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.border };
+/** Page check runs with their screenshots (the replay above lists every run). */
+function Runs({ runs }: { runs: any[] }) {
+  if (!runs.length) return null;
   return (
-    <Card style={{ padding: 0, gap: 0 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 12, paddingHorizontal: 16 }}>
-        <T bold size={15} style={{ flex: 1 }}>{head ? `Verdicts at ${short(head)}` : "Verdicts"}</T>
-        {attempt ? <Btn label={replay ? "Hide the replay" : "Replay"} onPress={() => setReplay(!replay)} /> : null}
-      </View>
-      {replay && attempt ? <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}><Replay attempt={attempt} runs={runs} events={events} /></View> : null}
-      <View style={{ paddingHorizontal: 16 }}>
-        {runs.map((x) => (
-          <View key={`r${x.id}`} style={[line, { flexDirection: "column", alignItems: "stretch", gap: 6 }]}>
-            <Row wrap gap={10}>
-              <Badge label={x.status} tone={x.status === "passed" || x.status === "completed" ? "success" : x.status === "running" ? "info" : x.status === "failed" ? "danger" : "muted"} />
-              <T mono size={12}>{x.kind}{x.detail?.name ? ` ${x.detail.name}` : ""}</T>
-              <T muted size={12}>{[x.detail?.round ? `fix round ${x.detail.round}` : "", x.detail?.rework ? `rework ${x.detail.rework}` : "", short(x.sha)].filter(Boolean).join(" · ")}</T>
-            </Row>
-            {(x.detail?.screenshots ?? []).length ? <Shots runId={x.id} files={x.detail.screenshots} /> : null}
-          </View>
-        ))}
-        {v.map((e) => (
-          <View key={e.id} style={line}>
-            <Badge label={e.detail.decision === "pass" ? "approve" : e.detail.decision} tone={e.detail.decision === "pass" ? "success" : e.detail.decision === "human" ? "warning" : "danger"} />
-            <T mono size={12}>{e.detail.role}</T>
-            <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 200, gap: 2 }}>
-              {e.detail.reason ? <T size={13}>{e.detail.reason}</T> : null}
-              <T muted size={11} mono>{short(e.detail.head)} · {when(e.at)}</T>
-            </View>
-          </View>
-        ))}
-      </View>
-    </Card>
+    <View style={{ gap: 8 }}>
+      {runs.map((x) => (
+        <View key={x.id} style={{ gap: 6 }}>
+          <Row wrap gap={10}>
+            <Badge label={x.status} tone={x.status === "passed" || x.status === "completed" ? "success" : x.status === "running" ? "info" : x.status === "failed" ? "danger" : "muted"} />
+            <T mono size={12}>{x.kind}{x.detail?.name ? ` ${x.detail.name}` : ""}</T>
+            <T muted size={12}>{[x.detail?.round ? `fix round ${x.detail.round}` : "", x.detail?.rework ? `rework ${x.detail.rework}` : ""].filter(Boolean).join(" · ")}</T>
+          </Row>
+          {(x.detail?.screenshots ?? []).length ? <Shots runId={x.id} files={x.detail.screenshots} /> : null}
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -310,46 +308,72 @@ function Diff({ stat, diff, fork, head }: { stat: string; diff: string; fork?: {
   );
 }
 
+const ENDED: Record<string, string> = { passed: "all steps passed", completed: "all steps passed", rework: "sent back for rework", needs_human: "flagged for you", failed: "failed" };
+
 /**
- * The task's loop: the steps its latest attempt runs (frozen when it started), the step it is on, and
- * a picker while the task isn't running (the next attempt runs the new loop).
+ * The task's loop folded to one line: its name, the attempt and how it stands. Open it for the steps (frozen
+ * when the attempt started), the runs and the replay. It opens itself when the attempt failed. While the
+ * task isn't running, the loop the next attempt runs can be changed here.
  */
-function LoopRow({ issue, attempt, versions, events, openAgent }: { issue: any; attempt: any; versions: any[]; events: any[]; openAgent?: (agentId: string) => void }) {
+function LoopRow({ issue, attempt, versions, events, runs, openAgent }: { issue: any; attempt: any; versions: any[]; events: any[]; runs: any[]; openAgent?: (agentId: string) => void }) {
   const frozen = attempt ? parseJson<any>(attempt.loop, null) : null;
   const idle = ["Backlog", "Ready", "Failed", "Blocked"].includes(issue.status);
+  const failed = ["Failed", "Blocked"].includes(issue.status) || runs.some((x) => x.status === "failed");
+  const [open, setOpen] = useState<boolean | null>(null);
+  const [picking, setPicking] = useState(false);
+  const shown = open ?? failed;
   const act = useAct();
   const v = (id: number | null) => versions.find((x) => x.id === id);
   const ran = v(attempt?.loop_version_id ?? null);
   const pinned = v(issue.loop_version_id);
   const latest = pinned ? versions.find((x) => x.project_id === pinned.project_id && x.name === pinned.name) : null;
   const steps: any[] = frozen?.steps ?? [];
-  // Per step, what happened in this attempt: gate verdicts and fix rounds.
   const mine = events.filter((e) => attempt && e.attempt_id === attempt.id);
   const counts: Record<number, string> = {};
   steps.forEach((st, n) => {
     const rejected = mine.filter((e) => e.kind === "gate_rejected" && e.detail?.step === st.name).length;
     if (st.kind === "human" && rejected) counts[n] = `rejected ${rejected}×`;
   });
+  const name = frozen?.name ?? pinned?.name ?? issue.loop ?? "project default";
+  const where = !attempt ? "not run yet" : attempt.ended_at ? (ENDED[attempt.outcome] ?? "ended") : `on ${attempt.step}`;
   return (
-    <Card style={{ padding: 16, gap: 10 }}>
-      <Row wrap>
-        <T muted bold size={12} style={{ textTransform: "uppercase", letterSpacing: 0.6, flexGrow: 1 }}>
-          {frozen?.name ?? pinned?.name ?? issue.loop ?? "project default"}
-          {ran ? ` · v${ran.n}` : ""}
+    <Card style={{ padding: 14, gap: 10 }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: shown }} disabled={!attempt} onPress={() => setOpen(!shown)} style={{ minHeight: 28, justifyContent: "center" }}>
+        <T size={13}>
+          {attempt ? (shown ? "▾ " : "▸ ") : ""}
+          <T bold size={13}>{name}</T>
+          {ran && ran.n > 1 ? ` v${ran.n}` : ""} loop{attempt ? ` · attempt ${attempt.n}` : ""} · {where}
         </T>
-        {attempt ? <T muted size={12}>Attempt {attempt.n}</T> : null}
-        {openAgent && attempt?.builder_agent_id ? <Btn label="Open the builder" onPress={() => openAgent(attempt.builder_agent_id)} /> : null}
-        {openAgent && attempt?.reviewer_agent_id ? <Btn label="Open the reviewer" onPress={() => openAgent(attempt.reviewer_agent_id)} /> : null}
-      </Row>
-      {(pinned && pinned.id !== ran?.id) || (latest && pinned && latest.id !== pinned.id) ? (
+      </Pressable>
+      {(attempt && pinned && pinned.id !== ran?.id) || (latest && pinned && latest.id !== pinned.id) ? (
         <T muted size={12}>
-          {pinned && pinned.id !== ran?.id ? `Next attempt: ${pinned.name} v${pinned.n}. ` : ""}
+          {attempt && pinned && pinned.id !== ran?.id ? `Next attempt: ${pinned.name} v${pinned.n}. ` : ""}
           {latest && pinned && latest.id !== pinned.id ? `v${latest.n} is the latest.` : ""}
         </T>
       ) : null}
-      {attempt ? <T muted size={12} mono>{attempt.branch} · step {attempt.step}{attempt.head_sha ? ` · head ${short(attempt.head_sha)}` : ""}</T> : null}
-      {steps.length ? <LoopCanvas steps={steps} progress={{ index: attempt.step_index, ended: !!attempt.ended_at, outcome: attempt.outcome }} counts={counts} /> : null}
-      {idle ? <LoopPick projectId={issue.project_id} value={issue.loop} onChange={(loop) => void act.run("issue.set_loop", { key: issue.key, loop })} /> : null}
+      {idle ? (
+        picking ? (
+          <LoopPick projectId={issue.project_id} value={issue.loop} onChange={(loop) => { setPicking(false); void act.run("issue.set_loop", { key: issue.key, loop }); }} />
+        ) : (
+          <Row>
+            <Btn label="Change loop" onPress={() => setPicking(true)} />
+          </Row>
+        )
+      ) : null}
+      {shown && attempt ? (
+        <View style={{ gap: 10 }}>
+          {openAgent && (attempt.builder_agent_id || attempt.reviewer_agent_id) ? (
+            <Row wrap>
+              {attempt.builder_agent_id ? <Btn label="Open the builder" onPress={() => openAgent(attempt.builder_agent_id)} /> : null}
+              {attempt.reviewer_agent_id ? <Btn label="Open the reviewer" onPress={() => openAgent(attempt.reviewer_agent_id)} /> : null}
+            </Row>
+          ) : null}
+          {steps.length ? <LoopCanvas steps={steps} progress={{ index: attempt.step_index, ended: !!attempt.ended_at, outcome: attempt.outcome }} counts={counts} /> : null}
+          <Replay attempt={attempt} runs={runs} events={events} />
+          <Runs runs={runs.filter((x) => x.detail?.screenshots?.length)} />
+          <T muted size={11} mono>{attempt.branch}{attempt.head_sha ? ` · ${short(attempt.head_sha)}` : ""}</T>
+        </View>
+      ) : null}
     </Card>
   );
 }
