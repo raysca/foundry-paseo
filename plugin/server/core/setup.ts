@@ -47,6 +47,33 @@ export function roleProfile(profiles: HostProfile[], role: Role): HostProfile | 
   return null;
 }
 
+const toolsOff = (p?: { disabledTools?: string[] }) => !!p && PASEO_ORCHESTRATION_TOOLS.every((t) => p.disabledTools?.includes(t));
+
+/**
+ * The provider a profile's agents run on. Paseo turns its own tools off only per provider, so a profile
+ * on a bare provider (opencode) runs through Foundry's foundry-<id> wrapper of it when that exists.
+ * Keeps any /model suffix.
+ */
+export function runProvider(provider: string, providers: HostFacts["providers"]): string {
+  const id = provider.split("/")[0]!;
+  const wrap = `foundry-${id}`;
+  if (id.startsWith("foundry-") || toolsOff(providers?.[id]) || !providers?.[wrap]) return provider;
+  return wrap + provider.slice(id.length);
+}
+
+/** Bare providers the role profiles name that have no Foundry wrapper yet. */
+export function unwrappedProviders(facts: HostFacts): string[] {
+  const ids = new Set<string>();
+  for (const role of [...REQUIRED_ROLES, "planner" as Role]) {
+    const p = roleProfile(facts.profiles ?? [], role);
+    if (p && runProvider(p.provider, facts.providers) === p.provider) {
+      const id = p.provider.split("/")[0]!;
+      if (!id.startsWith("foundry-") && !toolsOff(facts.providers?.[id])) ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
 export function checkSetup(facts: HostFacts): Finding[] {
   const out: Finding[] = [];
 
@@ -109,7 +136,7 @@ export function checkSetup(facts: HostFacts): Finding[] {
         fix: `Set a model on "${used.id}".`,
       });
     }
-    const providerId = used.provider.split("/")[0]!;
+    const providerId = runProvider(used.provider, facts.providers).split("/")[0]!;
     const provider = facts.providers?.[providerId];
     if (facts.providers && provider) {
       const disabled = new Set(provider.disabledTools ?? []);
@@ -126,8 +153,8 @@ export function checkSetup(facts: HostFacts): Finding[] {
       out.push({
         level: "warn",
         code: "PROVIDER_NOT_FOUNDRY",
-        message: `Profile "${used.id}" uses provider "${providerId}", which isn't one of Foundry's providers, so its agents may get Paseo's own tools.`,
-        fix: `Point "${used.id}" at a foundry-<harness> provider.`,
+        message: `Profile "${used.id}" runs on "${providerId}", which Foundry can't wrap (Paseo lets a provider extend only its built-in harnesses), so its agents get Paseo's own tools such as create_agent and respond_to_permission.`,
+        fix: `Pick a built-in harness (claude, codex, opencode, ...) for "${used.id}", or turn Paseo's tools off for every "${providerId}" agent with providers.${providerId}.paseoTools.disabledTools in Paseo's config.`,
       });
     }
   }

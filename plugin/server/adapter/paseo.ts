@@ -10,9 +10,9 @@ import type { AgentSpec, AgentStatus, Harness, Host, WorktreeRequest, HostFacts,
 import type { Role } from "../core/model";
 import { openTarget, type NotifyOpen } from "../../shared/screens";
 import type { Store } from "../core/store";
-import { profileId, roleProfile } from "../core/setup";
+import { profileId, roleProfile, runProvider } from "../core/setup";
 import { currentBranch } from "../core/git";
-import { profilesPatch, removeProfilesPatch } from "./profiles";
+import { profilesPatch, removeProfilesPatch, wrapPatch } from "./profiles";
 
 /** What the adapter reports back to Foundry's core. */
 export interface HostEvents {
@@ -106,6 +106,10 @@ export function harnessKind(provider: string) {
   return provider.split("/")[0]!.replace(/^foundry-/, "");
 }
 
+/** Each configured provider and the Paseo tools it turns off. */
+const providerFacts = (config: Record<string, any>) =>
+  Object.fromEntries(Object.entries((config.providers ?? {}) as Record<string, any>).map(([id, p]) => [id, { disabledTools: p?.paseoTools?.disabledTools ?? [] }]));
+
 export class PaseoAdapter implements Host {
   private events!: HostEvents;
   private tools: ToolSet = {};
@@ -143,11 +147,7 @@ export class PaseoAdapter implements Host {
   async facts(): Promise<HostFacts> {
     const config = await this.daemonConfig();
     const profiles = config ? ((config.agentProfiles ?? []) as HostProfile[]) : null;
-    const providers = config?.providers
-      ? Object.fromEntries(
-          Object.entries(config.providers as Record<string, any>).map(([id, p]) => [id, { disabledTools: p?.paseoTools?.disabledTools ?? [] }]),
-        )
-      : null;
+    const providers = config ? providerFacts(config) : null;
     const inject = config?.mcp ? Boolean(config.mcp.injectIntoAgents) : null;
     return {
       profiles,
@@ -187,6 +187,14 @@ export class PaseoAdapter implements Host {
     return { added, created };
   }
 
+  async wrapProviders(ids: string[]) {
+    const config = await this.daemonConfig();
+    if (!config) throw new Error("Could not read Paseo's settings");
+    const { patch, created } = wrapPatch(config as never, ids);
+    if (created.length) await this.paseo.config.patch(patch as never);
+    return created;
+  }
+
   async removeProfiles(ids: string[]) {
     const config = await this.daemonConfig();
     if (!config) throw new Error("Could not read Paseo's settings");
@@ -200,12 +208,13 @@ export class PaseoAdapter implements Host {
     await c.reloadPlugin("foundry");
   }
 
+  /** The profile a role runs on, with its provider swapped for Foundry's wrapper of it where one exists. */
   private async profileFor(role: Role, override?: string | null): Promise<HostProfile> {
     const config = await this.daemonConfig();
     const profiles = ((config?.agentProfiles ?? []) as HostProfile[]) ?? [];
     const p = (override && profiles.find((x) => x.id === override)) || roleProfile(profiles, role);
     if (!p) throw new Error(`No Paseo agent profile "${profileId(role)}". Run Foundry's setup check.`);
-    return p;
+    return { ...p, provider: runProvider(p.provider, config ? providerFacts(config) : null) };
   }
 
   /** Agent config for a role: its Paseo profile, Foundry's tools and the harness guard rails under it. */

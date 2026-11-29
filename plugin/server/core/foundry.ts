@@ -10,7 +10,7 @@ import { Locks } from "./locks";
 import { SCREEN } from "../../shared/screens";
 import { adoptIntegrationHead } from "./slices";
 import { FoundryError, type Actor } from "./model";
-import { checkSetup, setupReady, type Finding } from "./setup";
+import { checkSetup, setupReady, unwrappedProviders, type Finding } from "./setup";
 import type { Store } from "./store";
 import { TaskLoop, type LoopSettings } from "./taskloop";
 import { Planning } from "./planning";
@@ -203,7 +203,18 @@ export class Foundry {
 
   // ---------- setup ----------
   async runSetupCheck() {
-    const facts = await this.host.facts();
+    let facts = await this.host.facts();
+    // A role profile on a bare provider (opencode) gets Foundry's tool-restricted wrapper of it, so any
+    // provider Paseo can wrap works. The profile itself is never changed.
+    const bare = facts.profiles && facts.providers ? unwrappedProviders(facts) : [];
+    const wrapped = bare.length ? await this.host.wrapProviders(bare).catch(() => []) : [];
+    if (wrapped.length) {
+      this.store.tx(() => {
+        for (const c of wrapped) this.store.addOwned(c.kind, c.id, c.value);
+      });
+      this.store.event("providers_wrapped", { detail: { providers: wrapped.map((c) => c.id) } });
+      facts = await this.host.facts();
+    }
     const findings = checkSetup(facts);
     // The daemon's agent profiles, for the loop editor's profile picker.
     const profiles = (facts.profiles ?? []).map((p) => ({ id: p.id, name: p.name ?? p.id, provider: p.provider, model: p.model ?? null }));

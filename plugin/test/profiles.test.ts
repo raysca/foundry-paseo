@@ -52,6 +52,30 @@ test("onboarding is a no-op when every profile exists", () => {
   assert.deepEqual(profilesPatch({ providers: {}, agentProfiles: existing }, all("claude", "m")), { patch: {}, added: [], created: [] });
 });
 
+test("onboarding runs a harness Paseo can't wrap (a plugin's provider) bare, adding no provider for it", () => {
+  const { patch } = profilesPatch({ providers: {}, agentProfiles: [] }, all("antigravity", "gemini"));
+  assert.equal(patch.providers, undefined);
+  assert.ok((patch.agentProfiles as any[]).every((p) => p.provider === "antigravity"));
+});
+
+test("the setup check adds Foundry's wrapper for a built-in provider a role profile names bare, and leaves the profile as it is", async () => {
+  const store = new Store(":memory:");
+  const host = new FakeHost(store);
+  host.profiles = [
+    { id: "foundry-builder", name: "b", provider: "opencode", model: "kimi" },
+    { id: "foundry-reviewer", name: "r", provider: "antigravity", model: "gemini" },
+    { id: "foundry-pm", name: "p", provider: "opencode", model: "kimi" },
+  ];
+  const foundry = new Foundry(store, host, { home: "", tickMs: 0, loop: () => ({ maxFixRounds: 1, questionWindowMs: 50, checkTimeoutMs: 30_000 }) });
+  const { findings } = await foundry.runSetupCheck();
+  assert.deepEqual(Object.keys(host.providers), ["foundry-opencode"]);
+  assert.equal(host.profiles[0]!.provider, "opencode");
+  assert.ok(store.owned().some((o) => o.kind === "provider" && o.id === "foundry-opencode"));
+  const warned = findings.filter((f) => f.code === "PROVIDER_NOT_FOUNDRY").map((f) => f.message);
+  assert.equal(warned.length, 1);
+  assert.ok(warned[0]!.includes("antigravity"));
+});
+
 test("removing profiles keeps every other profile as it is", () => {
   const ps = [{ id: "mine" }, { id: "foundry-builder" }, { id: "foundry-pm" }];
   assert.deepEqual(removeProfilesPatch({ agentProfiles: ps }, ["foundry-builder", "foundry-pm", "absent"]), { patch: { agentProfiles: [{ id: "mine" }] }, removed: ["foundry-builder", "foundry-pm"] });

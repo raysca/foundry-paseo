@@ -131,6 +131,11 @@ export interface Host {
    * Returns what was added, and each created entry as written.
    */
   writeProfiles(choices: ProfileChoice[]): Promise<{ added: string[]; created: { kind: "profile" | "provider"; id: string; value: unknown }[] }>;
+  /**
+   * Adds Foundry's foundry-<id> provider (the provider with Paseo's own tools off) for each provider named,
+   * where the host lets one exist. Never changes an existing entry. Returns each created entry as written.
+   */
+  wrapProviders(ids: string[]): Promise<{ kind: "provider"; id: string; value: unknown }[]>;
   /** Removes the named agent profiles; every other profile stays as it is. Returns the ids removed. */
   removeProfiles(ids: string[]): Promise<string[]>;
   /** Development only: ask the host to reload this plugin. */

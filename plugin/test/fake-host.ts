@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import type { NotifyOpen } from "../shared/screens";
 import { dirname, join } from "node:path";
 import { sh } from "../server/core/git";
-import { profilesPatch, removeProfilesPatch } from "../server/adapter/profiles";
+import { profilesPatch, removeProfilesPatch, wrapPatch } from "../server/adapter/profiles";
 import type { AgentSpec, AgentStatus, Harness, Host, WorktreeRequest, HostFacts, ProfileChoice, ScriptResult, ServiceStart, StartedAgent, TimelineData } from "../server/core/host";
 import type { Role } from "../server/core/model";
 import type { Store } from "../server/core/store";
@@ -305,6 +305,11 @@ export class FakeHost implements Host {
     for (const [id, v] of Object.entries((patch.providers ?? {}) as Record<string, any>)) this.providers[id] = { disabledTools: v.paseoTools.disabledTools };
     if (patch.agentProfiles) this.profiles = patch.agentProfiles as never;
     return { added, created };
+  }
+  async wrapProviders(ids: string[]) {
+    const { created } = wrapPatch({ providers: this.providers }, ids);
+    for (const c of created) this.providers[c.id] = { disabledTools: (c.value as any).paseoTools.disabledTools };
+    return created;
   }
   async removeProfiles(ids: string[]) {
     const { patch, removed } = removeProfilesPatch({ agentProfiles: this.profiles }, ids);
