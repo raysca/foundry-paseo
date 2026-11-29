@@ -486,7 +486,7 @@ function StepRow({ s, i, last, on, bad, onSelect, onUp, onDown, onRemove }: { s:
   const c = useColors();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 4, paddingLeft: 10, paddingRight: 4, borderRadius: 8, backgroundColor: on ? tint(c.accent, "1a") : undefined, borderLeftWidth: 2, borderLeftColor: on ? c.accent : "transparent" }}>
-      <Text style={{ color: kindTone(c)[s.kind] ?? c.foreground, fontSize: 11, width: 16 }}>{KIND_ICON[s.kind] ?? "?"}</Text>
+      <Text numberOfLines={1} style={{ color: kindTone(c)[s.kind] ?? c.foreground, fontSize: 10, width: 22, textAlign: "center" }}>{KIND_ICON[s.kind] ?? "?"}</Text>
       <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onSelect} style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0, minHeight: 28 }}>
         <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, fontWeight: "500", flexShrink: 1 }}>{`${i + 1}. ${s.name}`}</Text>
         {bad ? <Text accessibilityLabel="has a problem" style={{ color: c.statusDanger, fontSize: 12 }}>⚠</Text> : null}
