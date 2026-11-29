@@ -19,6 +19,8 @@ export interface QuickShip {
   sha: string;
   tree: string;
   pr: { number: number; url: string; remote: string };
+  /** The PR head Foundry last told you about when it differs from the accepted SHA. */
+  seen_head?: string;
 }
 
 export const quickShipKey = (key: string) => `ship:issue:${key}`;
@@ -184,13 +186,17 @@ export class QuickTasks {
           this.store.setSetting(quickShipKey(key), "");
           return "closed";
         }
+        // Commits pushed to the PR on GitHub after you accepted aren't what you reviewed (BUGS SV9).
+        const unreviewed = !!pr.headRefOid && pr.headRefOid !== ship.sha;
         if (pr.state === "MERGED") {
           const a = this.store.latestAttempt(key);
           this.store.tx(() => {
             this.store.setSetting(quickShipKey(key), "");
-            if (cur.status === "In_Review") this.store.setIssueStatus(key, "Done", actor, null, { pr: pr.url });
-            this.store.event("pr_merged", { actor, project: p.id, issue: key, detail: { url: pr.url, head: pr.headRefOid } });
+            if (cur.status === "In_Review") this.store.setIssueStatus(key, "Done", actor, null, { pr: pr.url, ...(unreviewed ? { unreviewed_head: pr.headRefOid } : {}) });
+            this.store.event("pr_merged", { actor, project: p.id, issue: key, detail: { url: pr.url, head: pr.headRefOid, reviewed: ship.sha, ...(unreviewed ? { unreviewed: true } : {}) } });
           });
+          if (unreviewed)
+            void this.host.notify({ title: `${key} ${i.title}`.trim(), body: `The PR merged with commits you didn't review: you accepted ${ship.sha.slice(0, 10)}, GitHub merged ${pr.headRefOid.slice(0, 10)}.`, key: `pr-merged-unreviewed:${key}:${pr.headRefOid}`, open: { screen: "issue", key } });
           for (const ws of [a?.workspace_id, a?.check_workspace_id]) if (ws) void this.host.archiveWorkspace(ws).catch(() => {});
           return "merged";
         }
@@ -201,6 +207,14 @@ export class QuickTasks {
           });
           void this.host.notify({ title: `${key} ${this.store.issue(key)?.title ?? ""}`.trim(), body: "The PR was closed without merging. It's back in review: accept it again to open a new PR.", key: `pr-closed:${key}:${Date.now()}`, open: { screen: "issue", key } });
           return "closed";
+        }
+        if (unreviewed && ship.seen_head !== pr.headRefOid) {
+          this.store.tx(() => {
+            this.store.setSetting(quickShipKey(key), JSON.stringify({ ...ship, seen_head: pr.headRefOid }));
+            this.store.event("pr_new_commits", { actor, project: p.id, issue: key, detail: { url: pr.url, accepted: ship.sha, pr_head: pr.headRefOid } });
+          });
+          void this.host.notify({ title: `${key} ${i.title}`.trim(), body: "New commits were pushed to its PR after you accepted it. Review them on GitHub before you merge: Foundry didn't check them.", key: `pr-new-commits:${key}:${pr.headRefOid}`, open: { screen: "issue", key } });
+          return "new_commits";
         }
         return "open";
       });

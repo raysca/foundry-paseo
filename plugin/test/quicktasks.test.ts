@@ -84,6 +84,29 @@ test("a quick task builds on its own branch from base and ships as its own PR; m
   assert.ok(host.archived.includes(a.workspace_id!), "its workspace is archived");
 });
 
+test("commits pushed to a quick task's PR after you accept it are flagged, and its merge says so (BUGS SV9)", async () => {
+  const { gh, store, host, foundry, p, shas } = await setup({ remote: true });
+  const i = await foundry.quick.create({ projectId: p.id, title: "Tidy", start: true });
+  await host.idle();
+  const a = store.latestAttempt(i.key)!;
+  await foundry.accept(i.key, ...shas(i.key));
+  // Someone pushes to the PR branch on GitHub.
+  const clone = join(mkdtempSync(join(tmpdir(), "sv9-")), "c");
+  run(tmpdir(), "git", "clone", "-q", "-b", a.branch, gh!.remote, clone);
+  writeFileSync(join(clone, "late.txt"), "late\n");
+  run(clone, "git", "add", "-A");
+  run(clone, "git", "-c", "user.name=R", "-c", "user.email=r@x", "commit", "-q", "-m", "late");
+  run(clone, "git", "push", "-q", "origin", a.branch);
+  assert.deepEqual(await foundry.quick.refreshPrs(), [{ issue: i.key, result: "new_commits" }]);
+  assert.deepEqual(await foundry.quick.refreshPrs(), [{ issue: i.key, result: "open" }], "told once");
+  assert.ok(host.notifications.some((n) => n.key.startsWith(`pr-new-commits:${i.key}:`)));
+  gh!.set(1, "MERGED");
+  assert.deepEqual(await foundry.quick.refreshPrs(), [{ issue: i.key, result: "merged" }]);
+  const merged = store.events({ issue: i.key }).find((e) => e.kind === "pr_merged")!;
+  assert.equal(parse<{ unreviewed?: boolean }>(merged.detail, {}).unreviewed, true);
+  assert.ok(host.notifications.some((n) => n.key.startsWith(`pr-merged-unreviewed:${i.key}:`)));
+});
+
 test("a closed PR puts it back to accept again; without a remote a quick task merges into base", async () => {
   const pr = await setup({ remote: true });
   const i = await pr.foundry.quick.create({ projectId: pr.p.id, title: "Tidy", start: true });
