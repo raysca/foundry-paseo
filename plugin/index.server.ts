@@ -22,6 +22,8 @@ const RESET_TOKEN_MS = 5 * 60_000;
 let resetToken: { value: string; until: number } | null = null;
 
 /** Event kinds the screens read from the state (the rest come with a task's review). */
+/** Chat messages the state carries per thread; older ones are counted in the chat screen. */
+const CHAT_PER_THREAD = 150;
 const LEAN_EVENTS = new Set(["pr_closed", "pr_merged", "pr_new_commits"]);
 
 type PaseoApi = PluginHandlerContext["paseo"];
@@ -147,7 +149,10 @@ export default function contribute(server: PluginServerContext) {
         slices: store.all("SELECT * FROM slices ORDER BY feature_id, n"),
         questions: store.all("SELECT * FROM questions WHERE status IN ('live','waiting') ORDER BY id"),
         verifications: store.all("SELECT * FROM verifications WHERE id IN (SELECT MAX(id) FROM verifications GROUP BY feature_id, COALESCE(slice_id, 0)) ORDER BY id DESC"),
-        chat: store.all("SELECT * FROM (SELECT * FROM chat ORDER BY id DESC LIMIT 300) ORDER BY id"),
+        // The newest messages of every thread, not of all threads together: a busy thread (Updates) must
+        // not push the others out of the picker or cut their history (BUGS UI3).
+        chat: store.all(`SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY project_id, thread ORDER BY id DESC) AS nth FROM chat) WHERE nth<=${CHAT_PER_THREAD} ORDER BY id`),
+        chat_per_thread: CHAT_PER_THREAD,
         cards: store.all("SELECT * FROM cards ORDER BY id DESC LIMIT 100"),
         pm_threads: (() => {
           const waiting = foundry.pm.waitingThreads();
@@ -160,13 +165,18 @@ export default function contribute(server: PluginServerContext) {
         events: store.events({ limit: 200 }),
         onboarding: install.status(),
         autostart_paused: foundry.tasks.autostartPaused(),
+        halted: foundry.halted,
         dev: devMode(),
         safe_mode: null,
       };
       if (input?.lean) {
         // The screens read a task's runs and events from its review; from the state they only need PR events.
         delete state.runs;
-        state.events = (state.events as { kind: string }[]).filter((e) => LEAN_EVENTS.has(e.kind));
+        // The newest PR event of each feature and task, however many other events came after (BUGS UI10).
+        const kinds = [...LEAN_EVENTS].map((k) => `'${k}'`).join(",");
+        state.events = store.all(
+          `SELECT * FROM events WHERE id IN (SELECT MAX(id) FROM events WHERE kind IN (${kinds}) GROUP BY COALESCE(feature_id, 0), COALESCE(issue_key, '')) ORDER BY id`,
+        );
       }
       const etag = createHash("sha1").update(JSON.stringify(state)).digest("base64url").slice(0, 16);
       return input?.etag === etag ? { unchanged: true, etag } : { ...state, etag };
@@ -394,6 +404,8 @@ export default function contribute(server: PluginServerContext) {
         }
         case "autostart.resume":
           return foundry.tasks.resumeAutostart("you");
+        case "foundry.resume":
+          return foundry.resume("you");
         case "project.loops":
           return foundry.tasks.loops(Number(args.id ?? store.projectByKey(String(args.project))?.id));
         case "project.set_default_loop":

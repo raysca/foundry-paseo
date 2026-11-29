@@ -7,7 +7,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { actionRpc } from "../shared/rpc";
 import { View } from "react-native";
-import { when, Badge, Btn, Card, Choice, Field, go, Page, parseJson, Row, SCREEN, T, Themed, useAct, useColors, useFoundry, type State } from "./kit";
+import { when, Badge, Btn, Card, Choice, Field, go, Page, parseJson, Row, SCREEN, T, Themed, useAct, useColors, useFoundry, usable, type State } from "./kit";
 
 export function ChatScreen(props: PluginScreenProps) {
   return (
@@ -32,18 +32,21 @@ function Chat({ projectKey, feature, issue, initialThread }: { projectKey?: stri
   // Reading a thread marks it read, again whenever a message arrives while it is open (BUGS UX13).
   const action = useRpc(actionRpc);
   const qc = useQueryClient();
-  const seenProject = q.data ? (q.data.projects.find((x) => x.key === projectKey) ?? q.data.projects[0]) : undefined;
-  const lastId = seenProject ? Math.max(0, ...q.data!.chat.filter((m) => m.project_id === seenProject.id && m.thread === thread).map((m) => m.id)) : 0;
+  const { s: ready, blocked } = usable(q);
+  const seenProject = ready ? (ready.projects.find((x) => x.key === projectKey) ?? ready.projects[0]) : undefined;
+  const lastId = seenProject ? Math.max(0, ...(ready!.chat ?? []).filter((m) => m.project_id === seenProject.id && m.thread === thread).map((m) => m.id)) : 0;
   useEffect(() => {
     if (!seenProject) return;
     void (action({ action: "chat.mark_read", args: { project: seenProject.key, thread } }) as Promise<unknown>).then(() => qc.invalidateQueries({ queryKey: ["foundry-attention"] }));
   }, [seenProject?.key, thread, lastId]);
-  if (!q.data) return <Loading />;
-  const s = q.data;
+  if (!ready) return blocked ?? <Loading />;
+  const s = ready;
   const p = s.projects.find((x) => x.key === projectKey) ?? s.projects[0];
   if (!p) return <Page><T>Add a project first.</T></Page>;
-  const threads = Array.from(new Set(["main", UPDATES, ...s.chat.filter((m) => m.project_id === p.id).map((m) => m.thread), thread]));
+  // Threads from pm_threads too: a thread is listed even when none of its messages are in the state (BUGS UI3).
+  const threads = Array.from(new Set(["main", UPDATES, ...((s as any).pm_threads ?? []).filter((t: any) => t.project_id === p.id).map((t: any) => t.thread), ...s.chat.filter((m) => m.project_id === p.id).map((m) => m.thread), thread]));
   const msgs = s.chat.filter((m) => m.project_id === p.id && m.thread === thread);
+  const capped = msgs.length >= ((s as any).chat_per_thread ?? Infinity);
   const pt = (s as any).pm_threads?.find((t: any) => t.project_id === p.id && t.thread === thread);
   const busy = !!pt?.busy;
   // The last message is Foundry's note that the PM didn't answer: offer to send the question again.
@@ -73,6 +76,7 @@ function Chat({ projectKey, feature, issue, initialThread }: { projectKey?: stri
       </Row>
       {threadError ? <T size={12} style={{ color: c.statusDanger }}>{threadError}</T> : null}
       {thread === UPDATES ? <T muted size={13}>Foundry posts failed and flagged tasks here, and the project manager proposes what to do.</T> : null}
+      {capped ? <T muted size={12}>Showing the newest {msgs.length} messages of this thread.</T> : null}
       {msgs.length ? msgs.map((m) => <Message key={m.id} m={m} s={s} />) : <T muted>No messages in this thread yet.</T>}
       {busy ? (
         pt?.waiting_permission ? (

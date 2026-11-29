@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { KIND_LABEL, LoopCanvas, type Step } from "./canvas";
-import { Badge, Btn, Card, Choice, DiffLines, Field, go, Row, SCREEN, Section, T, useAct, useColors, useFoundry } from "./kit";
+import { Badge, Btn, Card, Choice, ConfirmBtn, DiffLines, Field, go, Row, SCREEN, Section, T, useAct, useColors, useFoundry } from "./kit";
 import { useBaseWrite, useLoopQuery } from "./loops";
 
 /** Step kinds the palette adds, with their starting fields. */
@@ -56,20 +56,33 @@ export function Editor({ projectKey, name, baseVersionId, initialYaml, initialSt
   const pending = useRef<{ steps?: Step[]; yaml?: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const save = async () => {
+  // A refused save keeps the change queued and says why, with Retry; it is not sent twice (BUGS UI8).
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const live = useRef(true);
+  /** Saves what is queued; false when the save was refused (the change stays queued). */
+  const save = async (): Promise<boolean> => {
     const what = pending.current;
     pending.current = null;
-    if (!what) return;
-    setState("saving");
+    if (!what) return true;
+    if (live.current) setState("saving");
     const args = { project: projectKey, name, base_version_id: baseRef.current, ...(what.steps ? { steps: what.steps.map(clean) } : { yaml: what.yaml }) };
     const r = await act.attempt("loop.draft_save", args);
-    if (r.error) return void (setState("unsaved"), act.run("loop.draft_save", args));
+    if (!live.current) return !r.error;
+    if (r.error) {
+      pending.current ??= what;
+      setState("unsaved");
+      setSaveError(`${r.error.code}: ${r.error.message}`);
+      return false;
+    }
+    setSaveError(null);
     const res = r.result as Saved;
     setSaved(res);
     setState(pending.current ? "unsaved" : "saved");
     // Each view follows the other: the steps as YAML, or the YAML's steps when it parses.
     if (what.steps) setYaml(res.yaml);
     else if (res.steps) setSteps(res.steps);
+    return true;
   };
   const queue = (what: { steps?: Step[]; yaml?: string }) => {
     pending.current = what;
@@ -82,9 +95,19 @@ export function Editor({ projectKey, name, baseVersionId, initialYaml, initialSt
     pending.current = { yaml: initialYaml };
     void save();
     return () => {
+      // Leaving the editor (or the screen) saves a change still waiting for its timer.
       if (timer.current) clearTimeout(timer.current);
+      live.current = false;
+      if (pending.current) void save();
     };
   }, []);
+
+  /** Close once everything is saved; a change that can't be saved is only dropped when you say so. */
+  const close = async () => {
+    if (timer.current) clearTimeout(timer.current);
+    if (await save()) onClose();
+    else setConfirmClose(true);
+  };
 
   const edit = (next: Step[], sel: number | null = selected) => {
     setSteps(next);
@@ -126,9 +149,26 @@ export function Editor({ projectKey, name, baseVersionId, initialYaml, initialSt
           {saved && saved.errors.length ? <Badge label={`${saved.errors.length} problem${saved.errors.length === 1 ? "" : "s"}`} tone="danger" /> : saved ? <Badge label="valid" tone="success" /> : null}
           <View style={{ flex: 1 }} />
           <Btn label="Publish" kind="primary" disabled={!valid || state !== "saved"} onPress={() => setPublishing(true)} />
-          <Btn label="Discard draft" kind="danger" onPress={async () => { if (await act.run("loop.draft_discard", { project: projectKey, name })) (base ? onClose() : go(SCREEN.loops, { project: projectKey })); }} />
-          <Btn label="Close editor" onPress={onClose} />
+          <ConfirmBtn
+            label="Discard draft"
+            question={base ? `Discard every unpublished change to ${name}? The published version stays.` : `Discard ${name}? It was never published, so the whole loop goes.`}
+            confirmLabel="Yes, discard"
+            onConfirm={async () => {
+              if (await act.run("loop.draft_discard", { project: projectKey, name })) (base ? onClose() : go(SCREEN.loops, { project: projectKey }));
+            }}
+          />
+          <Btn label="Close editor" disabled={state === "saving"} onPress={() => void close()} />
         </Row>
+        {saveError ? (
+          <Card tone="danger">
+            <T size={13}>Your last change wasn't saved: {saveError}</T>
+            <Row wrap>
+              <Btn label="Retry save" onPress={() => void save()} />
+              {confirmClose ? <Btn label="Close and lose it" kind="danger" onPress={onClose} /> : null}
+              {confirmClose ? <Btn label="Keep editing" onPress={() => setConfirmClose(false)} /> : null}
+            </Row>
+          </Card>
+        ) : null}
         {saved?.located.filter((e) => e.step === null).map((e) => <T key={e.message} size={12}>⚠ {e.message}</T>)}
       </Card>
       {publishing ? <Publish projectKey={projectKey} name={name} base={base} pinnedElsewhere={pinnedElsewhere} onRebase={(id) => (setBase(id), queue({ steps }))} onDone={() => setPublishing(false)} onPublished={onClose} /> : null}
@@ -183,7 +223,7 @@ function StepItem({ s, i, last, selected, errors, onSelect, onUp, onDown, onRemo
         {!selected ? <Btn label="Edit" onPress={onSelect} /> : null}
         <Btn label="↑" disabled={i === 0} onPress={onUp} />
         <Btn label="↓" disabled={last} onPress={onDown} />
-        <Btn label="Remove" kind="danger" onPress={onRemove} />
+        <ConfirmBtn label="Remove" question="Remove this step from the draft?" confirmLabel="Yes, remove it" onConfirm={onRemove} />
       </Row>
     </View>
   );

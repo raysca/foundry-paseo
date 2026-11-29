@@ -10,7 +10,7 @@ import { ScrollView, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { KIND_LABEL, LoopCanvas, stepSummary, type Step } from "./canvas";
 import { Editor } from "./editor";
-import { plural, when, Badge, Btn, Card, Choice, DiffLines, Empty, Failed, Field, go, Page, Row, SCREEN, Section, T, Themed, useAct, useFoundry, type ActError } from "./kit";
+import { plural, when, Badge, Btn, Card, Choice, DiffLines, Empty, Failed, Field, go, Page, Row, SCREEN, Section, T, Themed, useAct, useFoundry, usable, type ActError } from "./kit";
 
 export function LoopsScreen(props: PluginScreenProps) {
   return (
@@ -84,11 +84,12 @@ interface LoopRow {
 
 // ---------- the library ----------
 function Library({ projectKey }: { projectKey: string }) {
-  const s = useFoundry().data;
+  const { s, blocked } = usable(useFoundry());
   const project = s?.projects.find((p) => p.key === projectKey);
   const list = useLoopQuery<{ default: string; loops: LoopRow[]; new: { name: string; status: string; updated_at: string; pr: any }[] }>("loop.list", { project: projectKey }, !!project);
   const [filter, setFilter] = useState<"active" | "archived" | "invalid">("active");
   const [adding, setAdding] = useState(false);
+  if (!s && blocked) return blocked;
   if (!project) return <Page><T>{s ? `No Foundry project ${projectKey}.` : "Loading…"}</T></Page>;
   const loops = list.data?.loops ?? [];
   const shown = loops.filter((l) => (filter === "invalid" ? l.invalid : filter === "archived" ? l.archived : !l.archived && !l.invalid));
@@ -299,7 +300,7 @@ interface VersionInfo {
 }
 
 export function LoopPage({ projectKey, name, startEditing }: { projectKey: string; name: string; startEditing?: boolean }) {
-  const s = useFoundry().data;
+  const { s, blocked } = usable(useFoundry());
   const [editing, setEditing] = useState(!!startEditing);
   const project = s?.projects.find((p) => p.key === projectKey);
   const [versionId, setVersionId] = useState<number | undefined>(undefined);
@@ -307,6 +308,7 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
   const history = useLoopQuery<{ versions: VersionInfo[] }>("loop.history", { project: projectKey, name }, !!project && !!got.data?.version);
   const [selected, setSelected] = useState<number | null>(0);
   const [tab, setTab] = useState<"steps" | "yaml">("steps");
+  if (!s && blocked) return blocked;
   if (!project) return <Page><T>{s ? `No Foundry project ${projectKey}.` : "Loading…"}</T></Page>;
   const crumbs = [
     { label: "Foundry", onPress: () => go(SCREEN.home) },
@@ -372,6 +374,11 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
           viewing={v?.id ?? null}
           onView={(id) => setVersionId(id === g.latest_id ? undefined : id)}
         />
+      ) : history.error ? (
+        // Loading and failure are shown like the rest of the loop screens (BUGS UI11).
+        <Failed error={history.error} what="this loop's history" onRetry={() => void history.refetch()} />
+      ) : got.data?.version ? (
+        <T muted size={12}>Loading the history…</T>
       ) : null}
     </Page>
   );
@@ -434,7 +441,15 @@ function History({ projectKey, name, versions, viewing, onView }: { projectKey: 
             {v.id !== viewing ? <Btn label="View" onPress={() => onView(v.id)} /> : null}
             {prev(v.id) ? <Btn label={diffOf === v.id ? "Hide changes" : `Changes from v${prev(v.id)!.n}`} onPress={() => setDiffOf(diffOf === v.id ? null : v.id)} /> : null}
           </Row>
-          {diffOf === v.id && diff.data ? diff.data.diff ? <DiffLines diff={diff.data.diff} /> : <T muted size={12}>No change to the steps.</T> : null}
+          {diffOf === v.id ? (
+            diff.data ? (
+              diff.data.diff ? <DiffLines diff={diff.data.diff} /> : <T muted size={12}>No change to the steps.</T>
+            ) : diff.error ? (
+              <Failed error={diff.error} what={`the changes from v${prev(v.id)?.n ?? ""}`} onRetry={() => void diff.refetch()} />
+            ) : (
+              <T muted size={12}>Loading the changes…</T>
+            )
+          ) : null}
         </Card>
       ))}
     </Section>
