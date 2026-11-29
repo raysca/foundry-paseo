@@ -5,7 +5,7 @@ import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
 import { Loading } from "@getpaseo/plugin/client/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { AppState, Image, Pressable, View } from "react-native";
+import { AppState, Image, Pressable, Text, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { LoopCanvas } from "./canvas";
 import { PmTarget, Screen, useOpenPm } from "./pm";
@@ -74,7 +74,9 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
         </View>
         <PmTarget project={p.key} issue={i.key} />
       </View>
-      {/* What waits on you first, then the change; how the loop ran is one folded line beside it. */}
+      {/* How the loop runs, open: its steps, where the attempt is, the builder and reviewer one tap away. */}
+      <LoopRow issue={i} attempt={a} versions={s.loop_versions ?? []} events={r?.events ?? []} runs={r?.runs ?? []} openAgent={openAgent} />
+      {/* What waits on you first, then the change. */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
         <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 460, minWidth: 0, gap: 16 }}>
           <Questions questions={waiting} />
@@ -95,7 +97,6 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
         </View>
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 0, gap: 16 }}>
           <Next issue={i} attempt={a} running={running} />
-          <LoopRow issue={i} attempt={a} versions={s.loop_versions ?? []} events={r?.events ?? []} runs={r?.runs ?? []} openAgent={openAgent} />
           {r && i.status !== "In_Review" && a ? <FollowUps issueKey={i.key} queued={r.followups ?? []} status={i.status} /> : null}
         </View>
       </View>
@@ -317,10 +318,9 @@ const ENDED: Record<string, string> = { passed: "all steps passed", completed: "
 function LoopRow({ issue, attempt, versions, events, runs, openAgent }: { issue: any; attempt: any; versions: any[]; events: any[]; runs: any[]; openAgent?: (agentId: string) => void }) {
   const frozen = attempt ? parseJson<any>(attempt.loop, null) : null;
   const idle = ["Backlog", "Ready", "Failed", "Blocked"].includes(issue.status);
-  const failed = ["Failed", "Blocked"].includes(issue.status) || runs.some((x) => x.status === "failed");
-  const [open, setOpen] = useState<boolean | null>(null);
+  const c = useColors();
+  const [replay, setReplay] = useState(false);
   const [picking, setPicking] = useState(false);
-  const shown = open ?? failed;
   const act = useAct();
   const v = (id: number | null) => versions.find((x) => x.id === id);
   const ran = v(attempt?.loop_version_id ?? null);
@@ -337,13 +337,17 @@ function LoopRow({ issue, attempt, versions, events, runs, openAgent }: { issue:
   const where = !attempt ? "not run yet" : attempt.ended_at ? (ENDED[attempt.outcome] ?? "ended") : `on ${attempt.step}`;
   return (
     <Card style={{ padding: 14, gap: 10 }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: shown }} disabled={!attempt} onPress={() => setOpen(!shown)} style={{ minHeight: 28, justifyContent: "center" }}>
-        <T size={13}>
-          {attempt ? (shown ? "▾ " : "▸ ") : ""}
-          <T bold size={13}>{name}</T>
-          {ran && ran.n > 1 ? ` v${ran.n}` : ""} loop{attempt ? ` · attempt ${attempt.n}` : ""} · {where}
-        </T>
-      </Pressable>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4 }}>
+        <Text accessibilityRole="header" style={{ flexGrow: 1, color: c.foregroundMuted, fontSize: 11, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase" }}>
+          {name} loop{ran && ran.n > 1 ? ` · v${ran.n}` : ""}
+        </Text>
+        <Row wrap gap={10}>
+          <T muted size={12}>{attempt ? `Attempt ${attempt.n} · ${where}` : "Not run yet"}</T>
+          {openAgent && attempt?.builder_agent_id ? <Link label="Open the builder" onPress={() => openAgent(attempt.builder_agent_id)} /> : null}
+          {openAgent && attempt?.reviewer_agent_id ? <Link label="Open the reviewer" onPress={() => openAgent(attempt.reviewer_agent_id)} /> : null}
+          {attempt ? <Link label={replay ? "Hide replay" : "Replay"} onPress={() => setReplay(!replay)} /> : null}
+        </Row>
+      </View>
       {(attempt && pinned && pinned.id !== ran?.id) || (latest && pinned && latest.id !== pinned.id) ? (
         <T muted size={12}>
           {attempt && pinned && pinned.id !== ran?.id ? `Next attempt: ${pinned.name} v${pinned.n}. ` : ""}
@@ -359,21 +363,25 @@ function LoopRow({ issue, attempt, versions, events, runs, openAgent }: { issue:
           </Row>
         )
       ) : null}
-      {shown && attempt ? (
+      {attempt ? (
         <View style={{ gap: 10 }}>
-          {openAgent && (attempt.builder_agent_id || attempt.reviewer_agent_id) ? (
-            <Row wrap>
-              {attempt.builder_agent_id ? <Btn label="Open the builder" onPress={() => openAgent(attempt.builder_agent_id)} /> : null}
-              {attempt.reviewer_agent_id ? <Btn label="Open the reviewer" onPress={() => openAgent(attempt.reviewer_agent_id)} /> : null}
-            </Row>
-          ) : null}
           {steps.length ? <LoopCanvas steps={steps} progress={{ index: attempt.step_index, ended: !!attempt.ended_at, outcome: attempt.outcome }} counts={counts} /> : null}
-          <Replay attempt={attempt} runs={runs} events={events} />
+          {replay ? <Replay attempt={attempt} runs={runs} events={events} /> : null}
           <Runs runs={runs.filter((x) => x.detail?.screenshots?.length)} />
           <T muted size={11} mono>{attempt.branch}{attempt.head_sha ? ` · ${short(attempt.head_sha)}` : ""}</T>
         </View>
       ) : null}
     </Card>
+  );
+}
+
+/** A text button in the accent colour, for the loop card's header. */
+function Link({ label, onPress }: { label: string; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8}>
+      <Text style={{ color: c.accent, fontSize: 12 }}>{label}</Text>
+    </Pressable>
   );
 }
 
