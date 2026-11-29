@@ -9,7 +9,7 @@ import { AppState, Image, Pressable, Text, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { LoopCanvas } from "./canvas";
 import { PmTarget, Screen, useOpenPm } from "./pm";
-import { useColors, epoch, when, type Answer, AnswerInput, answerText, Failed, queryError, Badge, Btn, Card, Choice, Field, go, LoopPick, SupervisionBadges, Page, parseJson, Row, SCREEN, Section, short, STATUS_TONE, T, useAct, useFoundry, usable, DiffLines } from "./kit";
+import { useColors, epoch, when, type Answer, AnswerInput, answerText, Failed, queryError, Badge, Btn, Card, Choice, Field, go, LoopPick, SupervisionBadges, Page, parseJson, Row, SCREEN, Section, short, STATUS_TONE, T, plural, useAct, useFoundry, usable, DiffLines } from "./kit";
 
 export function IssueScreen(props: PluginScreenProps) {
   return (
@@ -295,15 +295,72 @@ function Shot({ runId, file }: { runId: number; file: string }) {
   );
 }
 
-function Diff({ stat, diff, fork, head }: { stat: string; diff: string; fork?: { sha: string; against: string } | null; head?: string | null }) {
+/** One file of a unified diff: its path, lines added and removed, and its text. */
+function splitDiff(diff: string) {
+  return diff
+    .split(/^(?=diff --git )/m)
+    .filter((x) => x.startsWith("diff --git "))
+    .map((text) => {
+      const lines = text.split("\n");
+      const path = lines[0]!.match(/ b\/(.+)$/)?.[1] ?? lines[0]!.slice(11);
+      const added = lines.filter((l) => l.startsWith("+") && !l.startsWith("+++")).length;
+      const removed = lines.filter((l) => l.startsWith("-") && !l.startsWith("---")).length;
+      // The hunks only: the path is in the header and the index and ---/+++ lines repeat it.
+      const body = lines.slice(lines.findIndex((l) => l.startsWith("@@")) >= 0 ? lines.findIndex((l) => l.startsWith("@@")) : 1).join("\n").trimEnd();
+      return { path, added, removed, body };
+    });
+}
+
+/**
+ * The change against the feature branch (or base), one collapsible file at a time, as the design
+ * draws it; the whole card folds too. Files start open unless there are many.
+ */
+function Diff({ diff, fork, head }: { stat: string; diff: string; fork?: { sha: string; against: string } | null; head?: string | null }) {
+  const c = useColors();
+  const files = splitDiff(diff);
+  const [open, setOpen] = useState(true);
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const many = files.length > 5;
   if (!diff) return <Card><T bold size={15}>Changes</T><T muted>No changes against {fork?.against ?? "the feature branch"} yet.</T></Card>;
+  const added = files.reduce((n, x) => n + x.added, 0);
+  const removed = files.reduce((n, x) => n + x.removed, 0);
+  const isClosed = (path: string) => closed[path] ?? many;
+  const allClosed = files.every((x) => isClosed(x.path));
   return (
-    <Card style={{ gap: 8 }}>
-      <T bold size={15}>Changes against {fork?.against ?? "the feature branch"}</T>
-      {/* Which commits the diff is between, so you know what you're accepting (BUGS UX10). */}
-      {fork ? <T mono size={12} muted>{short(fork.sha)} (where it forked from {fork.against}) → {short(head ?? "")}</T> : null}
-      <T mono size={12} muted>{stat}</T>
-      <DiffLines diff={diff} />
+    <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, padding: 12, paddingHorizontal: 16 }}>
+        <T bold size={15} style={{ flexGrow: 1 }}>{open ? "▾" : "▸"} Changes against {fork?.against ?? "the feature branch"}</T>
+        <T mono muted size={12}>{plural(files.length, "file")}</T>
+        <T mono size={12} style={{ color: c.statusSuccess }}>+{added}</T>
+        <T mono size={12} style={{ color: c.statusDanger }}>−{removed}</T>
+      </Pressable>
+      {open ? (
+        <View>
+          {/* Which commits the diff is between, so you know what you're accepting (BUGS UX10). */}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingBottom: 10 }}>
+            {fork ? <T mono size={12} muted style={{ flexGrow: 1 }}>{short(fork.sha)} (where it forked from {fork.against}) → {short(head ?? "")}</T> : null}
+            {files.length > 1 ? (
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setClosed(Object.fromEntries(files.map((x) => [x.path, !allClosed])))}>
+                <T size={12} style={{ color: c.accent }}>{allClosed ? "Expand all" : "Collapse all"}</T>
+              </Pressable>
+            ) : null}
+          </View>
+          {files.map((x) => {
+            const shut = isClosed(x.path);
+            return (
+              <View key={x.path} style={{ borderTopWidth: 1, borderColor: c.border }}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`${x.path}, ${shut ? "show" : "hide"} changes`} accessibilityState={{ expanded: !shut }} onPress={() => setClosed({ ...closed, [x.path]: !shut })} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, paddingHorizontal: 16, backgroundColor: c.surface2 }}>
+                  <T muted size={12}>{shut ? "▸" : "▾"}</T>
+                  <T mono size={12} style={{ flex: 1 }}>{x.path}</T>
+                  {x.added ? <T mono size={12} style={{ color: c.statusSuccess }}>+{x.added}</T> : null}
+                  {x.removed ? <T mono size={12} style={{ color: c.statusDanger }}>−{x.removed}</T> : null}
+                </Pressable>
+                {shut ? null : <View style={{ padding: 8 }}><DiffLines diff={x.body} max={1500} /></View>}
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
     </Card>
   );
 }
