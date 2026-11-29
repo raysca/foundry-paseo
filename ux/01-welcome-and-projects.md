@@ -58,14 +58,14 @@ States:
 
 Layout:
 
-1. Breadcrumb "Foundry", heading **Projects** and the muted line "Your Paseo projects. Pick one to plan and
-   build features in it."
+1. Breadcrumb "Foundry" and heading **Projects**.
 2. **What's new** card after an update (release notes as bullets, gates with **Got it**, **Dismiss**).
 3. **Setup needs attention** card if the setup check finds problems (see [02](02-project-home.md#setup-needs-attention)).
 4. **Using Foundry**: cards for projects Foundry already works in.
-5. **Not used yet**: the other Paseo git projects.
+5. The other Paseo git projects: folded under **▸ Other Paseo projects (n)** once any project uses
+   Foundry, or shown open as **Not used yet** before that.
 6. **Other Foundry projects**: Foundry projects whose repo is no longer a Paseo project, so they stay
-   reachable. Each card shows the name, key badge and "<path> (not a Paseo project)".
+   reachable. Each card shows the name, key badge and "Not a Paseo project any more".
 
 Cards are at least 300 px wide and wrap into a grid (one column on a phone).
 
@@ -73,8 +73,8 @@ Cards are at least 300 px wide and wrap into a grid (one column on a phone).
 
 | Variant | Content | Tap |
 |---------|---------|-----|
-| Using Foundry | Name, key badge (e.g. `WEB`), "N waiting on you" badge when relevant, repo path (mono, muted), "2 in progress · 1 pending · 4 done" | Opens [Project home](02-project-home.md) |
-| Not used yet | Name, path, **Start using Foundry here** | Opens the adopt confirmation in the card |
+| Using Foundry | Name, key badge (e.g. `WEB`), "N waiting on you" badge when relevant, "2 in progress · 1 pending · 4 done" | Opens [Project home](02-project-home.md) |
+| Not used yet | Name, **Start using Foundry here** | Opens the adopt confirmation in the card |
 | Adopt confirmation | Two short paragraphs: agents work in their own workspaces and branches, your checkout is untouched; nothing is pushed until you ship (PR or local merge). **Yes, start here** (primary) and **Cancel** | Yes → creates the project and opens its home |
 
 Empty: if Paseo has no git projects, a card "Paseo has no git projects yet. Add one with "Add project"

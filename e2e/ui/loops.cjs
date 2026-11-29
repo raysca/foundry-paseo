@@ -21,7 +21,8 @@ require("fs").mkdirSync(OUT, { recursive: true });
     await p.getByText("Foundry", { exact: true }).first().click();
     await p.waitForTimeout(2000);
     await p.getByText("Shout", { exact: false }).locator("visible=true").first().click();
-    await press("Loops");
+    await press("Project settings");
+    await press("Manage loops");
     await see("built-in, read only");
     // Project loops come first: "careful" is the only one.
     await p.getByRole("button", { name: "Open", exact: true }).locator("visible=true").first().click();

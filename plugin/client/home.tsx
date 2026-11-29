@@ -28,13 +28,12 @@ const BUCKETS = [
 ] as const;
 
 type Bucket = (typeof BUCKETS)[number][0];
-type Form = "feature" | "quick" | null;
+// A form or the project's settings takes the page to itself: nothing else on it helps write a feature.
+type Form = "feature" | "quick" | "settings" | null;
 
 function Home({ projectKey }: { projectKey?: string }) {
   const q = useFoundry();
   const [bucket, setBucket] = useState<Bucket | null>(null);
-  const [status, setStatus] = useState<"active" | "paused" | "cancelled" | "all">("active");
-  const [changedOnly, setChangedOnly] = useState(false);
   const [form, setForm] = useState<Form>(null);
   const [showOther, setShowOther] = useState(false);
   if (!q.data) return q.error ? <Page><T>Foundry isn't reachable: {String(q.error)}</T></Page> : <Loading />;
@@ -45,23 +44,35 @@ function Home({ projectKey }: { projectKey?: string }) {
   if (!project) return <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }]}><T>No Foundry project {projectKey}.</T></Page>;
   const rows = (s.overview.rows as any[]).filter((r) => r.project_id === project.id);
   const empty = !rows.length && !(s.issues as any[]).some((i) => i.project_id === project.id);
-  const live = rows.filter((r) => (status === "all" ? true : r.status === status) && (!changedOnly || r.spec_changed));
+  const live = rows.filter((r) => r.status === "active");
   const count = (b: Bucket) => live.filter((r) => r.bucket === b).length;
   // The stage you asked for, else the first one with something in it.
   const tab: Bucket = bucket ?? (["in_progress", "pending", "completed"] as const).find((b) => count(b)) ?? "in_progress";
   const list = live.filter((r) => r.bucket === tab);
-  const other = status === "active" && !changedOnly ? rows.filter((r) => r.status !== "active") : [];
+  const other = rows.filter((r) => r.status !== "active");
   const cards = s.cards.filter((c: any) => c.project_id === project.id && c.status === "proposed").length;
+  const crumbs = [{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: project.name }];
+  const close = () => setForm(null);
+  if (form)
+    return (
+      <Page crumbs={crumbs}>
+        <T bold size={24}>{project.name}</T>
+        {form === "feature" ? <NewFeature projectKey={project.key} onClose={close} /> : null}
+        {form === "quick" ? <NewQuickTask project={project} onClose={close} /> : null}
+        {form === "settings" ? <ProjectSettings project={project} onClose={close} /> : null}
+      </Page>
+    );
   return (
-    <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: project.name }]}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}>
-        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260, gap: 4 }}>
+    <Page crumbs={crumbs}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 200, flexDirection: "row", alignItems: "center", gap: 12 }}>
           <T bold size={24}>{project.name}</T>
-          <T muted size={12} mono>{project.key} · {project.repo} · base {project.base_ref}</T>
+          <Pressable accessibilityRole="button" onPress={() => setForm("settings")} hitSlop={8} style={{ minHeight: 32, justifyContent: "center" }}>
+            <T muted size={13}>Project settings</T>
+          </Pressable>
         </View>
         <Row wrap>
           <Btn label={cards ? `Project manager · ${plural(cards, "card")}` : "Project manager"} onPress={() => go(SCREEN.chat, { project: project.key })} />
-          <Btn label="Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />
           {!empty ? <Btn label="New quick task" onPress={() => setForm("quick")} /> : null}
           {!empty ? <Btn label="New feature" kind="primary" onPress={() => setForm("feature")} /> : null}
         </Row>
@@ -73,20 +84,14 @@ function Home({ projectKey }: { projectKey?: string }) {
       <BadLoops project={project} />
       <NoChecks project={project} />
       <WhatsNew ob={s.onboarding} />
-      {form === "feature" ? <NewFeature projectKey={project.key} onClose={() => setForm(null)} /> : null}
-      {form === "quick" ? <NewQuickTask project={project} onClose={() => setForm(null)} /> : null}
       {empty ? (
-        form ? null : <StartHere project={project} onNew={setForm} />
+        <StartHere onNew={setForm} />
       ) : (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
           <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 460, minWidth: 0, gap: 24 }}>
             <Waiting s={s} project={project} rows={rows} />
             <Section title="Features">
-              <Row wrap>
-                <Choice value={tab} onChange={setBucket} options={BUCKETS.map(([b, name]) => ({ value: b, label: `${name} ${count(b)}` }))} />
-                <Check label="Spec changed only" on={changedOnly} onChange={setChangedOnly} />
-                <Pick label="Status" value={status} onChange={setStatus} options={[{ value: "active", label: "Active" }, { value: "paused", label: "Paused" }, { value: "cancelled", label: "Cancelled" }, { value: "all", label: "Any status" }]} />
-              </Row>
+              <Choice value={tab} onChange={setBucket} options={BUCKETS.map(([b, name]) => ({ value: b, label: `${name} ${count(b)}` }))} />
               {list.length ? list.map((r) => <FeatureCard key={r.id} r={r} />) : <Empty text={tab === "completed" ? "Nothing shipped yet." : "None."} />}
               {other.length ? (
                 <>
@@ -98,28 +103,15 @@ function Home({ projectKey }: { projectKey?: string }) {
               ) : null}
             </Section>
           </View>
-          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 0, gap: 24 }}>
-            <QuickTasks s={s} project={project} onNew={() => setForm("quick")} />
-            <ProjectSettings project={project} />
-          </View>
+          <QuickTasks s={s} project={project} />
         </View>
       )}
     </Page>
   );
 }
 
-/** A tick box: one on/off filter. */
-function Check({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => onChange(!on)} hitSlop={{ top: 4, bottom: 4 }} style={{ minHeight: 36, justifyContent: "center" }}>
-      <T size={13}>{on ? "☑" : "☐"} {label}</T>
-    </Pressable>
-  );
-}
-
-/** A project with nothing in it yet: what a feature and a quick task are, and how it ships. */
-function StartHere({ project, onNew }: { project: any; onNew: (f: Form) => void }) {
-  const [settings, setSettings] = useState(false);
+/** A project with nothing in it yet: what a feature and a quick task are. */
+function StartHere({ onNew }: { onNew: (f: Form) => void }) {
   return (
     <Card style={{ alignItems: "center", paddingVertical: 32, gap: 10 }}>
       <T bold size={18}>Nothing is being built here yet</T>
@@ -130,17 +122,6 @@ function StartHere({ project, onNew }: { project: any; onNew: (f: Form) => void 
         <Btn label="New quick task" onPress={() => onNew("quick")} />
         <Btn label="New feature" kind="primary" onPress={() => onNew("feature")} />
       </Row>
-      <Row wrap>
-        <T muted size={12}>
-          Ships as {project.ship_mode === "pr" ? "a GitHub pull request" : `a local merge into ${project.base_ref}`} · default loop {project.default_loop ?? "backend"}
-        </T>
-        <Btn label={settings ? "Done" : "Change"} onPress={() => setSettings(!settings)} />
-      </Row>
-      {settings ? (
-        <View style={{ alignSelf: "stretch" }}>
-          <ProjectSettings project={project} />
-        </View>
-      ) : null}
     </Card>
   );
 }
@@ -168,9 +149,8 @@ function Waiting({ s, project, rows }: { s: any; project: any; rows: any[] }) {
     } else if (i.origin === "discovered" && i.status === "Backlog") {
       const waits = i.waits_on?.length ? ` It can start once ${i.waits_on.join(", ")} ${i.waits_on.length === 1 ? "is" : "are"} done.` : " Start it or drop it.";
       items.push(
-        <WaitRow key={i.key} k={i.key} title={i.title} badge="discovered" detail={`${i.found_in ? `Found in ${i.found_in}.` : "Found by an agent."}${waits}`}>
+        <WaitRow key={i.key} k={i.key} title={i.title} badge="discovered" onOpen={() => go(SCREEN.issue, { key: i.key })} detail={`${i.found_in ? `Found in ${i.found_in}.` : "Found by an agent."}${waits}`}>
           {!i.waits_on?.length ? <Btn label="Start it" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} /> : null}
-          <Btn label="Open" onPress={() => go(SCREEN.issue, { key: i.key })} />
           <ConfirmBtn label="Drop" kind="secondary" question={`Drop ${i.key}? It is cancelled and can't be started again.`} confirmLabel="Yes, drop it" disabled={act.pending} onConfirm={() => act.run("issue.cancel", { key: i.key })} />
         </WaitRow>,
       );
@@ -195,52 +175,52 @@ function Waiting({ s, project, rows }: { s: any; project: any; rows: any[] }) {
   );
 }
 
-function WaitRow({ k, title, detail, badge, children }: { k?: string; title: string; detail: string; badge?: string; children: React.ReactNode }) {
+function WaitRow({ k, title, detail, badge, onOpen, children }: { k?: string; title: string; detail: string; badge?: string; onOpen?: () => void; children: React.ReactNode }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, padding: 12, borderTopWidth: 1, borderColor: c.border, marginTop: -1 }}>
-      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 0, gap: 2 }}>
+      <Pressable accessibilityRole={onOpen ? "link" : undefined} disabled={!onOpen} onPress={onOpen} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 0, gap: 2 }}>
         <Row wrap>
           {k ? <T mono muted size={12}>{k}</T> : null}
           <T bold>{title}</T>
           {badge ? <Badge label={badge} tone="warning" /> : null}
         </Row>
         <T muted size={12}>{detail}</T>
-      </View>
+      </Pressable>
       <Row wrap>{children}</Row>
     </View>
   );
 }
 
 /** How this project ships a finished feature, and the loop its tasks run on by default. */
-function ProjectSettings({ project }: { project: any }) {
+function ProjectSettings({ project, onClose }: { project: any; onClose: () => void }) {
   const act = useAct();
-  const n = useLoops(project.id).data?.loops.length;
   return (
-    <Section title="Project settings">
-      <Card style={{ gap: 10 }}>
-        <View style={{ gap: 6 }}>
-          <T muted size={12}>Ship features by</T>
-          <Choice
-            value={project.ship_mode}
-            onChange={(mode) => void act.run("project.set_ship_mode", { id: project.id, mode })}
-            options={[
-              { value: "pr", label: "GitHub pull request" },
-              { value: "local_merge", label: `Local merge into ${project.base_ref}` },
-            ]}
-          />
-          {project.ship_mode === "pr" ? <T muted size={12}>Uses gh, when the repo has a remote.</T> : null}
-        </View>
-        <View style={{ gap: 6 }}>
-          <T muted size={12}>Default loop</T>
-          <Row wrap>
-            <T mono size={13}>{project.default_loop ?? "backend"}</T>
-            {n ? <T muted size={12}>of {plural(n, "loop")}</T> : null}
-            <Btn label="Manage" onPress={() => go(SCREEN.loops, { project: project.key })} />
-          </Row>
-        </View>
-      </Card>
-    </Section>
+    <FormCard title="Project settings" onClose={onClose} done="Done">
+      <View style={{ gap: 6 }}>
+        <Label text="Ship features by" />
+        <Choice
+          value={project.ship_mode}
+          onChange={(mode) => void act.run("project.set_ship_mode", { id: project.id, mode })}
+          options={[
+            { value: "pr", label: "GitHub pull request" },
+            { value: "local_merge", label: `Local merge into ${project.base_ref}` },
+          ]}
+        />
+        {project.ship_mode === "pr" ? <T muted size={12}>Uses gh, when the repo has a remote.</T> : null}
+      </View>
+      <View style={{ gap: 6 }}>
+        <Label text="Loop" />
+        <Row wrap>
+          <T size={13}>Tasks run <T mono size={13}>{project.default_loop ?? "backend"}</T> unless they pick another.</T>
+          <Btn label="Manage loops" onPress={() => go(SCREEN.loops, { project: project.key })} />
+        </Row>
+      </View>
+      <View style={{ gap: 6 }}>
+        <Label text="Repository" />
+        <T mono muted size={12}>{project.repo} · base {project.base_ref} · key {project.key}</T>
+      </View>
+    </FormCard>
   );
 }
 
@@ -304,21 +284,36 @@ function Setup({ setup }: { setup: any }) {
   );
 }
 
-/** A form opened from the header: title, what it does, a close button, then its fields. */
-function FormCard({ title, intro, onClose, children }: { title: string; intro: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
+/** A form opened from the header, alone on the page: title, a short line on what it does, then its fields. */
+function FormCard({ title, intro, onClose, done, children }: { title: string; intro?: string; onClose: () => void; done?: string; children: React.ReactNode }) {
   return (
-    <Card style={{ gap: 12, padding: 16 }}>
-      <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
-        <View style={{ flex: 1, gap: 4 }}>
-          <T bold size={17}>{title}</T>
-          <T muted size={13}>{intro}</T>
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={8} style={{ minWidth: 32, minHeight: 32, alignItems: "center", justifyContent: "center" }}>
-          <T muted size={18}>×</T>
-        </Pressable>
+    <Card style={{ gap: 14, padding: 16 }}>
+      <View style={{ gap: 4 }}>
+        <T bold size={17}>{title}</T>
+        {intro ? <T muted size={13}>{intro}</T> : null}
       </View>
       {children}
+      {done ? (
+        <Row>
+          <Btn label={done} onPress={onClose} />
+        </Row>
+      ) : null}
     </Card>
+  );
+}
+
+/** Choices with sensible defaults, folded to one line that says what they are. */
+function Options({ summary, children }: { summary: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ gap: 10 }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ minHeight: 32, justifyContent: "center" }}>
+        <T muted size={13}>
+          {open ? "▾" : "▸"} Options · {summary}
+        </T>
+      </Pressable>
+      {open ? children : null}
+    </View>
   );
 }
 
@@ -335,19 +330,19 @@ function NewFeature({ projectKey, onClose }: { projectKey: string; onClose: () =
   const [grill, setGrill] = useState<"none" | "light" | "normal">("light");
   const [flow, setFlow] = useState<"standard" | "quick">("standard");
   return (
-    <FormCard title="New feature" intro="The first line is the title. The project manager can ask you Clarify questions before it writes the spec." onClose={onClose}>
-      <View style={{ gap: 6 }}>
-        <Label text="Describe it" />
-        <Field value={idea} onChange={setIdea} placeholder={"Shout mode\nLet the CLI print its input in upper case."} multiline />
-      </View>
-      <View style={{ gap: 6 }}>
-        <Label text="Flow" />
-        <Choice value={flow} onChange={setFlow} options={[{ value: "standard", label: "Standard: approve the spec, plan and task list one by one" }, { value: "quick", label: "Quick: one approval for all three" }]} />
-      </View>
-      <View style={{ gap: 6 }}>
-        <Label text="Clarify questions" />
-        <Choice value={grill} onChange={setGrill} options={[{ value: "none", label: "None" }, { value: "light", label: "One round" }, ...(flow === "quick" ? [] : [{ value: "normal" as const, label: "Up to two rounds" }])]} />
-      </View>
+    <FormCard title="New feature" intro="The first line is the title." onClose={onClose}>
+      <Field value={idea} onChange={setIdea} placeholder={"Shout mode\nLet the CLI print its input in upper case."} multiline />
+      <Options summary={`${flow === "quick" ? "Quick" : "Standard"} flow · ${grill === "none" ? "no questions" : grill === "light" || flow === "quick" ? "one round of questions" : "up to two rounds of questions"}`}>
+        <View style={{ gap: 6 }}>
+          <Label text="Flow" />
+          <Choice value={flow} onChange={setFlow} options={[{ value: "standard", label: "Standard" }, { value: "quick", label: "Quick" }]} />
+          <T muted size={12}>{flow === "quick" ? "One approval for the spec, plan and task list together." : "You approve the spec, the plan and the task list one by one."}</T>
+        </View>
+        <View style={{ gap: 6 }}>
+          <Label text="Questions before the spec" />
+          <Choice value={grill} onChange={setGrill} options={[{ value: "none", label: "None" }, { value: "light", label: "One round" }, ...(flow === "quick" ? [] : [{ value: "normal" as const, label: "Up to two rounds" }])]} />
+        </View>
+      </Options>
       <Row wrap>
         <Btn label="Cancel" onPress={onClose} />
         <Btn
@@ -373,7 +368,7 @@ function NewQuickTask({ project, onClose }: { project: any; onClose: () => void 
   const [description, setDescription] = useState("");
   const [loop, setLoop] = useState<string | null>(null);
   return (
-    <FormCard title="New quick task" intro={`One task, no spec. It gets its own branch from ${project.base_ref} and ships on its own, ${project.ship_mode === "pr" ? "as a pull request" : `merged into ${project.base_ref}`}.`} onClose={onClose}>
+    <FormCard title="New quick task" intro={`One task, no spec. It ships on its own ${project.ship_mode === "pr" ? "as a pull request" : `into ${project.base_ref}`}.`} onClose={onClose}>
       <View style={{ gap: 6 }}>
         <Label text="Title" />
         <Field value={title} onChange={setTitle} placeholder="Fix the typo in --help" />
@@ -382,11 +377,9 @@ function NewQuickTask({ project, onClose }: { project: any; onClose: () => void 
         <Label text="Description" note="(optional)" />
         <Field value={description} onChange={setDescription} placeholder="What done looks like, files to look at, anything to avoid" multiline />
       </View>
-      <View style={{ gap: 6 }}>
-        <Label text="Loop" />
+      <Options summary={`loop ${loop ?? project.default_loop ?? "backend"}`}>
         <LoopPick projectId={project.id} value={loop} onChange={setLoop} />
-        <T muted size={12}>The steps the task runs through: build, checks, review.</T>
-      </View>
+      </Options>
       <Row wrap>
         <Btn label="Cancel" onPress={onClose} />
         <Btn
@@ -410,6 +403,7 @@ function Projects({ hostId }: { hostId: string }) {
   const groups = useProjects({ hosts: [hostId], where: (p) => p.kind === "git", orderBy: "displayName", groupBy: (p) => p.rootPath });
   const match = useRootMatch(groups.map((g) => g.key), q.data);
   const [created, setCreated] = useState<Created[] | null>(null);
+  const [showFresh, setShowFresh] = useState(false);
   if (!q.data) return q.error ? <Page><T>Foundry isn't reachable: {String(q.error)}</T></Page> : <Loading />;
   const s = q.data;
   if (s.deleted) return <DataDeleted home={s.deleted} />;
@@ -428,10 +422,7 @@ function Projects({ hostId }: { hostId: string }) {
   const fresh = cards(false);
   return (
     <Page crumbs={[{ label: "Foundry" }]}>
-      <View style={{ gap: 4 }}>
-        <T bold size={22}>Projects</T>
-        <T muted size={13}>Your Paseo projects. Pick one to plan and build features in it.</T>
-      </View>
+      <T bold size={22}>Projects</T>
       <WhatsNew ob={s.onboarding} />
       <Setup setup={s.setup} />
       {groups.length ? null : (
@@ -446,9 +437,18 @@ function Projects({ hostId }: { hostId: string }) {
         </Section>
       ) : null}
       {fresh.length ? (
-        <Section title="Not used yet">
-          <Grid>{fresh}</Grid>
-        </Section>
+        used.length ? (
+          <>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: showFresh }} onPress={() => setShowFresh(!showFresh)} style={{ minHeight: 36, justifyContent: "center" }}>
+              <T muted size={13}>{showFresh ? "▾" : "▸"} Other Paseo projects ({fresh.length})</T>
+            </Pressable>
+            {showFresh ? <Grid>{fresh}</Grid> : null}
+          </>
+        ) : (
+          <Section title="Not used yet">
+            <Grid>{fresh}</Grid>
+          </Section>
+        )
       ) : null}
       <Orphans s={s} hostId={hostId} />
     </Page>
@@ -767,14 +767,12 @@ function ProjectCard({ projectRef, f, s }: { projectRef: ProjectRef; f: any; s: 
           <Badge label={f.key} tone="info" />
           {st.waiting ? <Badge label={`${st.waiting} waiting on you`} tone="warning" /> : null}
         </Row>
-        <T muted size={12} mono>{p.rootPath}</T>
         <T size={13}>{st.inProgress} in progress · {st.pending} pending · {st.done} done</T>
       </Card>
     );
   return (
     <Card style={box}>
       <T bold size={15}>{p.displayName}</T>
-      <T muted size={12} mono>{p.rootPath}</T>
       {confirming ? (
         <>
           <T size={13}>
@@ -829,7 +827,7 @@ function Orphans({ s, hostId }: { s: State; hostId: string }) {
             <T bold>{p.name}</T>
             <Badge label={p.key} tone="info" />
           </Row>
-          <T muted size={12} mono>{p.repo} (not a Paseo project)</T>
+          <T muted size={12}>Not a Paseo project any more</T>
         </Card>
       ))}
     </Section>
@@ -937,17 +935,19 @@ function AutostartPaused({ paused }: { paused: { at: string; why: string } | nul
   );
 }
 
-/** Quick tasks: one task, no feature, shipped on its own. Discovered work waits in Waiting on you. */
-function QuickTasks({ s, project, onNew }: { s: any; project: any; onNew: () => void }) {
+/** Quick tasks: one task, no feature, shipped on its own. What waits on you (review, a question, discovered
+ * work) is in Waiting on you, so it isn't repeated here. */
+function QuickTasks({ s, project }: { s: any; project: any }) {
   const act = useAct();
   const c = useColors();
   const quick = (s.issues as any[])
-    .filter((i) => i.project_id === project.id && !i.feature_id && !(i.origin === "discovered" && i.status === "Backlog") && i.status !== "Cancelled")
+    .filter((i) => i.project_id === project.id && !i.feature_id && !["Cancelled", "In_Review", "Awaiting_Human"].includes(i.status) && !(i.origin === "discovered" && i.status === "Backlog"))
     .slice(-12)
     .reverse();
+  if (!quick.length) return null;
   return (
-    <Section title="Quick tasks" trailing={<Btn label="New" onPress={onNew} />}>
-      {quick.length ? (
+    <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 0 }}>
+      <Section title="Quick tasks">
         <Card style={{ padding: 0, gap: 0 }}>
           {quick.map((i) => (
             <Pressable key={i.key} onPress={() => go(SCREEN.issue, { key: i.key })} style={{ padding: 12, gap: 4, borderTopWidth: 1, borderColor: c.border, marginTop: -1 }}>
@@ -957,7 +957,6 @@ function QuickTasks({ s, project, onNew }: { s: any; project: any; onNew: () => 
                 <SupervisionBadges issue={i} attempt={(s.attempts as any[]).find((a) => a.issue_key === i.key)} />
               </Row>
               <T size={13}>{i.title}</T>
-              {i.status === "In_Review" ? <T size={12} style={{ color: c.accent }}>Review it</T> : null}
               {(s.ships ?? []).some((x: any) => x.key === `ship:issue:${i.key}`) ? <T muted size={12}>PR open</T> : null}
               {i.status === "Backlog" && i.waits_on?.length ? <T muted size={12}>Waits on {i.waits_on.join(", ")}</T> : null}
               {i.status === "Backlog" && !i.waits_on?.length ? (
@@ -968,9 +967,7 @@ function QuickTasks({ s, project, onNew }: { s: any; project: any; onNew: () => 
             </Pressable>
           ))}
         </Card>
-      ) : (
-        <T muted size={13}>No quick tasks yet.</T>
-      )}
-    </Section>
+      </Section>
+    </View>
   );
 }

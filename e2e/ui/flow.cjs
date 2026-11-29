@@ -55,7 +55,7 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
     await shot("project-notice");
     await press("Yes, start here");
     await see("New feature");
-    await see("base main");
+    await see("Nothing is being built here yet");
     await shot("home");
   });
 
