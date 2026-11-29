@@ -1,0 +1,183 @@
+# 3. Feature
+
+**Screen id:** `foundry-feature` with `id=<feature id>` · **Title:** "Feature" · **Code:** `plugin/client/feature.tsx`
+
+**Screenshots:** `screenshots/03-spec.png` (spec in review), `screenshots/08-verify.png` (Verify and Ship)
+
+## Purpose
+
+Everything about one feature, through its whole life: answer the planner's questions, review and
+approve the spec, plan and task list, watch the tasks build, then Verify and Ship. It is the busiest
+screen in Foundry: most sections appear only at certain stages.
+
+## Entry points
+
+- A feature card on the [project home](02-project-home.md), or **Create** in the new feature form.
+- The feature crumb on a [task review](04-task-review.md).
+- Notifications: "the project manager has N question(s)", "slice N needs a hand", "the PR was closed
+  without merging".
+
+## Stages
+
+`Clarify → Spec → Plan → Task list → Build → Verify → Ship → Done`
+
+The feature's status is separate: **active**, **paused** (no new task starts, doesn't move on to Verify
+or Ship) or **cancelled** (can't be resumed).
+
+## Layout (top to bottom)
+
+Sections render only when they have something to show.
+
+1. Breadcrumb `Foundry › Project › Feature title`.
+2. **Header card**
+3. **Spec change** card
+4. **Clarify** questions
+5. **Documents** (spec.md, plan.md, tasks.md)
+6. **Requirements**
+7. **Proposed tasks** or **Change set**
+8. **Merge order** (only with two or more slices)
+9. **Tasks**
+10. **Verify and Ship**
+
+### 1. Header card
+
+- Title (18 px bold) with badges: current stage (info), "quick flow", "reopened · round 2", "spec
+  changed" (warning), status when not active (warning), "project manager is working" (info).
+- Phase line while something happens: "The project manager is writing plan.md, since 14:05" or
+  "spec.md is waiting for your review".
+- **Stage track**, one muted text line: `✓ Clarify   ✓ Spec   ● Plan   ○ Task list   ○ Build …`.
+- Branch and head (mono): `foundry/feature/shout-mode · head 737ace0`.
+- Progress bar (once there are tasks).
+- **Planning failed** (danger card): the error and **Retry the planning turn**.
+- **Held branch** (warning card): "Tasks are paused: <branch> changed outside Foundry", why, and
+  **Adopt current head**.
+- Actions: **Pause new tasks** · **Resume** (primary, when paused) · **Cancel feature** (danger) · **Ask
+  the project manager**.
+- When paused: what pausing means and which tasks are still running.
+- **Cancel confirmation** (danger card, in place): what cancelling does, **Yes, cancel the feature** /
+  **Keep it**.
+
+### 2. Spec change card
+
+Shown while a spec change is open (after editing an approved spec). Badge "spec changed", "A spec
+change is open", what is stale and the next step (approve the changed spec, or approve the change set
+below). **Discard the change**.
+
+### 3. Clarify
+
+Section "Clarify: 3 questions". One card per question: the question (bold), then an answer input:
+
+- if the planner offered choices: "Pick one" toggles, then "Or say more" and a text field (text wins
+  over the pick);
+- the placeholder offers the recommendation: "Leave blank for the recommendation: <x>".
+
+One **Send answers** (primary) button for all of them.
+
+### 4. Documents
+
+A toggle row picks the doc: `spec.md · approved`, `plan.md · in review`, `tasks.md · being written`.
+It opens on the doc in review, else the newest. The doc card has **modes**:
+
+| Mode | Content |
+|------|---------|
+| Read (default) | Status badge, `at 737ace0 · approved 1a2b3c4`, the rendered markdown, open comments |
+| Comment on lines | The doc as numbered mono lines. Tap a line to open a comment field under it → **Save comment** (saved, not sent). Existing comments show under their line |
+| Request a revision | Pick which saved comments to send (toggle "✓ Send" / "Don't send"), a note field, **Send revision request with N comments** |
+| Edit | The raw markdown in a mono multiline field, **Save edit**, **Cancel**, and a note on what saving does at this stage |
+| Revisions | Every revision (sha, author, subject, "approved", "current") with **from** / **to** pickers and the diff between them |
+
+Read-mode actions: **Approve spec.md at 737ace0** (primary) · **Request a revision** · **Comment on
+lines (2 not sent yet)** · **Revisions** · **Edit** (spec any time; plan in Plan or Task list stages).
+
+Quick flow: spec and plan show "Quick flow: you approve the spec, plan and tasks together on
+tasks.md." and tasks.md's button reads **Approve spec 1a2b3c4, plan 5d6e7f8 and tasks 9a0b1c2**.
+
+Doc states:
+
+| State | Shows |
+|-------|-------|
+| No docs yet | "No documents yet." or the phase line ("The project manager is writing spec.md…") |
+| Planner rewriting this doc | Warning card on top: "Revising… This view updates when the turn ends; approving waits until then." Approve and Edit are disabled |
+| Approve refused (doc moved) | Warning card "Not approved: <reason> It has been read again above; check it, then approve." |
+| Edit refused (stale) | Warning card "Not saved: … Copy your changes, cancel, and edit the new revision." |
+| Unsent comments when approving | "⚠ 2 comments not sent yet, 1 from the project manager not resolved. Approving leaves them open." |
+| Doc failed to load | "Could not load spec.md" with Retry |
+
+Comments: each shows who ("You · not sent yet", "You · sent", "Project manager", "· resolved"), the
+body, and **Delete** (your unsent ones) or **Resolve** (sent ones). A comment on an older revision says
+"line 12 of an earlier revision (1a2b3c4), since changed". The list hides resolved comments behind
+**Show N resolved**.
+
+### 5. Requirements
+
+Section "Requirements (4)". One card per requirement: ref (bold, e.g. `R1`), title, a badge per task
+covering it (`SHT-3 In Review`), then its acceptance criteria as bullets.
+
+### 6. Proposed tasks / Change set
+
+Shown while a task list (or, after a spec change, a change set) is proposed. Title: "Proposed tasks
+(approve them on the task list)".
+
+- Warnings from the planner as "⚠" lines.
+- Grouped by **slice** when there are several: a slice card ("Slice 2 of 3", title, "merges after slice
+  1", goal) with **Move earlier** and **Merge into slice 1**.
+- Task cards (indented under slices): change tag (keep, update, new, cancel, flag… in a change set),
+  ref, title, size badge, loop badge ("backend loop v2"), "cut" badge. Description, "Covers R1, R2 ·
+  after T1".
+- In the Task list stage each task can be edited: **Cut** / **Put back**, a loop picker, **Move to slice
+  N** / **Move to a new slice**. A cut task is drawn at 50% opacity.
+
+### 7. Merge order
+
+Only for features with two or more slices. "Each slice ships as its own PR, in this order…". One card
+per slice: number, title, status (Planned, Building, Verify, Ship, Shipped, Cancelled), "front" badge,
+hold badges, Verify badge, PR button. A line like "2 of 4 tasks done · on <branch> · merges after slice
+1". Slices behind the front have their own **Ship with the gaps**, **Run Verify again**, **Prepare its
+ship** here.
+
+### 8. Tasks
+
+Section "Tasks (6)", grouped by slice when sliced (slice header shows status and "3 of 4 done"). Each
+task card (tappable → [task review](04-task-review.md)): key, title, status badge, flag badge (e.g.
+`SPEC_CHANGED`), "review it" when In Review, supervision badges, and a reason line for failed or
+blocked ones.
+
+### 9. Verify and Ship
+
+Appears from Build onwards.
+
+- **Verify card:** status badge (running / passed / failed), failure badge, `on <sha>`, then one line
+  per check (`✓ check test`, `✗ check lint: <tail of output>`) and per requirement (`✓ R1: <evidence>`).
+  Before Verify: "Verify runs when every task is Done."
+- **Actions** (as they apply): **Ship with the gaps** (confirms in place) · **Turn a failure into a
+  task** (opens a small form: title, what to fix, requirement refs → **Create task**) · **Run Verify
+  again** · **Prepare the ship** (primary; label says it opens a PR when shipping by PR).
+- **Ship by pull request card:** "PR #12 from <branch> at <sha> is open. Merge it on GitHub; Foundry
+  checks every 5 minutes…" **Open PR #12** (primary), **Check the PR now**.
+- **Ship by local merge card:** "Merges <branch> at <sha> into base." **Ship <sha>** (primary). If base
+  is checked out in the user's own checkout, a warning and **Merge there anyway** (danger).
+- PR closed without merging: "⚠ The PR was closed without merging. Prepare the ship again…"
+- Done: "Shipped." or "Shipped: the PR was merged on GitHub."
+- With an open spec change: "The spec changed: Verify and Ship wait for its change set."
+
+## States
+
+| State | Shows |
+|-------|-------|
+| Loading / blocked | See [README](README.md#states-every-screen-shares) |
+| Unknown id | "No feature 12." |
+| Planner working | Header badge, phase line, "Revising…" card on the doc, approve disabled, "The project manager is still working; approval opens when its turn ends." |
+
+## Flows to other screens
+
+- Crumbs → [Project home](02-project-home.md)
+- Ask the project manager → [PM chat](05-project-manager.md) with the feature as context
+- Task card → [Task review](04-task-review.md)
+- PR buttons → GitHub in the browser
+
+## Desktop and phone
+
+- Desktop: one long column. The doc is rendered markdown at full width; the stage track fits one line.
+- Phone: the stage track wraps over two or three lines. Header action buttons wrap into a stack.
+  Numbered-line comment mode is mono 12 px with a 32 px line-number gutter, so long lines wrap a lot.
+  The approve button's SHA-heavy label (Quick flow) is very long on a phone.
