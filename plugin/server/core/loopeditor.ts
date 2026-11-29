@@ -118,6 +118,8 @@ export class LoopEditor {
       // The file as it is on base for the latest version; otherwise the version as YAML.
       yaml: v && latest[name]?.id === v.id && onBase !== null ? onBase : def ? loopYaml(def, { archived: Boolean(v?.archived) }) : onBase,
       draft: draft ? { ...draft, move: parse<string[]>(draft.move, []), pr: parse<LoopPr | null>(draft.pr ?? "null", null) } : null,
+      // The file on base when it can't be used: its steps as far as they parse, each error with its step.
+      broken: project.invalid[name] && onBase !== null ? this.check(name, onBase) : null,
     };
   }
 

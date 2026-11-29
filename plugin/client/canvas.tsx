@@ -20,7 +20,10 @@ export interface Step {
 }
 
 export const KIND_LABEL: Record<string, string> = { agent: "Agent", check: "Checks", repro: "Repro", page: "Page check", review: "Review", human: "Human gate" };
-const KIND_ICON: Record<string, string> = { agent: "◆", check: "</>", repro: "↺", page: "▣", review: "✓", human: "◎" };
+export const KIND_ICON: Record<string, string> = { agent: "◆", check: "</>", repro: "↺", page: "▣", review: "✓", human: "◎" };
+
+/** Each kind's colour, as on the canvas. */
+export const kindTone = (c: { accent: string; statusSuccess: string; statusWarning: string }): Record<string, string> => ({ agent: c.accent, check: c.statusSuccess, repro: c.statusWarning, page: c.statusSuccess, review: c.accent, human: c.statusWarning });
 
 /** One line under a step's name: what it runs or what it's told. */
 export function stepSummary(s: Step) {
@@ -107,7 +110,7 @@ export function LoopCanvas({ steps, selected, onSelect, active, errors = {}, pro
   const width = PAD * 2 + steps.length * W + Math.max(0, steps.length - 1) * GAP;
   const height = PAD * 2 + H + (lanes ? 18 + lanes * LANE : 0);
   const x = (i: number) => PAD + i * (W + GAP);
-  const tone: Record<string, string> = { agent: c.accent, check: c.statusSuccess, repro: c.statusWarning, page: c.statusSuccess, review: c.accent, human: c.statusWarning };
+  const tone = kindTone(c);
   const line = (style: object, color = c.foregroundMuted) => <View style={{ position: "absolute", backgroundColor: color, ...style }} />;
   return (
     <ScrollView horizontal style={{ backgroundColor: c.surface0, borderColor: c.border, borderWidth: 1, borderRadius: 8 }}>
