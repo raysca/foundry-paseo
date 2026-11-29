@@ -1,5 +1,6 @@
 // Foundry's runtime: owns the store and the host, and answers host events. Loop 1, loop 2 and the PM
 // plug in here as they land; the foundations only record what happens and run the setup check.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ensureIntegration } from "./features";
@@ -28,6 +29,10 @@ export interface FoundryConfig {
   /** How often open Ship PRs are checked on GitHub (default 5 minutes). */
   prPollMs?: number;
 }
+
+
+/** Set while a scheduler pass runs, so a pass that calls tick() doesn't wait on itself. */
+const inTick = new AsyncLocalStorage<boolean>();
 
 export class Foundry {
   private lastSetup: { at: string; findings: Finding[]; profiles?: { id: string; name: string; provider: string; model: string | null }[] } | null = null;
@@ -113,7 +118,34 @@ export class Foundry {
 
   /** One scheduler pass: start Ready work, move features whose Build has ended to Verify, and every
    * 30 seconds post failed and flagged tasks to the PM. */
-  async tick() {
+  private ticking: Promise<void> | null = null;
+  private tickAgain = false;
+  /**
+   * One pass at a time (BUGS SV3): the interval fires whether or not the last pass ended, and parts of
+   * a pass check then act across long awaits. A call while a pass runs asks for one more pass after it
+   * and resolves once that has run, so a caller still sees the state it just changed handled.
+   */
+  tick(): Promise<void> {
+    if (this.ticking) {
+      this.tickAgain = true;
+      // From inside the running pass (a slice opened, so its tasks may start): waiting on that pass
+      // would wait on itself; the extra pass it just asked for does the work.
+      return inTick.getStore() ? Promise.resolve() : this.ticking;
+    }
+    this.ticking = inTick.run(true, async () => {
+      try {
+        do {
+          this.tickAgain = false;
+          await this.tickOnce();
+        } while (this.tickAgain);
+      } finally {
+        this.ticking = null;
+      }
+    });
+    return this.ticking;
+  }
+
+  private async tickOnce() {
     await this.tasks.supervise();
     await this.pm.supervise();
     // Tasks from before loop versions, and any made without a pin, get the latest version of their loop.

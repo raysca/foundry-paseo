@@ -152,6 +152,21 @@ async function openSliceWorkspace(store: Store, host: Host, f: Feature, s: Slice
  * from the newest active slice's branch, so it builds on everything before it.
  */
 export async function startNextSlice(store: Store, host: Host, featureId: number): Promise<Slice | null> {
+  // The slice stays `planned` until its workspace exists, which can take minutes (Paseo runs setup):
+  // a second call in that window must not open another one (BUGS SV3).
+  const opening = openingSlices.get(store) ?? new Set<number>();
+  openingSlices.set(store, opening);
+  if (opening.has(featureId)) return null;
+  opening.add(featureId);
+  try {
+    return await startNextSliceNow(store, host, featureId);
+  } finally {
+    opening.delete(featureId);
+  }
+}
+const openingSlices = new WeakMap<Store, Set<number>>();
+
+async function startNextSliceNow(store: Store, host: Host, featureId: number): Promise<Slice | null> {
   const f = store.feature(featureId);
   if (!f || f.status !== "active" || f.spec_change_open) return null;
   const active = activeSlices(store, featureId);

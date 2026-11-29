@@ -244,12 +244,16 @@ export class TaskLoop {
     const fromRef = view ? view.branch : project.base_ref;
     const agentId = randomUUID();
     const a = this.store.tx(() => {
+      // Checked again here, with no await between the check and the insert: a second start that
+      // passed the check above while this one awaited must not create a second attempt (BUGS SV1).
+      if (this.store.activeAttempts().some((x) => x.issue_key === key)) return null;
       // The branch is Paseo's to name (from the issue key); it is recorded once the workspace exists.
       const a = this.store.createAttempt(key, "", loop, loopVersionId);
       this.store.updateAttempt(a.id, { builder_agent_id: agentId, step: "build", step_index: 0 });
       this.store.setIssueStatus(key, "In_Progress", actor, null, { attempt: a.n });
       return a;
     });
+    if (!a) return; // a double start cannot start it twice
     const runId = this.store.startRun("agent", { attempt: a.id, agent: agentId });
     const prompt = this.withFollowUps(key, a.id, await this.builderPrompt(i, loop));
     // Held while the agent starts: a fast agent can end its turn before startAgent returns, and that
@@ -1312,13 +1316,20 @@ export class TaskLoop {
     // Waiting on your answer: the message goes with the answer, not as a new attempt that leaves the
     // question behind (BUGS S18).
     const asking = i.status === "Awaiting_Human" && !!this.store.get("SELECT 1 FROM questions WHERE issue_key=? AND status='waiting'", key);
-    if (running || asking || !prev?.builder_agent_id) {
+    const queue = () => {
       const r = this.store.run("INSERT INTO followups(issue_key,text,actor) VALUES(?,?,?)", key, text.trim(), actor);
       const id = Number(r.lastInsertRowid);
       this.store.event("followup_queued", { actor, issue: key, detail: { id } });
       return { queued: id };
+    };
+    if (running || asking || !prev?.builder_agent_id) return queue();
+    try {
+      return await this.continueInSession(key, text, actor, "follow_up");
+    } catch (e) {
+      // Another message started a turn while this one waited: it goes with that turn's end (BUGS SV1).
+      if (e instanceof FoundryError && e.code === "BUSY") return queue();
+      throw e;
     }
-    return this.continueInSession(key, text, actor, "follow_up");
   }
 
   /** Foundry's own message to an idle task's builder (a merge conflict at accept): a new attempt in the same session. */
@@ -1364,6 +1375,10 @@ export class TaskLoop {
     const project = this.store.project(i.project_id)!;
     const { def: loop, versionId } = await this.versions.forStart(i);
     const a = this.store.tx(() => {
+      // Checked again with no await before the insert: two follow-ups sent together must not create
+      // two attempts on one builder session (BUGS SV1).
+      const now = this.store.latestAttempt(key);
+      if (now?.id !== prev.id || !now.ended_at || this.store.activeAttempts().some((x) => x.issue_key === key)) throw new FoundryError("BUSY", `${key} is running; your message waits for its turn to end`);
       const a = this.store.createAttempt(key, prev.branch, loop, versionId);
       this.store.updateAttempt(a.id, {
         builder_agent_id: prev.builder_agent_id,
