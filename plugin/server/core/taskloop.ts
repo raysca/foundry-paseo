@@ -936,10 +936,14 @@ export class TaskLoop {
     }
   }
 
-  /** What the agent last did, plus the builder's uncommitted changes: either changing is activity. */
+  /**
+   * What the agent last did, plus the builder's uncommitted changes: either changing is activity. This
+   * polls outside the attempt lock, so its `git status` must not take index.lock: a turn ending now
+   * commits in the same worktree, and its `git add` would fail on the lock (INFRA_ERROR).
+   */
   private async activity(a: Attempt, agentId: string) {
     const host = await this.host.agentActivity(agentId).catch(() => null);
-    const files = a.step !== "review" && a.worktree_path && existsSync(a.worktree_path) ? await git(a.worktree_path, "status", "--porcelain").catch(() => "") : "";
+    const files = a.step !== "review" && a.worktree_path && existsSync(a.worktree_path) ? await git(a.worktree_path, "--no-optional-locks", "status", "--porcelain").catch(() => "") : "";
     return host === null && !files ? null : `${host ?? ""}|${files}`;
   }
 
