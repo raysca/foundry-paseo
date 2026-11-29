@@ -63,12 +63,14 @@ function Feature({ id, openAgent }: { id: number; openAgent?: (agentId: string) 
           {view === "tasks" && !s.docs.some((d) => d.feature_id === f.id && d.kind === "tasks" && d.head_sha) ? <Proposal s={s} f={f} /> : null}
           {view === "build" ? <BuildSummary row={row} /> : null}
           {view === "build" ? <Tasks s={s} f={f} /> : null}
+          {/* In Ship and Done the ship step leads: on a narrow window the side column falls below Verify's long list. */}
+          {view === "ship" || view === "done" ? <ShipCard s={s} f={f} /> : null}
           {building && view !== "build" ? <VerifyCard s={s} f={f} /> : null}
         </View>
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 0, gap: 20 }}>
           {view === "clarify" || view === "spec" ? <YourRequest f={f} view={view} /> : null}
           {view === "plan" || view === "tasks" || view === "build" ? <Requirements s={s} f={f} /> : null}
-          {building ? <ShipCard s={s} f={f} /> : null}
+          {view === "build" || view === "verify" ? <ShipCard s={s} f={f} /> : null}
           {building ? <MergeOrder s={s} f={f} /> : null}
         </View>
       </View>
@@ -256,6 +258,7 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
           <Row wrap>
             <T bold size={24}>{f.title}</T>
             {f.flow === "quick" ? <Badge label="quick flow" tone="muted" /> : null}
+            {f.stage === "done" ? <Badge label="done" tone="success" /> : null}
             {f.round > 1 ? <Badge label={`reopened · round ${f.round}`} tone="muted" /> : null}
             {f.spec_change_open ? <Badge label="spec changed" tone="warning" /> : null}
             {f.status !== "active" ? <Badge label={f.status} tone="warning" /> : null}
@@ -1019,7 +1022,8 @@ function ShipCard({ s, f }: { s: State; f: any }) {
     return (
       <Card style={{ padding: 16, gap: 8 }}>
         {heading("Ship")}
-        <T>{prEvent?.kind === "pr_merged" ? "Shipped: the PR was merged on GitHub." : `Shipped into ${base}.`}</T>
+        <T bold size={16}>This feature is done</T>
+        <T muted size={13}>{prEvent?.kind === "pr_merged" ? "Shipped: the PR was merged on GitHub." : `Shipped into ${base}.`} Editing the spec reopens it on a new branch.</T>
       </Card>
     );
   return (

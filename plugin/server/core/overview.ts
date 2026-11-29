@@ -124,6 +124,8 @@ function planningLabel(store: Store, f: Feature) {
 }
 
 function deliveryLabel(store: Store, f: Feature): { label: string | null; waiting: boolean } {
+  // A shipped feature says so, not "100% · 5 of 5 tasks done" like one still in Build.
+  if (f.stage === "done") return { label: "Shipped", waiting: false };
   if (f.stage !== "verify" && f.stage !== "ship") return { label: null, waiting: false };
   const v = store.get<{ status: string; failure: string | null; checks: string; requirements: string }>(
     "SELECT status, failure, checks, requirements FROM verifications WHERE feature_id=? AND (slice_id IS NULL OR slice_id=(SELECT id FROM slices WHERE feature_id=? AND status NOT IN ('shipped','cancelled') ORDER BY n LIMIT 1) OR NOT EXISTS (SELECT 1 FROM slices WHERE feature_id=? AND status NOT IN ('shipped','cancelled'))) ORDER BY id DESC LIMIT 1",
