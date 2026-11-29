@@ -243,11 +243,11 @@ function ActionCard({ card }: { card: any }) {
           {actions.length > 1 ? <T muted mono size={13}>{i + 1}</T> : null}
           <View style={{ flexShrink: 1, gap: 2 }}>
             <T size={13}>{(ACTION_TEXT[a.action] ?? ((x: any) => JSON.stringify(x)))(a)}</T>
-            {a.reason ? <T muted size={13}>{a.reason}</T> : null}
+            {a.reason ? <Markdown>{a.reason}</Markdown> : null}
           </View>
         </View>
       ))}
-      {card.reason ? <View style={line}><T muted size={13}>{card.reason}</T></View> : null}
+      {card.reason ? <View style={line}><Markdown>{card.reason}</Markdown></View> : null}
       {warnings.map((w, i) => (
         <View key={i} style={line}><T size={12} style={{ color: c.statusWarning }}>⚠ {w}</T></View>
       ))}

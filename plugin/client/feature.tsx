@@ -4,7 +4,7 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
 import { Loading, Markdown, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { actionRpc } from "../shared/rpc";
 import { PmTarget, Screen } from "./pm";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
@@ -60,7 +60,7 @@ function Feature({ id, openAgent }: { id: number; openAgent?: (agentId: string) 
           {current ? <NextForYou s={s} f={f} /> : null}
           {view === "clarify" && current ? <Questions s={s} f={f} /> : null}
           {doc ? <StageDoc s={s} f={f} kind={doc} phase={current ? row?.phase : null} /> : null}
-          {view === "tasks" ? <Proposal s={s} f={f} /> : null}
+          {view === "tasks" && !s.docs.some((d) => d.feature_id === f.id && d.kind === "tasks" && d.head_sha) ? <Proposal s={s} f={f} /> : null}
           {building ? <BuildSummary row={row} /> : null}
           {building ? <Tasks s={s} f={f} /> : null}
           {building && view !== "build" ? <Delivery s={s} f={f} /> : null}
@@ -336,7 +336,7 @@ function Questions({ s, f }: { s: State; f: any }) {
           <Card key={x.id} style={{ gap: 10, padding: 16 }}>
             <View style={{ flexDirection: "row", gap: 10 }}>
               <T muted mono size={12} style={{ marginTop: 2 }}>{n + 1}</T>
-              <T bold style={{ flex: 1 }}>{x.text}</T>
+              <View style={{ flex: 1 }}><Markdown>{x.text}</Markdown></View>
             </View>
             <AnswerInput choices={choices} value={answers[k]} onChange={(v) => setAnswers((a) => ({ ...a, [k]: v }))} placeholder={x.recommended ? `Leave blank for the recommendation: ${x.recommended}` : "Your answer"} />
           </Card>
@@ -364,10 +364,10 @@ function StageDoc({ s, f, kind, phase }: { s: State; f: any; kind: DocKind; phas
     return (
       <View style={{ gap: 10 }}>
         <Row>
-          <T bold size={17}>{kind}.md</T>
+          <T bold size={17}>{kind === "tasks" && hasProposal(s, f) ? "Proposed tasks" : `${kind}.md`}</T>
           <Badge label={d.status.replace("_", " ")} tone={d.status === "approved" ? "success" : d.status === "in_review" ? "warning" : "muted"} />
         </Row>
-        <DocView key={kind} s={s} f={f} kind={kind} />
+        <DocView key={kind} s={s} f={f} kind={kind} body={kind === "tasks" && hasProposal(s, f) ? <Proposal s={s} f={f} embedded /> : undefined} />
       </View>
     );
   // The working card above says it is being written.
@@ -375,7 +375,7 @@ function StageDoc({ s, f, kind, phase }: { s: State; f: any; kind: DocKind; phas
   return <Empty text={f.planning_error ? `The planning turn failed before writing ${kind}.md: retry it above.` : `No ${kind}.md yet.`} />;
 }
 
-function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
+function DocView({ s, f, kind, body }: { s: State; f: any; kind: DocKind; body?: ReactNode }) {
   const action = useRpc(actionRpc);
   const act = useAct();
   const toast = useToast();
@@ -470,6 +470,9 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
         <DocLines f={f} kind={kind} sha={data.sha} text={data.text} comments={comments} />
       ) : mode === "history" ? (
         <History f={f} kind={kind} headSha={d.head_sha} />
+      ) : body ? (
+        // The task list reads as the proposed tasks you act on, not the markdown Foundry writes from them.
+        body
       ) : (
         <Markdown>{data.text || "_Empty._"}</Markdown>
       )}
@@ -619,7 +622,7 @@ function CommentRow({ c }: { c: any }) {
     <View style={{ paddingLeft: 40, paddingVertical: 2 }}>
       <Row wrap>
         <Badge label={`${who}${state}`} tone={c.status === "resolved" ? "muted" : c.author === "pm" ? "info" : c.status === "saved" ? "warning" : "muted"} />
-        <T size={13} muted={c.status === "resolved"}>{c.body}</T>
+        <View style={{ flexShrink: 1, flexGrow: 1, flexBasis: 200, opacity: c.status === "resolved" ? 0.6 : 1 }}><Markdown>{c.body}</Markdown></View>
         {c.author === "you" && c.status === "saved" ? <Btn label="Delete" onPress={() => void act.run("feature.delete_comment", { comment: c.id })} /> : null}
         {c.status === "sent" ? <Btn label="Resolve" onPress={() => void act.run("feature.resolve_comment", { comment: c.id })} /> : null}
       </Row>
@@ -722,7 +725,9 @@ function Requirements({ s, f }: { s: State; f: any }) {
 
 const TAG_TONE: Record<string, "muted" | "success" | "warning" | "danger" | "info"> = { keep: "muted", update: "info", new: "success", cancel: "danger", flag: "warning", followup: "info", removal: "warning" };
 
-function Proposal({ s, f }: { s: State; f: any }) {
+const hasProposal = (s: State, f: any) => s.proposals.some((x) => x.feature_id === f.id && x.status === "proposed");
+
+function Proposal({ s, f, embedded }: { s: State; f: any; embedded?: boolean }) {
   const act = useAct();
   const p = s.proposals.find((x) => x.feature_id === f.id && x.status === "proposed");
   if (!p) return null;
@@ -736,7 +741,7 @@ function Proposal({ s, f }: { s: State; f: any }) {
   const slices: any[] = change ? [] : declared.length ? [...declared].sort((a, b) => a.n - b.n) : [{ n: 1, title: f.title }];
   const groups = change ? [{ sl: null as any, list: tasks }] : slices.map((sl) => ({ sl, list: tasks.filter((t) => (t.slice ?? 1) === sl.n) }));
   return (
-    <Section title={change ? "Change set (approve it on the task list)" : "Proposed tasks (approve them on the task list)"}>
+    <Section title={embedded ? "" : change ? "Change set (approve it on the task list)" : "Proposed tasks (approve them on the task list)"}>
       {(result.warnings ?? []).map((w: string, i: number) => (
         <T key={i} size={13}>⚠ {w}</T>
       ))}
@@ -776,7 +781,7 @@ function Proposal({ s, f }: { s: State; f: any }) {
               {t.loop ? <Badge label={`${t.loop} loop${loopV(t.loop)}`} tone="muted" /> : null}
               {isCut ? <Badge label="cut" tone="warning" /> : null}
             </Row>
-            {t.description ? <T muted size={13}>{t.description}</T> : null}
+            {t.description ? <Markdown>{t.description}</Markdown> : null}
             <T muted size={12}>
               {(t.requirement_refs ?? []).length ? `Covers ${(t.requirement_refs ?? []).join(", ")}` : ""}
               {(t.depends_on ?? []).length ? ` · after ${(t.depends_on ?? []).map((d: any) => d.ref).join(", ")}` : ""}

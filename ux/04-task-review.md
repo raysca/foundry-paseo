@@ -56,10 +56,12 @@ wide main column, Next and Message the builder in a narrower aside. On a phone t
      still names the head it was read at and is refused if it moved.
 6. **Failed or Blocked:** "This task stopped. Ask the project manager to retry or cancel it…" and
    **Ask the project manager**.
-7. **Changes against <feature branch>** (card): `<fork sha> (where it forked from main) → <head sha>`, the
-   diff stat, then the coloured diff (added lines success, removed danger, hunk headers accent). Long
-   diffs are cut at 4,000 lines with "… N more lines not shown. Open the branch in Paseo for the whole
-   diff." Done tasks show "Merged into the feature branch." / "Shipped into base." instead (plus a note
+7. **Changes against <feature branch>** (card, collapsible): a header "▾ Changes against shout-mode ·
+   3 files · +48 −6" that folds the whole card, then `<fork sha> (where it forked from main) → <head sha>`
+   with **Collapse all** / **Expand all**, then one collapsible row per file (path in mono, +/− counts)
+   over its coloured hunks (added lines success, removed danger, hunk headers accent). Files start open,
+   or folded when there are more than five. A file is cut at 1,500 lines with "… N more lines not shown.
+   Open the branch in Paseo for the whole diff." Done tasks show "Merged into the feature branch." / "Shipped into base." instead (plus a note
    when it was accepted as is after a spec change). Hidden before the task has run.
 
 ### Aside

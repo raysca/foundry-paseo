@@ -36,7 +36,8 @@ two columns: a wide main column and a narrower aside (they stack on a phone, asi
 2. **Header**
 3. **Spec change** card
 4. Main column, by open tab: **Next for you** (current stage only) · Clarify: the **questions** · Spec,
-   Plan, Task list: that stage's **document** (Task list adds **Proposed tasks** / **Change set**) ·
+   Plan: that stage's **document** · Task list: the **Proposed tasks** (or **Change set**) under one title
+   with the task list's Approve / Request a revision / ⋯ bar, instead of the tasks.md markdown ·
    Build to Done: **Build summary**, **Tasks**, **Verify and Ship** (from Verify on).
 5. Aside, by open tab: Clarify and Spec: **Your request** · Plan on: **Requirements** · Build: **Verify
    and Ship** (only once a Verify ran) · Build to Done: **Merge order** (only with two or more slices).

@@ -224,7 +224,7 @@ export function Section({ title, trailing, children }: { title: string; trailing
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <Text style={{ color: c.foreground, fontSize: 15, fontWeight: "600" }}>{title}</Text>
+        {title ? <Text style={{ color: c.foreground, fontSize: 15, fontWeight: "600" }}>{title}</Text> : null}
         {trailing}
       </View>
       {children}
