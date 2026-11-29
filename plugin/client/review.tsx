@@ -8,7 +8,7 @@ import { useState } from "react";
 import { AppState, Image, Text, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { LoopCanvas } from "./canvas";
-import { epoch, when, type Answer, AnswerInput, answerText, Failed, queryError, Badge, Btn, Card, Choice, Field, go, LoopPick, SupervisionBadges, Page, parseJson, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useFoundry, DiffLines } from "./kit";
+import { epoch, when, type Answer, AnswerInput, answerText, Failed, queryError, Badge, Btn, Card, Choice, Field, go, LoopPick, SupervisionBadges, Page, parseJson, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useFoundry, usable, DiffLines } from "./kit";
 
 export function IssueScreen(props: PluginScreenProps) {
   return (
@@ -22,9 +22,10 @@ export function IssueScreen(props: PluginScreenProps) {
 
 function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId: string) => void }) {
   const q = useFoundry();
+  const { s: ready, blocked } = usable(q);
   const action = useRpc(actionRpc);
-  const i = q.data?.issues.find((x) => x.key === issueKey);
-  const a = q.data?.attempts.find((x) => x.issue_key === issueKey);
+  const i = ready?.issues.find((x) => x.key === issueKey);
+  const a = ready?.attempts?.find((x) => x.issue_key === issueKey);
   // Re-read the review whenever the status or the attempt's head moves.
   const review = useQuery({
     queryKey: ["foundry-review", issueKey, i?.status, a?.head_sha, a?.step],
@@ -36,9 +37,9 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
     // A decision moves the step and re-keys the query: keep showing the diff you read meanwhile (BUGS U1).
     placeholderData: keepPreviousData,
   });
-  if (!q.data) return <Loading />;
+  if (!ready) return blocked ?? <Loading />;
   if (!i) return <Page><T>No task {issueKey}.</T></Page>;
-  const s = q.data;
+  const s = ready;
   const p = s.projects.find((x) => x.id === i.project_id)!;
   const f = i.feature_id ? s.features.find((x) => x.id === i.feature_id) : null;
   const r = review.data && !review.data.error ? review.data : null;

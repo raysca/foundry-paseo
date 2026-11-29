@@ -71,6 +71,34 @@ export function useFoundry() {
   });
 }
 
+/**
+ * The state when a screen can use it. Otherwise `blocked` is what to show instead: Foundry isn't
+ * reachable, its data was deleted, or it is in safe mode (the state then has no attempts, projects or
+ * features). Both null while it loads. Every screen but home checks this first (BUGS UI9).
+ */
+export function usable(q: ReturnType<typeof useFoundry>): { s: State | null; blocked: ReactNode | null } {
+  const d = q.data;
+  if (!d) return { s: null, blocked: q.error ? <Blocked text={`Foundry isn't reachable: ${String((q.error as any)?.message ?? q.error)}`} onRetry={() => void q.refetch()} /> : null };
+  if (d.deleted) return { s: null, blocked: <Blocked text={`Foundry's data was deleted (${d.deleted}).`} /> };
+  if (d.safe_mode) return { s: null, blocked: <Blocked text={`Foundry is in safe mode: ${d.safe_mode.message ?? d.safe_mode.code}`} /> };
+  if (!Array.isArray(d.projects) || !Array.isArray(d.features) || !Array.isArray(d.issues)) return { s: null, blocked: <Blocked text="Foundry sent a state this screen can't read." onRetry={() => void q.refetch()} /> };
+  return { s: d, blocked: null };
+}
+
+function Blocked({ text, onRetry }: { text: string; onRetry?: () => void }) {
+  return (
+    <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }]}>
+      <Card tone="warning">
+        <T>{text}</T>
+        <Row wrap>
+          {onRetry ? <Btn label="Retry" onPress={onRetry} /> : null}
+          <Btn label="Open Foundry's home" onPress={() => go(SCREEN.home)} />
+        </Row>
+      </Card>
+    </Page>
+  );
+}
+
 export interface ActError {
   code: string;
   message: string;
@@ -252,6 +280,32 @@ export function Btn({ label, onPress, kind = "secondary", disabled }: { label: s
     >
       <Text style={{ color: fg, fontSize: 13, fontWeight: "500" }}>{label}</Text>
     </Pressable>
+  );
+}
+
+/**
+ * A button for something you can't take back: the first tap asks, in place, with what it does; only
+ * the second does it (BUGS UI6).
+ */
+export function ConfirmBtn({ label, question, confirmLabel, kind = "danger", disabled, onConfirm }: { label: string; question: string; confirmLabel: string; kind?: "primary" | "secondary" | "danger"; disabled?: boolean; onConfirm: () => void | Promise<unknown> }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <Btn label={label} kind={kind} disabled={disabled} onPress={() => setAsking(true)} />;
+  return (
+    <Card tone="danger">
+      <T size={13}>{question}</T>
+      <Row wrap>
+        <Btn
+          label={confirmLabel}
+          kind="danger"
+          disabled={disabled}
+          onPress={() => {
+            setAsking(false);
+            void onConfirm();
+          }}
+        />
+        <Btn label="Keep it" onPress={() => setAsking(false)} />
+      </Row>
+    </Card>
   );
 }
 

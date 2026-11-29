@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { actionRpc } from "../shared/rpc";
 import { Pressable, Text, View } from "react-native";
-import { type Answer, AnswerInput, answerText, phaseText, queryError, Badge, Btn, Failed, Card, Choice, DiffLines, Empty, Field, go, LoopPick, Page, parseJson, Progress, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useColors, useFoundry, type State, SupervisionBadges } from "./kit";
+import { type Answer, AnswerInput, answerText, phaseText, queryError, Badge, Btn, ConfirmBtn, Failed, Card, Choice, DiffLines, Empty, Field, go, LoopPick, Page, parseJson, Progress, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useColors, useFoundry, usable, type State, SupervisionBadges } from "./kit";
 
 export function FeatureScreen(props: PluginScreenProps) {
   return (
@@ -24,9 +24,8 @@ const STAGES = ["clarify", "spec", "plan", "tasks", "build", "verify", "ship", "
 const STAGE_NAME: Record<string, string> = { clarify: "Clarify", spec: "Spec", plan: "Plan", tasks: "Task list", build: "Build", verify: "Verify", ship: "Ship", done: "Done" };
 
 function Feature({ id }: { id: number }) {
-  const q = useFoundry();
-  if (!q.data) return <Loading />;
-  const s = q.data;
+  const { s, blocked } = usable(useFoundry());
+  if (!s) return blocked ?? <Loading />;
   const f = s.features.find((x) => x.id === id);
   if (!f) return <Page><T>No feature {id}.</T></Page>;
   const p = s.projects.find((x) => x.id === f.project_id)!;
@@ -54,7 +53,7 @@ function HeldBranch({ hold, featureId, slice, branch }: { hold?: { key: string; 
   const act = useAct();
   if (!hold || hold.value !== "INTEGRATION_MOVED") return null;
   return (
-    <Card style={{ borderColor: "#d97706" }}>
+    <Card tone="warning">
       <T bold>Tasks are paused: {branch ?? "the branch"} changed outside Foundry</T>
       <T size={13}>
         Someone committed to it, reset it or left uncommitted changes{hold.head ? ` (it is at ${short(hold.head)} now)` : ""}. Foundry won't merge tasks into a branch it
@@ -213,6 +212,9 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
   const [picked, setPicked] = useState<number[] | null>(null);
   const chosen = picked ?? saved.map((c: any) => c.id);
   const [text, setText] = useState("");
+  // The revision the edit started from, taken when you press Edit: the doc query re-keys when the
+  // project manager writes a new one, and saving against that would replace it unseen (BUGS UI1).
+  const [editBase, setEditBase] = useState("");
   const proposal = s.proposals.find((p) => p.feature_id === f.id && p.status === "proposed");
   const data = doc.data && !doc.data.error ? doc.data : null;
   // A refusal because the doc moved since you read it is shown here, with the doc read again (BUGS UX8).
@@ -261,11 +263,28 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
               kind="primary"
               disabled={act.pending}
               onPress={async () => {
-                if (await act.run("feature.edit_doc", { id: f.id, kind, text, base_sha: data?.sha ?? "" })) setMode("read");
+                const r = await act.attempt("feature.edit_doc", { id: f.id, kind, text, base_sha: editBase });
+                if (r.error?.code === "STALE_EDIT") setStale(r.error.message);
+                else if (r.error) toast.error(`${r.error.code}: ${r.error.message}`);
+                else {
+                  setStale(null);
+                  setMode("read");
+                }
               }}
             />
-            <Btn label="Cancel" onPress={() => setMode("read")} />
+            <Btn
+              label="Cancel"
+              onPress={() => {
+                setStale(null);
+                setMode("read");
+              }}
+            />
           </Row>
+          {stale ? (
+            <Card tone="warning">
+              <T size={13}>Not saved: {stale} The project manager wrote a newer revision while you edited. Copy your changes, cancel, and edit the new revision.</T>
+            </Card>
+          ) : null}
           <T muted size={12}>{EDIT_NOTE[f.stage] ?? "Editing an approved spec opens a spec change: the plan and tasks go stale until you approve a change set."}</T>
         </>
       ) : !data ? (
@@ -332,8 +351,12 @@ function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
           {data && f.status !== "cancelled" && (kind === "spec" || (kind === "plan" && ["plan", "tasks"].includes(f.stage))) ? (
             <Btn
               label="Edit"
+              // Not while the project manager is writing this feature's docs: wait for its revision.
+              disabled={!!f.planning_busy}
               onPress={() => {
                 setText(data.text);
+                setEditBase(data.sha);
+                setStale(null);
                 setMode("edit");
               }}
             />
@@ -666,7 +689,7 @@ function MergeOrder({ s, f }: { s: State; f: any }) {
             {!isFront ? <HeldBranch hold={hold} featureId={f.id} slice={sl.id} branch={sl.branch} /> : null}
             {active && !isFront && !f.spec_change_open ? (
               <Row wrap>
-                {sl.status === "verify" && v?.status === "failed" ? <Btn label="Ship with the gaps" onPress={() => void act.run("feature.ship_with_gaps", args)} /> : null}
+                {sl.status === "verify" && v?.status === "failed" ? <ConfirmBtn label="Ship with the gaps" kind="secondary" question={`Move slice ${sl.n} on to Ship although Verify failed? The gaps are recorded with it.`} confirmLabel="Yes, ship with the gaps" disabled={act.pending} onConfirm={() => act.run("feature.ship_with_gaps", args)} /> : null}
                 {(sl.status === "verify" || (sl.status === "ship" && !ship?.pr)) && v?.status !== "running" ? <Btn label="Run Verify again" onPress={() => void act.run("feature.verify", { ...args, force: true })} /> : null}
                 {sl.status === "ship" && !ship ? <Btn label="Prepare its ship" kind="primary" disabled={act.pending} onPress={() => void act.run("feature.prepare_ship", args)} /> : null}
                 {sl.status === "ship" && ship ? <T muted size={12}>Ships once slice {front?.n} has merged.</T> : null}
@@ -724,7 +747,7 @@ function Delivery({ s, f }: { s: State; f: any }) {
       )}
       <Row wrap>
         {f.spec_change_open ? <T muted size={13}>The spec changed: Verify and Ship wait for its change set.</T> : null}
-        {f.stage === "verify" && v?.status === "failed" && !f.spec_change_open ? <Btn label="Ship with the gaps" onPress={() => void act.run("feature.ship_with_gaps", { id: f.id, ...slice })} /> : null}
+        {f.stage === "verify" && v?.status === "failed" && !f.spec_change_open ? <ConfirmBtn label="Ship with the gaps" kind="secondary" question={`Move ${f.title} on to Ship although Verify failed? The gaps are recorded with it.`} confirmLabel="Yes, ship with the gaps" disabled={act.pending} onConfirm={() => act.run("feature.ship_with_gaps", { id: f.id, ...slice })} /> : null}
         {f.stage === "verify" && v?.status === "failed" && !f.spec_change_open ? <Btn label="Turn a failure into a task" onPress={() => setForm({ title: "", description: "", refs: reqs.filter((r) => !r.passed).map((r) => r.requirement_ref).join(", ") })} /> : null}
         {(f.stage === "verify" || (f.stage === "ship" && !ship?.pr)) && v?.status !== "running" && !f.spec_change_open ? <Btn label="Run Verify again" onPress={() => void act.run("feature.verify", { id: f.id, ...slice, force: true })} /> : null}
         {f.stage === "ship" && !ship && !f.spec_change_open ? <Btn label={project?.ship_mode === "pr" ? "Prepare the ship (opens a PR when the repo has a remote)" : "Prepare the ship"} kind="primary" disabled={act.pending} onPress={() => void act.run("feature.prepare_ship", { id: f.id, ...slice })} /> : null}

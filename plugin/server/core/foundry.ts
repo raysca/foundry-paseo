@@ -147,6 +147,24 @@ export class Foundry {
     this.timer = null;
   }
 
+  /** Stopped from Settings ("Stop all Foundry work"): nothing starts or is supervised until resumed (BUGS UI2). */
+  halted = false;
+
+  private startTimer() {
+    const ms = this.cfg.tickMs ?? 2000;
+    if (ms > 0 && !this.timer)
+      this.timer = setInterval(() => void this.tick().catch((e) => this.store.event("tick_error", { detail: { error: String(e) } })), ms);
+  }
+
+  /** Start the scheduler again after "Stop all Foundry work". */
+  resume(actor: Actor = "you") {
+    if (!this.halted) return { resumed: false };
+    this.halted = false;
+    this.store.event("foundry_resumed", { actor });
+    this.startTimer();
+    return { resumed: true };
+  }
+
   // ---------- setup ----------
   async runSetupCheck() {
     const facts = await this.host.facts();
@@ -232,6 +250,8 @@ export class Foundry {
   /** Stops Foundry's agents and archives its Paseo workspaces (Paseo removes their worktrees). */
   async stopAllWork() {
     this.stop();
+    this.halted = true;
+    this.store.event("foundry_halted", { actor: "you" });
     const archived: string[] = [];
     const failed: string[] = [];
     for (const id of this.foundryWorkspaces()) {
@@ -315,9 +335,7 @@ export class Foundry {
     await this.tasks.recover();
     await this.delivery.recover();
     await this.pm.recover();
-    const ms = this.cfg.tickMs ?? 2000;
-    if (ms > 0 && !this.timer)
-      this.timer = setInterval(() => void this.tick().catch((e) => this.store.event("tick_error", { detail: { error: String(e) } })), ms);
+    if (!this.halted) this.startTimer();
   }
 
   // ---------- actions ----------

@@ -31,6 +31,8 @@ export function BeforeUninstall() {
   const [msg, setMsg] = useState<Record<string, string>>({});
   const [typed, setTyped] = useState("");
   const [keepBackup, setKeepBackup] = useState(true);
+  // One tap archives every Foundry workspace and stops Foundry: it asks first (BUGS UI2).
+  const [confirmStop, setConfirmStop] = useState(false);
   const run = (key: string, name: string, args: Record<string, unknown>, done: (r: any) => string) => {
     setMsg((m) => ({ ...m, [key]: "Working…" }));
     void call(name, args)
@@ -49,12 +51,27 @@ export function BeforeUninstall() {
       <Text style={{ paddingVertical: 6 }}>
         Uninstalling Foundry deletes nothing by itself, so reinstalling picks up where you left off. To clean up, use these first, in order.
       </Text>
-      <SettingsAction
-        label={msg.stop ?? (l.workspaces.length ? `${l.workspaces.length} Paseo workspaces made by Foundry. Stopping archives them; Paseo removes their worktrees.` : "No Foundry workspaces.")}
-        actionLabel="Stop all Foundry work"
-        disabled={!l.workspaces.length}
-        onPress={() => run("stop", "uninstall.stop_work", {}, (r) => `Archived ${plural(r.archived.length, "workspace")}${r.failed.length ? `; ${r.failed.length} couldn't be archived` : ""}.`)}
-      />
+      {confirmStop ? (
+        <>
+          <SettingsAction
+            label={`Archive ${plural(l.workspaces.length, "Foundry workspace")}, running builders and feature branches' worktrees included? Foundry then stops starting and supervising work until you resume it on Foundry's home or reload it.`}
+            actionLabel="Yes, stop everything"
+            disabled={msg.stop === "Working…"}
+            onPress={() => {
+              setConfirmStop(false);
+              run("stop", "uninstall.stop_work", {}, (r) => `Archived ${plural(r.archived.length, "workspace")}${r.failed.length ? `; ${r.failed.length} couldn't be archived` : ""}. Foundry is stopped until you resume it on its home.`);
+            }}
+          />
+          <SettingsAction label="Nothing is archived until you confirm." actionLabel="Don't stop" onPress={() => setConfirmStop(false)} />
+        </>
+      ) : (
+        <SettingsAction
+          label={msg.stop ?? (l.workspaces.length ? `${plural(l.workspaces.length, "Paseo workspace")} made by Foundry. Stopping archives them (Paseo removes their worktrees) and stops Foundry until you resume it.` : "No Foundry workspaces.")}
+          actionLabel="Stop all Foundry work"
+          disabled={!l.workspaces.length || msg.stop === "Working…"}
+          onPress={() => setConfirmStop(true)}
+        />
+      )}
       <SettingsAction
         label={
           msg.profiles ??

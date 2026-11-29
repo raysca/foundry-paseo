@@ -65,4 +65,9 @@ test("stopping all work archives every Foundry workspace and reports failures", 
   };
   const r = await foundry.stopAllWork();
   assert.deepEqual(r, { archived: ["ws-pm"], failed: ["ws-task"] });
+  // Foundry stays stopped, and says so, until you resume it (BUGS UI2).
+  assert.equal(foundry.halted, true);
+  assert.deepEqual(foundry.resume(), { resumed: true });
+  assert.equal(foundry.halted, false);
+  assert.equal(store.all("SELECT 1 FROM events WHERE kind='foundry_resumed'").length, 1);
 });

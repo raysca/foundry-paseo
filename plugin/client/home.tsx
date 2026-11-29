@@ -6,7 +6,7 @@ import { Loading, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { View } from "react-native";
-import { phaseText, Badge, Btn, Card, Choice, Empty, Field, go, LoopPick, Page, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, Themed, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
+import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, LoopPick, Page, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, Themed, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
 import { actionRpc } from "../shared/rpc";
 import { PROFILE_ROLES } from "../shared/roles";
 
@@ -47,6 +47,7 @@ function Home({ projectKey }: { projectKey?: string }) {
       <Row wrap>
         <Btn label={proposedCards ? `Project manager (${proposedCards} card${proposedCards === 1 ? "" : "s"})` : "Project manager"} onPress={() => go(SCREEN.chat, { project: project.key })} />
       </Row>
+      <Halted halted={!!s.halted} />
       <AutostartPaused paused={s.autostart_paused} />
       <ShipMode project={project} />
       <DefaultLoop project={project} />
@@ -566,6 +567,23 @@ function Orphans({ s, hostId }: { s: State; hostId: string }) {
 }
 
 /** Auto-start paused after repeated infrastructure failures: say why, and resume it once Paseo is fixed. */
+/** "Stop all Foundry work" was used: nothing starts, is supervised or followed until you resume (BUGS UI2). */
+function Halted({ halted }: { halted: boolean }) {
+  const act = useAct();
+  if (!halted) return null;
+  return (
+    <Card tone="danger">
+      <Row wrap>
+        <Badge label="stopped" tone="danger" />
+        <T size={13}>All Foundry work was stopped from Settings. Nothing starts, no running work is supervised and PRs aren't followed until you resume (or reload Foundry).</T>
+      </Row>
+      <Row>
+        <Btn label="Resume Foundry" kind="primary" disabled={act.pending} onPress={() => void act.run("foundry.resume", {})} />
+      </Row>
+    </Card>
+  );
+}
+
 function AutostartPaused({ paused }: { paused: { at: string; why: string } | null }) {
   const act = useAct();
   if (!paused) return null;
@@ -637,7 +655,7 @@ function QuickTasks({ s, project }: { s: any; project: any }) {
           <Row wrap>
             {!i.waits_on?.length ? <Btn label="Start it" kind="primary" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} /> : null}
             <Btn label="Open" onPress={() => go(SCREEN.issue, { key: i.key })} />
-            <Btn label="Drop it" kind="danger" disabled={act.pending} onPress={() => void act.run("issue.cancel", { key: i.key })} />
+            <ConfirmBtn label="Drop it" question={`Drop ${i.key}? It is cancelled and can't be started again.`} confirmLabel="Yes, drop it" disabled={act.pending} onConfirm={() => act.run("issue.cancel", { key: i.key })} />
           </Row>
         </Card>
       ))}
