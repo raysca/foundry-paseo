@@ -12,7 +12,7 @@ import { negotiateProviderCapabilities } from "@getpaseo/plugin/server/provider"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { mkdirSync, writeFileSync, readFileSync, appendFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync, readFileSync, appendFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 
 const CAPS = ["prompt.message", "session.persistence", "permission"] as const;
@@ -203,7 +203,7 @@ async function script(s: Session, text: string): Promise<string> {
   // The quick tasks e2e test: a builder that also reports work outside its task.
   if (task && /\(report discovered work\)/.test(task[2]!) && !reported.has(task[1]!)) {
     reported.add(task[1]!);
-    await call(s, "report_discovered_work", { title: "poc/fail_once.sh leaves a marker file behind", description: "It writes .fail_once in the worktree and never cleans it up.", why: "A stale marker makes the check pass on the first run." });
+    await call(s, "report_discovered_work", { title: "A check script leaves a marker file behind", description: "It writes a marker file in the worktree and never cleans it up.", why: "A stale marker makes the check pass on the first run." });
   }
   if (task && /shout\(\)/.test(task[2]!)) {
     write(cwd, "shout/core.py", "def shout(text):\n    return text.upper() + \"!\"\n");
@@ -245,7 +245,8 @@ async function plan(s: Session, dir: string, text: string): Promise<string> {
   const cwd = s.config.cwd;
   // A spec change during Build: first the requirements as they now stand, then one change set.
   if (text.includes("The developer edited")) {
-    const r = await call(s, "propose_requirements", { requirements: [...SHOUT_REQS, LOUD_REQ] });
+    const own = sampleSpec(cwd, dir) !== null ? reqsFrom(readFileSync(join(cwd, dir, "spec.md"), "utf8")) : null;
+    const r = await call(s, "propose_requirements", { requirements: own ?? [...SHOUT_REQS, LOUD_REQ] });
     return `Requirements updated. ${r}`;
   }
   if (text.includes("approved a changed spec")) {
@@ -319,6 +320,13 @@ async function plan(s: Session, dir: string, text: string): Promise<string> {
     const ans = await call(s, "ask_questions", { questions: [{ id: "short_flag", text: "Should --shout also accept -s?", recommended: "yes" }] });
     if (ans.startsWith("The developer hasn't answered")) return "Waiting for the developer's answers.";
   }
+  if (text.includes("Step 2") && sampleSpec(cwd, dir) !== null) {
+    // A sample repo (scripts/sample-project.sh) brings the spec for its feature.
+    const spec = sampleSpec(cwd, dir)!;
+    write(cwd, `${dir}/spec.md`, spec);
+    const r = await call(s, "propose_requirements", { requirements: reqsFrom(spec) });
+    return `Wrote spec.md. ${r}`;
+  }
   if (text.includes("Step 2")) {
     write(
       cwd,
@@ -329,6 +337,24 @@ async function plan(s: Session, dir: string, text: string): Promise<string> {
     return `Wrote spec.md. ${r}`;
   }
   return `planner echo: ${text.slice(0, 80)}`;
+}
+
+/** The spec a sample repo brings for a feature: .sample/<feature slug>.spec.md, if there is one. */
+function sampleSpec(cwd: string, dir: string): string | null {
+  const p = join(cwd, ".sample", `${dir.split("/").pop()}.spec.md`);
+  return existsSync(p) ? readFileSync(p, "utf8") : null;
+}
+
+/** Requirements as a spec lists them: an "R1 Title" line, then "- criterion" lines. */
+function reqsFrom(spec: string) {
+  const out: { ref: string; title: string; acceptance_criteria: string[] }[] = [];
+  for (const line of spec.split("\n")) {
+    if (out.length && line.startsWith("## ")) break;
+    const head = /^(R\d+) (.+)$/.exec(line);
+    if (head) out.push({ ref: head[1]!, title: head[2]!, acceptance_criteria: [] });
+    else if (out.length && line.startsWith("- ")) out[out.length - 1]!.acceptance_criteria.push(line.slice(2));
+  }
+  return out;
 }
 
 const SHOUT_REQS = [

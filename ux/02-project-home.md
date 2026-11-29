@@ -3,7 +3,7 @@
 **Screen id:** `foundry` with `project=<KEY>` · **Title:** "Foundry" · **Code:** `plugin/client/home.tsx`
 (`Home` and the cards it renders)
 
-**Screenshots:** `screenshots/01-home.png` (desktop), `screenshots/m35-phone-board.png` (phone)
+**Screenshots:** `screenshots/01-home.png` (desktop) and `screenshots/m35-phone-board.png` (phone) show the layout before the redesign.
 
 ## Purpose
 
@@ -12,38 +12,56 @@ here you start features and quick tasks, open the project manager and manage loo
 
 ## Entry points
 
-- A project card on [Foundry home](01-welcome-and-projects.md), or "Open <project>" in the Welcome guide.
+- A project card on [Foundry home](01-welcome-and-projects.md).
 - The project crumb (or the "Foundry" crumb) on the feature, task, PM chat and loops screens.
 - After adopting a project.
 
 ## Layout (top to bottom)
 
-All blocks are in one column. Banner cards appear only when they apply.
+Banner cards appear only when they apply. Under them the page splits in two columns on a wide screen
+(main and an aside of about a third); on a phone the aside stacks under the main column.
 
 1. **Breadcrumb:** `Foundry › <Project name>`.
-2. **Project line** (mono, muted, 12 px): `SHT · /path/to/repo · base main`.
-3. **Project manager** button. With proposed cards waiting it reads "Project manager (2 cards)".
-4. **Banner cards**, each only when relevant:
-   - **Stopped** (danger): all Foundry work was stopped from Settings. **Resume Foundry**.
-   - **Auto-start paused** (badge "auto-start paused"): why (repeated infrastructure failures) and
-     **Resume auto-start**.
-   - **No checks run in this project** (warning): `paseo.json` has no check scripts. Shows the detected
-     toolchain, the suggested scripts (mono) and **Create a task to add them**; or, if that task exists,
-     "<KEY> is adding them (In Progress)" with **Open it**.
-5. **Ship features by:** a two-option toggle: "GitHub pull request (gh, when the repo has a remote)" or
-   "Local merge into base". Changing it applies at once.
-6. **Default loop line:** "Tasks run on backend by default, out of 5 loops." and a **Loops** button.
-   Under it, one warning line per invalid loop file ("⚠ .foundry/loops/x.yaml can't be used: …").
-7. **What's new** card after an update (release notes, gates to acknowledge, **Dismiss**).
-8. **Setup needs attention** card (see below).
-9. **New feature** (primary). Expands in place into the new feature form.
-10. **Quick tasks** section, with **New quick task** on the right of its title.
-11. **Filters:** three toggle groups on one wrapping row:
-    - bucket: All · Pending · In progress · Completed
-    - status: Active · Paused · Cancelled · Any status
-    - spec: Any spec · Spec changed
-12. **Feature sections:** Pending (n), In progress (n), Completed (n). Each is a list of feature cards.
-13. **Paused or cancelled (n):** shown under the sections when the status filter is Active.
+2. **Header:** the project name (24 px, bold), the project line under it (mono, muted, 12 px:
+   `SHT · /path/to/repo · base main`) and, on the right (wrapping under on a phone), **Project manager**
+   ("Project manager · 2 cards" with proposed cards waiting), **Loops**, **New quick task** and
+   **New feature** (primary).
+3. **Banner cards**, most urgent first, each only when relevant:
+   - **Foundry is stopped** (danger): all Foundry work was stopped from Settings. **Resume Foundry**.
+   - **Setup needs attention** (see below).
+   - **Auto-start paused** (warning): why (repeated infrastructure failures) and **Resume auto-start**.
+   - **A loop file can't be used** (warning): one line per invalid file (`.foundry/loops/x.yaml`: why)
+     and **Open Loops**.
+   - **No checks run in this project** (warning): `paseo.json` has no check scripts; the detected
+     toolchain and suggested commands, and **Create a task to add them**. Once that task exists:
+     **Adding checks to this project**, "<KEY> is adding npm test and npm run lint to paseo.json
+     (In Progress)" with **Open it**.
+   - **What's new** card after an update (release notes, gates to acknowledge, **Dismiss**).
+4. **New feature / New quick task form**, under the banners while open (see below).
+5. **Main column:**
+   - **Waiting on you (n):** one card of rows, each with what it is and its action (see below). Hidden
+     when nothing waits.
+   - **Features:** stage tabs "Pending 1 · In progress 2 · Completed 4" (opens on the first stage with
+     something in it, In progress first), a **Spec changed only** tick box and a **Status** dropdown
+     (Active · Paused · Cancelled · Any status), then the feature cards of that stage. Under them, with the
+     status filter on Active, a collapsed **▸ Paused or cancelled (n)** that expands in place.
+6. **Aside:**
+   - **Quick tasks** with **New** on the right of its title.
+   - **Project settings:** **Ship features by** (GitHub pull request · Local merge into <base>, applied
+     at once; "Uses gh, when the repo has a remote." under the first) and **Default loop** (`backend`,
+     "of 5 loops", **Manage** → Loops library).
+
+## Waiting on you
+
+One row per thing, each: key (mono) when it is a task, title (bold), a muted line, then its buttons.
+
+| What | Line | Buttons |
+|------|------|---------|
+| Task in review | "Ready for your review · <feature>" | **Review** → [task review](04-task-review.md) |
+| Task with a question | "Has a question for you · <feature>" | **Answer** → task review |
+| Discovered work (badge "discovered") | "Found in SHT-2. Start it or drop it." (or what it waits on) | **Start it**, **Open**, **Drop** (confirms in place: "Drop SHT-7? It is cancelled and can't be started again." → **Yes, drop it**) |
+| A feature's doc in review | "spec.md is in review" | **Read the spec** / plan / task list → [feature](03-feature.md) |
+| Clarify questions, Verify or Ship waiting, planning failed | "Clarify questions for you", "Ready to ship", "Verify: 1 check failed", "Planning failed" | **Open** → feature |
 
 ## Feature card
 
@@ -65,32 +83,31 @@ in Build, Verify or Ship (or with an open spec change once it has tasks), **Comp
 
 ## New feature form
 
-Card that replaces the **New feature** button:
+A card under the banners, opened by **New feature** (header or empty state), with × to close:
 
 - Title "New feature" and help: "The first line is the title. The project manager can ask you Clarify
   questions before it writes the spec."
-- Multiline field (placeholder "Shout mode / Let the CLI print its input in upper case.").
-- **Flow:** "Standard (approve spec, plan, tasks)" or "Quick (one approval)".
-- **Questions:** None · One round · Up to two rounds (the last only in Standard).
-- **Create** (primary, disabled until text is entered; reads "Creating" while running) and **Cancel**.
+- **Describe it:** multiline field (placeholder "Shout mode / Let the CLI print its input in upper case.").
+- **Flow:** "Standard: approve the spec, plan and task list one by one" or "Quick: one approval for all three".
+- **Clarify questions:** None · One round · Up to two rounds (the last only in Standard).
+- **Cancel** and **Create feature** (primary, disabled until text is entered; "Creating…" while running).
 
 Create opens the new feature's page.
 
-## Quick tasks section
+## New quick task form
 
-Shows quick tasks (no feature) and discovered work.
+Same card shape, opened by **New quick task** or the Quick tasks **New**: "One task, no spec. It gets its
+own branch from main and ships on its own, as a pull request." (or "merged into main"); **Title**;
+**Description** (optional); **Loop** (project default or a named loop) with "The steps the task runs
+through: build, checks, review."; **Cancel** and **Create and start**.
 
-- **New quick task form:** explanation (one task, no spec, its own branch from base, ships on its own as
-  a PR or a merge), a title field, an optional description, a **Loop** picker (project default or a named
-  loop), **Create and start** and **Cancel**.
-- **Discovered work cards** (badge "discovered"): key, title, "found in SHT-2", first line of the
-  description, and what it waits on if anything. Actions: **Start it** (primary), **Open**, **Drop it**
-  (confirms in place: "Drop SHT-7? It is cancelled and can't be started again." → **Yes, drop it** / **Keep it**).
-- **Quick task cards** (newest 12, tappable → [task review](04-task-review.md)): key, title, status
-  badge, "PR open", "review it" when In Review, supervision badges ("waiting on permission in Paseo",
-  "waiting on your sign-off", "retry 2 at 14:10"), and a **Start** button for one in Backlog with nothing
-  to wait on.
-- Empty: "No quick tasks yet."
+## Quick tasks
+
+Newest 12 quick tasks (no feature; discovered work is in Waiting on you), one card of rows, each
+tappable → [task review](04-task-review.md): key (mono), status badge, supervision badges ("waiting on
+permission in Paseo", "waiting on your sign-off", "retry 2 at 14:10"), title, then "Review it" when In
+Review, "PR open", what it waits on, or a **Start** button for one in Backlog with nothing to wait on.
+Empty: "No quick tasks yet."
 
 ## Setup needs attention
 
@@ -105,7 +122,8 @@ lines. Footer: "Settings → Foundry runs the check again."
 |-------|-------|
 | Loading | Spinner |
 | Unknown project key | Breadcrumb and "No Foundry project <KEY>." |
-| No features | Each section shows "None." (Completed: "Nothing shipped yet.") |
+| Nothing in the project yet | No columns: a card "Nothing is being built here yet", what a feature and a quick task are, **New quick task** / **New feature**, and "Ships as a GitHub pull request · default loop backend" with **Change** (opens Project settings in place). The header drops its two New buttons. |
+| No features in a stage | "None." (Completed: "Nothing shipped yet.") |
 | Filters hide everything | Same empty lines; no "clear filters" affordance |
 | Action refused | Toast `CODE: message` |
 
@@ -116,7 +134,7 @@ lines. Footer: "Settings → Foundry runs the check again."
 | Project manager | Opens [PM chat](05-project-manager.md) |
 | Loops | Opens [Loops library](06-loops-library.md) |
 | Change ship mode | Saved at once |
-| New feature → Create | Opens the [feature](03-feature.md) |
+| New feature → Create feature | Opens the [feature](03-feature.md) |
 | New quick task → Create and start | Task appears in the list and starts |
 | Start / Drop discovered work | Starts it, or cancels it |
 | Tap a feature card | [Feature](03-feature.md) |
@@ -126,6 +144,6 @@ lines. Footer: "Settings → Foundry runs the check again."
 
 ## Desktop and phone
 
-- Desktop: a single centred column up to 1100 px. Filters fit on one or two lines.
-- Phone: the ship-mode toggle's long first label takes a full line; the three filter groups wrap onto
-  three or more lines and push the feature list well down the page (see `m35-phone-board.png`).
+- Desktop: two columns up to 1100 px; the header buttons sit on the right of the name.
+- Phone: one column. Header buttons wrap under the name; Waiting on you and Features come before Quick
+  tasks and Project settings.

@@ -203,6 +203,16 @@ scripts/dev-reset.sh --yes       # archive Foundry's workspaces, remove foundry-
 scripts/dev-reset.sh --sandbox   # a separate throwaway Paseo daemon with a fresh Foundry; your Paseo is untouched
 ```
 
+To look at the screens with real data, start a throwaway Paseo with a sample to-do app (needs `cd e2e && npm ci`
+once; the scripted harness stands in for the agents). It seeds a Todo project with a feature building, a spec
+in review, a paused feature, a quick task in review and discovered work; an empty project with no checks; and
+a repo not used with Foundry yet:
+
+```sh
+scripts/sample-project.sh          # then open http://127.0.0.1:6795 (Paseo's web app)
+scripts/sample-project.sh --stop
+```
+
 Foundry keeps its data in `~/.foundry-paseo/foundry.db` (`FOUNDRY_HOME` moves it). It refuses a database that another program made, such as the older Go Foundry's `~/.foundry`, rather than change it.
 
 The setup check lists anything missing (role profiles, a
