@@ -168,10 +168,13 @@ async function script(s: Session, text: string): Promise<string> {
   if (s.pm) {
     if (/Where are we/.test(text)) {
       const board = JSON.parse(await call(s, "get_board", {})) as { key: string; status: string }[];
-      return `Where we are: ${board.map((i) => `${i.key} is ${i.status}`).join("; ")}.`;
+      return `Where we are: ${board.map((i) => `${i.key} is ${i.status.replace("_", " ")}`).join("; ")}.`;
     }
     const cancel = /Cancel (\S+-\d+)/.exec(text);
-    if (cancel) return `Proposed: ${await call(s, "propose_actions", { reason: `You asked to cancel ${cancel[1]}.`, actions: [{ action: "cancel", issue: cancel[1] }] })}`;
+    if (cancel) {
+      await call(s, "propose_actions", { reason: `You asked to cancel ${cancel[1]}.`, actions: [{ action: "cancel", issue: cancel[1] }] });
+      return `I proposed cancelling ${cancel[1]}.`;
+    }
     return "Noted.";
   }
 
