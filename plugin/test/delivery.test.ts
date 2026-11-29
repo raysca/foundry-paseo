@@ -147,6 +147,7 @@ test("Build ends, Verify passes on the merged head and the feature ships by loca
   assert.equal(store.feature(fid)!.stage, "done");
   assert.ok(store.events({ feature: fid }).some((e) => e.kind === "shipped"));
   assert.equal(featuresOverview(store).buckets.completed, 1);
+  assert.equal(featuresOverview(store).rows[0]!.delivery_label, "Shipped");
 });
 
 test("a failed requirement becomes a task, Build runs it, Verify runs again and Ship merges in a temporary worktree", async () => {
