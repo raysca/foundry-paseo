@@ -273,13 +273,14 @@ export function Badge({ label, tone = "muted" }: { label: string; tone?: Tone })
   );
 }
 
-export function Btn({ label, onPress, kind = "secondary", disabled }: { label: string; onPress: () => void; kind?: "primary" | "secondary" | "danger"; disabled?: boolean }) {
+export function Btn({ label, onPress, kind = "secondary", disabled, a11yLabel }: { label: string; onPress: () => void; kind?: "primary" | "secondary" | "danger"; disabled?: boolean; a11yLabel?: string }) {
   const c = useColors();
   const bg = kind === "primary" ? c.accent : kind === "danger" ? c.statusDanger : c.surface2;
   const fg = kind === "secondary" ? c.foreground : c.accentForeground;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={a11yLabel}
       accessibilityState={{ disabled: !!disabled }}
       onPress={disabled ? undefined : onPress}
       // 36px drawn, 44px to touch (BUGS UI5): wrapped rows of buttons stay compact on a desktop.

@@ -31,18 +31,96 @@ function Feature({ id }: { id: number }) {
   if (!f) return <Page><T>No feature {id}.</T></Page>;
   const p = s.projects.find((x) => x.id === f.project_id)!;
   const row = (s.overview.rows as any[]).find((r) => r.id === id);
+  const building = ["build", "verify", "ship", "done"].includes(f.stage);
   return (
-    <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home, { project: p.key }) }, { label: p.name, onPress: () => go(SCREEN.home, { project: p.key }) }, { label: f.title }]}>
+    <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: p.name, onPress: () => go(SCREEN.home, { project: p.key }) }, { label: f.title }]}>
       <Header s={s} f={f} row={row} projectKey={p.key} />
       <SpecChange s={s} f={f} />
-      <Questions s={s} f={f} />
-      <Docs s={s} f={f} />
-      <Requirements s={s} f={f} />
-      <Proposal s={s} f={f} />
-      <MergeOrder s={s} f={f} />
-      <Tasks s={s} f={f} />
-      <Delivery s={s} f={f} />
+      {/* The stage's work in the main column; what it rests on beside it (stacked on a phone). */}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
+        <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 460, minWidth: 0, gap: 20 }}>
+          <Questions s={s} f={f} />
+          {building ? <BuildSummary row={row} /> : <Docs s={s} f={f} />}
+          <Proposal s={s} f={f} />
+          <Tasks s={s} f={f} />
+          {f.stage !== "build" ? <Delivery s={s} f={f} /> : null}
+          {building ? <Docs s={s} f={f} /> : null}
+        </View>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 0, gap: 20 }}>
+          <YourRequest f={f} />
+          <Requirements s={s} f={f} />
+          {f.stage === "build" ? <Delivery s={s} f={f} /> : null}
+          <MergeOrder s={s} f={f} />
+        </View>
+      </View>
     </Page>
+  );
+}
+
+/** What you asked for, while there is no spec to read it in yet. */
+function YourRequest({ f }: { f: any }) {
+  if (!["clarify", "spec"].includes(f.stage) || !f.idea) return null;
+  return (
+    <Section title="Your request">
+      <Card>
+        <T size={13}>{f.idea}</T>
+        <T muted size={12}>{f.flow === "quick" ? "Quick flow: one approval for the spec, plan and task list." : "Standard flow: you approve the spec, plan and task list one by one."}</T>
+      </Card>
+    </Section>
+  );
+}
+
+/** From Build on: how far the feature is, by task status and requirement coverage. */
+function BuildSummary({ row }: { row: any }) {
+  const c = useColors();
+  if (!row?.progress.total) return null;
+  const sp = row.progress.split;
+  const legend: [string, number, string][] = [
+    ["Done", sp.done, c.statusSuccess],
+    ["In review", sp.in_review, c.accent],
+    ["In progress", sp.in_progress, c.accent],
+    ["Waiting on you", sp.waiting, c.statusWarning],
+    ["Failed or blocked", sp.failed_or_blocked, c.statusDanger],
+    ["Not started", sp.not_started, c.foregroundMuted],
+  ];
+  return (
+    <Card style={{ gap: 8 }}>
+      <Row wrap>
+        <T bold size={22}>{row.progress.percent ?? 0}%</T>
+        <T muted size={13}>
+          {row.progress.done} of {row.progress.total} tasks done{row.coverage.total ? ` · ${row.coverage.covered} of ${row.coverage.total} requirements covered` : ""}
+        </T>
+      </Row>
+      <Progress split={sp} total={row.progress.total} />
+      <Row wrap gap={14}>
+        {legend.filter(([, n]) => n).map(([label, n, color]) => (
+          <Row key={label} gap={6}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+            <T muted size={12}>{label} {n}</T>
+          </Row>
+        ))}
+      </Row>
+    </Card>
+  );
+}
+
+/** The stages as a line of steps: done, the current one, and what's ahead. */
+function Stages({ stage }: { stage: string }) {
+  const c = useColors();
+  const idx = STAGES.indexOf(stage);
+  return (
+    <View accessibilityRole="list" accessibilityLabel="Stages" style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
+      {STAGES.map((st, i) => {
+        const done = i < idx;
+        const now = i === idx;
+        return (
+          <View key={st} accessibilityState={{ selected: now }} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: done ? c.statusSuccess : now ? c.accent : c.border, backgroundColor: done ? c.statusSuccess : "transparent" }} />
+            <Text style={{ fontSize: 12, color: now ? c.accent : done ? c.foreground : c.foregroundMuted, fontWeight: now ? "600" : "400" }}>{STAGE_NAME[st]}</Text>
+          </View>
+        );
+      })}
+    </View>
   );
 }
 
@@ -77,25 +155,38 @@ function HeldBranch({ hold, featureId, slice, branch }: { hold?: { key: string; 
 function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; projectKey: string }) {
   const act = useAct();
   const [cancelling, setCancelling] = useState(false);
-  const idx = STAGES.indexOf(f.stage);
+  const [more, setMore] = useState(false);
   const running = s.issues.filter((i) => i.feature_id === f.id && i.status === "In_Progress");
+  const canCancel = f.status !== "cancelled" && f.stage !== "done";
   return (
-    <Card>
-      <Row wrap>
-        <T bold size={18}>{f.title}</T>
-        <Badge label={STAGE_NAME[f.stage] ?? f.stage} tone="info" />
-        {f.flow === "quick" ? <Badge label="quick flow" tone="muted" /> : null}
-        {f.round > 1 ? <Badge label={`reopened · round ${f.round}`} tone="muted" /> : null}
-        {f.spec_change_open ? <Badge label="spec changed" tone="warning" /> : null}
-        {f.status !== "active" ? <Badge label={f.status} tone="warning" /> : null}
-        {f.planning_busy ? <Badge label="project manager is working" tone="info" /> : null}
-      </Row>
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260, gap: 4 }}>
+          <Row wrap>
+            <T bold size={24}>{f.title}</T>
+            <Badge label={STAGE_NAME[f.stage] ?? f.stage} tone="info" />
+            {f.flow === "quick" ? <Badge label="quick flow" tone="muted" /> : null}
+            {f.round > 1 ? <Badge label={`reopened · round ${f.round}`} tone="muted" /> : null}
+            {f.spec_change_open ? <Badge label="spec changed" tone="warning" /> : null}
+            {f.status !== "active" ? <Badge label={f.status} tone="warning" /> : null}
+            {f.planning_busy ? <Badge label="project manager is working" tone="info" /> : null}
+          </Row>
+          <T muted size={12} mono>{f.branch} · head {short(f.head_sha)}</T>
+        </View>
+        <Row wrap>
+          <Btn label="Ask the project manager" onPress={() => go(SCREEN.chat, { project: projectKey, feature: String(f.id) })} />
+          {f.status === "active" && f.stage !== "done" ? <Btn label="Pause new tasks" onPress={() => void act.run("feature.pause", { id: f.id })} /> : null}
+          {f.status === "paused" ? <Btn label="Resume" kind="primary" onPress={() => void act.run("feature.resume", { id: f.id })} /> : null}
+          {canCancel ? <Btn label={more ? "×" : "⋯"} a11yLabel={more ? "Close feature actions" : "More feature actions"} onPress={() => setMore(!more)} /> : null}
+        </Row>
+      </View>
+      {more && canCancel ? (
+        <Row wrap>
+          <Btn label="Cancel feature" kind="danger" onPress={() => setCancelling(true)} />
+        </Row>
+      ) : null}
+      <Stages stage={f.stage} />
       {row?.phase && row.phase.state !== "idle" && row.phase.state !== "failed" ? <T size={13}>{phaseText(row.phase)}</T> : null}
-      <T muted size={13}>
-        {STAGES.map((st, i) => `${i < idx ? "✓" : i === idx ? "●" : "○"} ${STAGE_NAME[st]}`).join("   ")}
-      </T>
-      <T muted size={12} mono>{f.branch} · head {short(f.head_sha)}</T>
-      {row ? <Progress split={row.progress.split} total={row.progress.total} /> : null}
       {f.planning_error ? (
         <Card tone="danger">
           <T>{f.planning_error}</T>
@@ -103,12 +194,6 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
         </Card>
       ) : null}
       <HeldBranch hold={s.holds?.find((x) => x.key === `feature_hold:${f.id}`)} featureId={f.id} branch={f.branch} />
-      <Row wrap>
-        {f.status === "active" && f.stage !== "done" ? <Btn label="Pause new tasks" onPress={() => void act.run("feature.pause", { id: f.id })} /> : null}
-        {f.status === "paused" ? <Btn label="Resume" kind="primary" onPress={() => void act.run("feature.resume", { id: f.id })} /> : null}
-        {f.status !== "cancelled" && f.stage !== "done" ? <Btn label="Cancel feature" kind="danger" onPress={() => setCancelling(!cancelling)} /> : null}
-        <Btn label="Ask the project manager" onPress={() => go(SCREEN.chat, { project: projectKey, feature: String(f.id) })} />
-      </Row>
       {f.status === "paused" ? (
         // Pausing stops new tasks only: say so, and list what is still running (BUGS UX5).
         <T muted size={13}>
@@ -126,7 +211,7 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
           </Row>
         </Card>
       ) : null}
-    </Card>
+    </View>
   );
 }
 
@@ -181,7 +266,7 @@ function Docs({ s, f }: { s: State; f: any }) {
   const inReview = docs.find((d) => d.status === "in_review");
   const [kind, setKind] = useState<DocKind | null>(null);
   const phase = (s.overview.rows as any[]).find((r) => r.id === f.id)?.phase;
-  if (!docs.length) return f.stage === "clarify" ? null : <Section title="Documents"><Empty text={phaseText(phase) ?? (f.planning_error ? "The planning turn failed before writing the spec: retry it above." : "No documents yet.")} /></Section>;
+  if (!docs.length) return f.stage === "clarify" || ["build", "verify", "ship", "done"].includes(f.stage) ? null : <Section title="Documents"><Empty text={phaseText(phase) ?? (f.planning_error ? "The planning turn failed before writing the spec: retry it above." : "No documents yet.")} /></Section>;
   const shown = (kind && docs.some((d) => d.kind === kind) ? kind : (inReview?.kind ?? docs[docs.length - 1]!.kind)) as DocKind;
   const order: DocKind[] = ["spec", "plan", "tasks"];
   return (
@@ -503,27 +588,36 @@ function History({ f, kind, headSha }: { f: any; kind: DocKind; headSha: string 
   );
 }
 
+/** Each requirement with the tasks that cover it: coverage while tasks are proposed, their status after. */
 function Requirements({ s, f }: { s: State; f: any }) {
+  const c = useColors();
   const reqs = s.requirements.filter((r) => r.feature_id === f.id);
   if (!reqs.length) return null;
   const issues = s.issues.filter((i) => i.feature_id === f.id && i.status !== "Cancelled");
+  const proposed = parseJson<any[]>(s.proposals.find((x) => x.feature_id === f.id && x.status === "proposed")?.tasks, []);
   return (
-    <Section title={`Requirements (${reqs.length})`}>
-      {reqs.map((r) => {
-        const covering = issues.filter((i) => parseJson<string[]>(i.requirement_refs, []).includes(r.ref));
-        return (
-          <Card key={r.ref}>
-            <Row wrap>
-              <T bold>{r.ref}</T>
-              <T>{r.title}</T>
-              {covering.length ? covering.map((i) => <Badge key={i.key} label={`${i.key} ${i.status.replace("_", " ")}`} tone={STATUS_TONE[i.status]} />) : null}
-            </Row>
-            {parseJson<string[]>(r.criteria, []).map((c, n) => (
-              <T key={n} muted size={13}>• {c}</T>
-            ))}
-          </Card>
-        );
-      })}
+    <Section title={proposed.length && !issues.length ? "Requirement coverage" : "Requirements"}>
+      <Card style={{ padding: 0, gap: 0 }}>
+        {reqs.map((r) => {
+          const covering = issues.filter((i) => parseJson<string[]>(i.requirement_refs, []).includes(r.ref));
+          const planned = proposed.filter((t) => (t.requirement_refs ?? []).includes(r.ref)).length;
+          return (
+            <View key={r.ref} style={{ padding: 10, gap: 4, borderTopWidth: 1, borderColor: c.border, marginTop: -1 }}>
+              <Row wrap>
+                <T mono muted size={12}>{r.ref}</T>
+                <T size={13}>{r.title}</T>
+              </Row>
+              <Row wrap gap={6}>
+                {covering.length
+                  ? covering.map((i) => <Badge key={i.key} label={`${i.key} ${i.status.replace("_", " ")}`} tone={STATUS_TONE[i.status]} />)
+                  : proposed.length
+                    ? <T muted size={12}>{planned ? `${planned} proposed task${planned === 1 ? "" : "s"}` : "No task covers it"}</T>
+                    : null}
+              </Row>
+            </View>
+          );
+        })}
+      </Card>
     </Section>
   );
 }
@@ -612,37 +706,44 @@ function Proposal({ s, f }: { s: State; f: any }) {
 const SLICE_STATUS: Record<string, string> = { planned: "Planned", building: "Building", verify: "Verify", ship: "Ship", shipped: "Shipped", cancelled: "Cancelled" };
 
 function Tasks({ s, f }: { s: State; f: any }) {
+  const c = useColors();
   const issues = s.issues.filter((i) => i.feature_id === f.id);
   if (!issues.length) return null;
   const slices = (s.slices ?? []).filter((x: any) => x.feature_id === f.id);
   // One group per slice, in merge order; tasks with no slice (from before slices) form one group.
   const groups = slices.length > 1 ? slices.map((sl: any) => ({ sl, list: issues.filter((i) => i.slice_id === sl.id) })) : [{ sl: null as any, list: issues }];
+  const line = { padding: 12, gap: 4, borderTopWidth: 1, borderColor: c.border, marginTop: -1 } as const;
   return (
     <Section title={`Tasks (${issues.length})`}>
-      {groups.map(({ sl, list }) => (
-        <View key={sl?.id ?? 0} style={{ gap: 8 }}>
-          {sl ? (
-            <Row wrap>
-              <Badge label={`Slice ${sl.n} of ${slices.length}`} tone={sl.status === "shipped" ? "success" : sl.status === "planned" ? "muted" : "info"} />
-              <T bold>{sl.title}</T>
-              <T muted size={12}>{SLICE_STATUS[sl.status] ?? sl.status} · {list.filter((i) => i.status === "Done").length} of {list.length} done · {sl.n === 1 ? "merges first" : `merges after slice ${sl.n - 1}`}</T>
-            </Row>
-          ) : null}
-      {list.map((i) => (
-        <Card key={i.key} onPress={() => go(SCREEN.issue, { key: i.key })}>
-          <Row wrap>
-            <T bold>{i.key}</T>
-            <T>{i.title}</T>
-            <Badge label={i.status.replace("_", " ")} tone={STATUS_TONE[i.status]} />
-            {i.flag ? <Badge label={i.flag} tone="warning" /> : null}
-            {i.status === "In_Review" ? <Badge label="review it" tone="info" /> : null}
-            <SupervisionBadges issue={i} attempt={s.attempts.find((a: any) => a.issue_key === i.key)} />
-          </Row>
-          {i.reason ? <T muted size={12}>{i.reason}</T> : null}
-        </Card>
-      ))}
-        </View>
-      ))}
+      <Card style={{ padding: 0, gap: 0 }}>
+        {groups.map(({ sl, list }) => (
+          <View key={sl?.id ?? 0}>
+            {sl ? (
+              <View style={{ ...line, backgroundColor: c.surface2 }}>
+                <Row wrap>
+                  <T muted size={12}>Slice {sl.n}</T>
+                  <T bold size={13}>{sl.title}</T>
+                  <Badge label={SLICE_STATUS[sl.status] ?? sl.status} tone={sl.status === "shipped" ? "success" : sl.status === "planned" ? "muted" : "info"} />
+                  <T muted size={12}>{list.filter((i) => i.status === "Done").length} of {list.length} done</T>
+                </Row>
+              </View>
+            ) : null}
+            {list.map((i) => (
+              <Pressable key={i.key} onPress={() => go(SCREEN.issue, { key: i.key })} style={line}>
+                <Row wrap>
+                  <T mono muted size={12}>{i.key}</T>
+                  <T size={13}>{i.title}</T>
+                  <Badge label={i.status.replace("_", " ")} tone={STATUS_TONE[i.status]} />
+                  {i.flag ? <Badge label={i.flag} tone="warning" /> : null}
+                  {i.status === "In_Review" ? <T size={12} style={{ color: c.accent }}>Review it</T> : null}
+                  <SupervisionBadges issue={i} attempt={s.attempts.find((a: any) => a.issue_key === i.key)} />
+                </Row>
+                {i.reason ? <T muted size={12}>{i.reason}</T> : null}
+              </Pressable>
+            ))}
+          </View>
+        ))}
+      </Card>
     </Section>
   );
 }
