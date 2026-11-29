@@ -11,6 +11,26 @@ export type Created = { kind: "profile" | "provider"; id: string; value: unknown
 
 export const providerFor = (harness: string) => `foundry-${harness}`;
 
+// ponytail: Paseo's built-in harness ids, copied (the protocol doesn't export them). A provider may extend
+// only these (or acp), so a plugin's provider (antigravity, goose, ...) can't be wrapped. Upstream ask.
+const EXTENDABLE = ["claude", "codex", "copilot", "opencode", "pi", "omp"];
+
+/** Foundry's wrapper of a harness: the same harness with Paseo's orchestration tools off, or null if Paseo can't derive one. */
+export const wrapperFor = (harness: string) =>
+  EXTENDABLE.includes(harness) ? { extends: harness, label: `Foundry ${harness}`, paseoTools: { disabledTools: [...PASEO_TOOLS_OFF] } } : null;
+
+/** Adds the wrapper for each harness named that has none. Existing providers are left as they are. */
+export function wrapPatch(config: Config, harnesses: readonly string[]): { patch: Record<string, unknown>; created: { kind: "provider"; id: string; value: unknown }[] } {
+  const providers: Record<string, unknown> = {};
+  for (const h of harnesses) {
+    const id = providerFor(h);
+    const value = wrapperFor(h);
+    if (value && !(config.providers ?? {})[id] && !providers[id]) providers[id] = value;
+  }
+  const created = Object.entries(providers).map(([id, value]) => ({ kind: "provider" as const, id, value }));
+  return { patch: created.length ? { providers } : {}, created };
+}
+
 export function profilesPatch(config: Config, choices: readonly ProfileChoice[]): { patch: Record<string, unknown>; added: string[]; created: Created[] } {
   const created: Created[] = [];
   const providers: Record<string, unknown> = {};
@@ -19,11 +39,13 @@ export function profilesPatch(config: Config, choices: readonly ProfileChoice[])
   for (const c of choices) {
     const id = profileId(c.role);
     if (existing.some((p) => p.id === id) || fresh.some((p) => p.id === id)) continue;
-    const provider = providerFor(c.harness);
-    if (!(config.providers ?? {})[provider] && !providers[provider]) {
-      // Paseo's own orchestration tools off, so Foundry's agents can't start agents or answer permissions.
-      providers[provider] = { extends: c.harness, label: `Foundry ${c.harness}`, paseoTools: { disabledTools: [...PASEO_TOOLS_OFF] } };
-      created.push({ kind: "provider", id: provider, value: providers[provider] });
+    // Paseo's own orchestration tools off, so Foundry's agents can't start agents or answer permissions.
+    // A harness Paseo can't wrap runs bare, and the setup check says so.
+    const wrapper = wrapperFor(c.harness);
+    const provider = wrapper ? providerFor(c.harness) : c.harness;
+    if (wrapper && !(config.providers ?? {})[provider] && !providers[provider]) {
+      providers[provider] = wrapper;
+      created.push({ kind: "provider", id: provider, value: wrapper });
     }
     const profile = { id, name: `Foundry ${c.role}`, provider, model: c.model };
     fresh.push(profile);

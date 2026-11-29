@@ -23,43 +23,58 @@ also posts failed and flagged tasks to an **Updates** thread, where the PM propo
 
 ## Layout
 
+The chat fills the screen: the messages scroll, and the composer stays at the bottom.
+
 1. Breadcrumb `Foundry › Project › Project manager`.
-2. No heading (the title bar and the crumb say "Project manager"); when cards wait, a warning badge "2
-   cards wait for you".
+2. On a desktop the heading **Project manager** with, when cards wait, a warning badge "2 cards wait for
+   you" at its right. On a phone and in the popup there is no heading (the popup's own bar says
+   "Project manager" over the project's name), only the badge.
 3. **Threads:** on a desktop a 200 px column on the left ("THREADS", one row per thread: Main, Updates,
-   then any you started in mono; the open one highlighted; a warning count of cards waiting in it),
-   then **+ New thread**. On a phone the threads are a wrapping row of chips with **+ New thread** at
-   its end. **+ New thread** opens a "new thread" field with **Start thread** and **Cancel**, and an
-   inline error for a bad name ("Use lower case letters, digits and dashes…", or "updates" is reserved).
-4. The open thread, to the right (below on a phone):
-   - In Updates: "Foundry posts failed and flagged tasks here, and the project manager proposes what to
-     do. You can't write in this thread; ask in Main."
+   then any you started in mono; the open one highlighted; an accent count of cards waiting in it),
+   then **+ New thread**. On a phone and in the popup the threads are a scrolling row of round pills
+   (the open one filled) with a round **+** ("New thread") at its end. Either opens a "new thread"
+   field with **Start thread** and **Cancel**, and an inline error for a bad name ("Use lower case
+   letters, digits and dashes…", or "updates" is reserved).
+4. The open thread, to the right of a dividing line (below on a phone):
+   - In Updates, above a line: "Foundry posts failed and flagged tasks here, and the project manager
+     proposes what to do. You can't write in this thread; ask in Main."
    - When the list is capped: "Showing the newest N messages of this thread."
-   - **Messages**, oldest first: yours right-aligned, others left-aligned, max 85% wide; a small header
-     "You · 28 Nov, 14:05", "Project manager · …" or "Foundry · …", once per run of messages from the
-     same sender within five minutes; a bubble (yours plain text on surface 2; theirs rendered markdown
-     on surface 1). A proposal shows as its **action card** alone (its reason is on the card).
-     Foundry's "Card 3 applied." and "Card 3 declined; nothing changed." are not shown, since the
-     card's badge says it; a failure or a partial start ("could not start SHT-4") is.
+   - **Messages**, oldest first, sitting at the bottom when there are few: yours right-aligned (max 78%
+     wide on a desktop), others left-aligned (max 85%); a small header "You · 28 Nov, 14:05",
+     "Project manager · 14:06" or "Foundry · …" (the date only when the day changes), once per run of
+     messages from the same sender within five minutes; a bubble with one square corner on the
+     sender's side (yours plain text on surface 2; theirs rendered markdown on surface 1). Task keys of
+     your projects (`SHT-3`) show as mono chips. A proposal shows as its **action card** alone (its
+     reason is on the card). Foundry's "Card 3 applied." and "Card 3 declined; nothing changed." are not
+     shown, since the card says it; a failure or a partial start ("could not start SHT-4") is.
+   - **Updates posts:** one per task. A badge (**Done** success, **Failed** danger, **Flagged**
+     warning), the task key as a chip that opens the task, its title, and one line on what happened
+     ("Check unittest failed after 1 fix round.", or the reviewer's reason). A failed post has a red
+     border and a red tint. The full report under it goes to the project manager, not to you.
    - **Busy line:** "The project manager is replying… since 14:05", or a warning card "The project
      manager is waiting for a permission" ("Open its agent in Paseo to allow or deny it").
    - **Retry** (primary) when the PM didn't answer the last message.
-   - **Composer card** (not in Updates): an "About <feature>, SHT-3" chip with × to drop the context
-     when opened with one, a multiline field ("Ask about progress, or ask it to reprioritise, retry or
-     cancel a task") and **Send** (primary, right).
+   - **Composer** (not in Updates): an "About <feature>, SHT-3" chip with × to drop the context when
+     opened with one, then a borderless multiline field and the send button. Desktop: a card, the field
+     "Ask about progress, or ask it to reprioritise, retry or cancel a task" with **Send** (primary)
+     beside it. Phone and popup: a bar along the bottom, the field "Ask about progress or a task" and a
+     square ↑ button ("Send").
 
-The page scrolls to the newest message when it opens and follows new messages.
+It opens at the newest message and follows new messages.
 
 ## Action card
 
-- Title "Proposed change" (or "Proposed changes"; "Change" / "Changes" once decided) with a badge:
-  "waiting for you" (warning, and the card gets a warning border), "you said yes" or "applied by the
-  project manager" (success), "declined" (muted), "couldn't be applied".
+- While proposed: "Proposed change" (or "Proposed changes") with a warning badge "waiting for you"
+  ("waiting" on a phone).
 - One row per action, numbered when there are several: "Set SHT-3 to priority 1", "Retry SHT-4",
-  "Cancel SHT-5", with its reason under it.
-- The card's reason (muted), then warnings as "⚠" rows in the warning colour (e.g. what else is affected).
-- While proposed, right-aligned: **No** and **Yes, apply** (primary; "Yes, apply both" for two actions,
-  "Yes, apply all N" for more).
+  "Cancel SHT-5" (the key a chip that opens the task), with its reason under it.
+- The card's reason, then warnings as "⚠" rows in the warning colour (e.g. what else is affected).
+- A footer on a darker band: **No** and the yes button, right-aligned on a desktop, side by side 1 : 1.6
+  on a phone. The yes reads "Yes, retry", "Yes, cancel it" or "Yes, apply" for one action, "Yes, apply
+  both" for two, "Yes, apply all N" for more. In Updates, a card about one task also offers **Open
+  SHT-4**.
+- Once decided it shrinks to one dimmed line: the change (or "N changes") and a badge "applied · by
+  you", "applied · by the project manager", "declined · by you" or "couldn't be applied".
 
 ## States
 
@@ -77,10 +92,11 @@ Opening a thread marks it read (this clears its share of the sidebar badge).
 ## Flows to other screens
 
 - Crumbs → [Project home](02-project-home.md)
-- Message bodies can mention tasks and features but aren't links today.
+- A task chip on an action card or an Updates post → [Task](04-task-review.md). Chips inside a message
+  body aren't links (Paseo's markdown opens links outside the app).
 
 ## Desktop and phone
 
 - Desktop: threads in a column on the left, the conversation beside it.
-- Phone: threads as a row of chips above the conversation. The composer is at the bottom of the
-  scroll, not pinned above the keyboard.
+- Phone and popup: threads as a row of pills above the conversation; the composer is pinned at the
+  bottom.

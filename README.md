@@ -164,7 +164,10 @@ Foundry appears in Paseo's sidebar. On a first install it asks for its **agent p
 for each role (builder, reviewer, planner, project manager) pick a harness and a model from what Paseo has
 on this machine, or copy one role's choice to all. **Create agent profiles** adds only the missing
 profiles to Paseo's settings, plus a `foundry-<harness>` provider that hides Paseo's own agent tools from
-Foundry's agents. Existing profiles are never changed.
+Foundry's agents. Existing profiles are never changed. You can point a profile at any Paseo provider
+later: when it names a built-in harness bare (say `opencode`), the setup check adds `foundry-opencode` and
+Foundry runs the profile through it. A plugin's provider (say `antigravity`) can't be wrapped, because Paseo
+lets a provider extend only its built-in harnesses; the setup check warns that its agents see Paseo's tools.
 
 Then it lists your Paseo projects. The first time you use one, Foundry says what it will do in that repo
 and waits for your yes.

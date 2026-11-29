@@ -196,27 +196,31 @@ export const short = (sha?: string | null) => (sha ? sha.slice(0, 7) : "none");
 
 // ---------- building blocks ----------
 export function Page({ children, crumbs }: { children: ReactNode; crumbs?: { label: string; onPress?: () => void }[] }) {
-  const c = useColors();
   return (
     <View style={{ padding: 16, gap: 16, maxWidth: 1100, width: "100%", alignSelf: "center" }}>
-      {crumbs?.length ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-          {crumbs.map((x, i) => (
-            <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              {i ? <Text style={{ color: c.foregroundMuted }}>›</Text> : null}
-              {x.onPress ? (
-                // A tap target a finger can hit: 44px tall with the slop (BUGS UI5).
-                <Pressable accessibilityRole="link" onPress={x.onPress} hitSlop={{ top: 12, bottom: 12, left: 4, right: 4 }} style={{ minHeight: 24, justifyContent: "center" }}>
-                  <Text style={{ color: c.accent }}>{x.label}</Text>
-                </Pressable>
-              ) : (
-                <Text style={{ color: c.foregroundMuted }}>{x.label}</Text>
-              )}
-            </View>
-          ))}
-        </View>
-      ) : null}
+      {crumbs?.length ? <Crumbs items={crumbs} /> : null}
       {children}
+    </View>
+  );
+}
+
+export function Crumbs({ items }: { items: { label: string; onPress?: () => void }[] }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+      {items.map((x, i) => (
+        <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          {i ? <Text style={{ color: c.foregroundMuted }}>›</Text> : null}
+          {x.onPress ? (
+            // A tap target a finger can hit: 44px tall with the slop (BUGS UI5).
+            <Pressable accessibilityRole="link" onPress={x.onPress} hitSlop={{ top: 12, bottom: 12, left: 4, right: 4 }} style={{ minHeight: 24, justifyContent: "center" }}>
+              <Text style={{ color: c.accent }}>{x.label}</Text>
+            </Pressable>
+          ) : (
+            <Text style={{ color: c.foregroundMuted }}>{x.label}</Text>
+          )}
+        </View>
+      ))}
     </View>
   );
 }
