@@ -3,7 +3,7 @@
 # spec, plan and task list approved at their SHAs, its two tasks run and are accepted, then Verify
 # fails a check in its fresh workspace, you ship with the gap, and the feature merges into main locally.
 source "$(dirname "$0")/lib.sh"
-rm -rf "$WORK" && mkdir -p "$WORK" "$FOUNDRY_HOME"
+fresh_work "$FOUNDRY_HOME"
 trap stop_daemon EXIT
 echo '{"questionWindowSeconds": 5}' > "$FOUNDRY_HOME/config.json"
 

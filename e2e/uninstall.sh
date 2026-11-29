@@ -5,7 +5,7 @@
 #   2. scripts/uninstall-local.sh --purge removes Foundry's unedited profiles, keeps an edited one and yours,
 #      deletes the data folder after a final copy, keeps the repo's branches, and removes the plugin
 source "$(dirname "$0")/lib.sh"
-stop_daemon; rm -rf "$WORK" && mkdir -p "$WORK" "$FOUNDRY_HOME"
+stop_daemon; fresh_work "$FOUNDRY_HOME"
 trap stop_daemon EXIT
 U() { PASEO_BIN="$PASEO_BIN" PASEO_HOME="$PHOME" bash "$ROOT/scripts/uninstall-local.sh" "$@"; }
 profiles() { python3 -c "import json;print(' '.join(sorted(x['id'] for x in json.load(open('$PHOME/config.json'))['daemon']['agentProfiles'])))"; }
@@ -48,9 +48,12 @@ json.dump(c, open(p, "w"), indent=2)
 PY
 P daemon stop >/dev/null 2>&1 || true; P start --timeout 300 >/dev/null
 wait_for "True" 30 "daemon back" || true; sleep 3
+# Something of yours in the same folder (FOUNDRY_HOME shared with other things): it stays (BUGS IN2).
+echo "mine" > "$FOUNDRY_HOME/notes.txt"
 U --purge
 [ "$(profiles)" = "foundry-planner foundry-pm foundry-reviewer users-own" ] || { log "wrong profiles left: $(profiles)"; exit 1; }
-[ ! -e "$FOUNDRY_HOME" ] || { log "data folder still there"; exit 1; }
+[ ! -e "$FOUNDRY_HOME/foundry.db" ] || { log "Foundry's database still there"; exit 1; }
+[ "$(ls -A "$FOUNDRY_HOME")" = "notes.txt" ] || { log "data folder: expected only notes.txt, found: $(ls -A "$FOUNDRY_HOME")"; exit 1; }
 ls "$(dirname "$FOUNDRY_HOME")"/foundry-home-final-backup-*.db >/dev/null || { log "no final copy"; exit 1; }
 git -C "$WORK/repo" rev-parse --verify -q foundry/feature/kept >/dev/null || { log "a branch was deleted"; exit 1; }
 P plugin ls 2>/dev/null | grep -qE '^foundry[[:space:]]' && { log "plugin still installed"; exit 1; }

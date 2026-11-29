@@ -4,10 +4,12 @@
 set -euo pipefail
 export E2E="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export ROOT="$(cd "$E2E/.." && pwd)"
-export WORK="${WORK:-${TMPDIR:-/tmp}/foundry-e2e}"
+# Overrides use Foundry's own names: a generic WORK or PORT already in the environment (HPC and CI set
+# $WORK, dev shells often set $PORT) is ignored, because the suite deletes $WORK (BUGS IN1).
+export WORK="${FOUNDRY_E2E_WORK:-${TMPDIR:-/tmp}/foundry-e2e}"
 export PHOME="$WORK/paseo-home"
 export FOUNDRY_HOME="$WORK/foundry-home"
-export PORT="${PORT:-6790}"
+export PORT="${FOUNDRY_E2E_PORT:-6790}"
 export FOUNDRY_DAEMON_URL="ws://127.0.0.1:${PORT}/ws"
 export FOUNDRY_SCRIPTED_LOG="$WORK/scripted.log"
 # Enables test-only actions (dev.seed_feature) until Loop 1 can plan a feature.
@@ -21,6 +23,18 @@ PASEO_BIN="${PASEO_BIN:-$E2E/node_modules/.bin/paseo}"
 HARNESS="${HARNESS:-scripted}"   # scripted (CI) or claude (Mac)
 
 P() { "$PASEO_BIN" --home "$PHOME" "$@"; }
+
+# Empty $WORK for a run. A folder named with FOUNDRY_E2E_WORK is deleted only when it is empty or one
+# this suite made (it holds the marker file written below); anything else stops the run untouched
+# (BUGS IN1).
+fresh_work() {
+  # The default folder is the suite's own by name (runs from before the marker have none).
+  if [ -n "${FOUNDRY_E2E_WORK:-}" ] && [ -e "$WORK" ] && [ ! -f "$WORK/.foundry-e2e" ] && [ -n "$(ls -A "$WORK" 2>/dev/null)" ]; then
+    echo "Refusing to delete $WORK: it isn't a Foundry e2e folder (no .foundry-e2e marker). Set FOUNDRY_E2E_WORK to an empty or new folder." >&2
+    exit 1
+  fi
+  rm -rf "$WORK" && mkdir -p "$WORK" "$@" && : > "$WORK/.foundry-e2e"
+}
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 fstate() { node "$ROOT/plugin/bin/foundry.mjs" state; }
 fsetup() { node "$ROOT/plugin/bin/foundry.mjs" setup; }

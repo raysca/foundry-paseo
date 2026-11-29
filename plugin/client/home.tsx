@@ -465,7 +465,9 @@ function SafeMode({ info }: { info: any }) {
         <T muted size={12}>
           {info.code === "STORE_TOO_NEW"
             ? "A newer Foundry wrote this data. Install that version again to use it."
-            : "Reinstall the previous Foundry version to keep working, or report the message above."}
+            : info.partial
+              ? "Part of the upgrade was applied, so the previous Foundry version won't open this data as it is. To go back to that version, restore the copy named above (the message says how). Or report the message above."
+              : "Reinstall the previous Foundry version to keep working, or report the message above."}
         </T>
       </Card>
     </Page>

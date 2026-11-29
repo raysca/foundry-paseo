@@ -3,7 +3,7 @@
 # its builder reports discovered work (it lands in Backlog), you accept it and it ships as its own PR
 # (a fake gh on the daemon's PATH stands in for GitHub), and merging the PR moves it to Done.
 source "$(dirname "$0")/lib.sh"
-rm -rf "$WORK" && mkdir -p "$WORK" "$FOUNDRY_HOME"
+fresh_work "$FOUNDRY_HOME"
 trap stop_daemon EXIT
 echo '{"questionWindowSeconds": 5}' > "$FOUNDRY_HOME/config.json"
 export PATH="$E2E/fake-gh:$PATH" FAKE_GH_STATE="$WORK/gh-state.json" FAKE_GH_REMOTE="$WORK/remote.git"

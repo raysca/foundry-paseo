@@ -3,7 +3,7 @@
 # scripts/install-local.sh twice the way you would after pulling, and check the project, the feature and
 # the event log are all still there. (Schema upgrades are covered by plugin/test/upgrade.test.ts.)
 source "$(dirname "$0")/lib.sh"
-stop_daemon; rm -rf "$WORK" && mkdir -p "$WORK" "$FOUNDRY_HOME"
+stop_daemon; fresh_work "$FOUNDRY_HOME"
 trap stop_daemon EXIT
 
 start_daemon

@@ -45,8 +45,22 @@ if [ -n "$NEED" ] && [ -n "$HAVE" ]; then
 fi
 P plugin ls >/dev/null 2>&1 || die "your Paseo daemon isn't running. Open Paseo (or run: $PASEO_BIN daemon start) and try again."
 
-say "Installing the plugin's dependencies"
-(cd "$PLUGIN" && if [ -f package-lock.json ]; then npm ci --no-audit --no-fund --loglevel=error; else npm install --no-audit --no-fund --loglevel=error; fi)
+# npm ci empties node_modules before it fetches, and Paseo runs the plugin from this folder: a failed
+# install leaves Foundry unable to load at the next reload. So it runs only when the lock file changed
+# since the last good install (or the dependencies are missing), and a failure says so (BUGS IN5).
+deps_ok() { [ -f "$PLUGIN/node_modules/yaml/package.json" ] && [ -f "$PLUGIN/node_modules/@getpaseo/client/package.json" ]; }
+STAMP="$PLUGIN/node_modules/.foundry-lock-sha256"
+LOCK_SUM="$(node -e 'const f=process.argv[1];try{process.stdout.write(require("crypto").createHash("sha256").update(require("fs").readFileSync(f)).digest("hex"))}catch{}' "$PLUGIN/package-lock.json")"
+if [ -n "$LOCK_SUM" ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$LOCK_SUM" ] && deps_ok; then
+  say "The plugin's dependencies are up to date"
+else
+  say "Installing the plugin's dependencies"
+  if ! (cd "$PLUGIN" && if [ -f package-lock.json ]; then npm ci --no-audit --no-fund --loglevel=error; else npm install --no-audit --no-fund --loglevel=error; fi); then
+    die "installing the plugin's dependencies failed, and npm may have emptied $PLUGIN/node_modules. The running Foundry keeps working until Paseo reloads it, but won't load after that. Fix the cause above (network, registry), then run this script again."
+  fi
+  deps_ok || die "npm finished but the plugin's dependencies are missing from $PLUGIN/node_modules. Run this script again."
+  [ -n "$LOCK_SUM" ] && printf '%s' "$LOCK_SUM" > "$STAMP"
+fi
 
 say "Type-checking"
 (cd "$PLUGIN" && npm run --silent typecheck)
@@ -96,6 +110,17 @@ case "$ROW" in
   *running*) ;;
   *) echo; P plugin logs foundry 2>/dev/null | tail -20; die "Foundry didn't start; its last log lines are above." ;;
 esac
+
+# Paseo shows Foundry as running in safe mode too (it couldn't open its database): ask Foundry itself (BUGS IN7).
+if [ -z "${FOUNDRY_DAEMON_URL:-}" ] && [ -n "${PASEO_HOME:-}" ]; then
+  LISTEN="$(node -e 'try{const c=require(process.argv[1]);process.stdout.write((c.daemon&&c.daemon.listen)||"")}catch{}' "$PASEO_HOME/config.json")"
+  case "$LISTEN" in *:[0-9]*) export FOUNDRY_DAEMON_URL="ws://$LISTEN/ws" ;; esac
+fi
+SAFE="$(cd "$PLUGIN" && node bin/foundry.mjs state '{"lean":true}' 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const m=JSON.parse(s).safe_mode;if(m)process.stdout.write(`${m.code}: ${m.message}${m.backup?`\nThe copy taken before the last upgrade: ${m.backup}`:""}`)}catch{}})' || true)"
+if [ -n "$SAFE" ]; then
+  printf '\n%s\n\n' "$SAFE" >&2
+  die "Foundry is running in safe mode: it couldn't open its data, and changed nothing. Open Foundry in Paseo for what to do."
+fi
 
 say "Done."
 echo "In Paseo: open Foundry in the sidebar. On a first install a welcome guide sets up its agents."

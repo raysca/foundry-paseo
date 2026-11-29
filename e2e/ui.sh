@@ -4,7 +4,7 @@
 # Needs Playwright with Chromium (require('playwright') must resolve). Screenshots go to $WORK/ui.
 source "$(dirname "$0")/lib.sh"
 export WEB_UI=1
-stop_daemon; rm -rf "$WORK" && mkdir -p "$WORK" "$FOUNDRY_HOME"
+stop_daemon; fresh_work "$FOUNDRY_HOME"
 trap stop_daemon EXIT
 echo '{"questionWindowSeconds": 5}' > "$FOUNDRY_HOME/config.json"
 

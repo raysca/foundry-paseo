@@ -4,7 +4,7 @@
 # and resumes when it is answered. Meanwhile the PM answers from the board and its cancel of the waiting
 # task becomes a card you decline.
 source "$(dirname "$0")/lib.sh"
-rm -rf "$WORK" && mkdir -p "$WORK" "$FOUNDRY_HOME"
+fresh_work "$FOUNDRY_HOME"
 trap stop_daemon EXIT
 echo '{"questionWindowSeconds": 5}' > "$FOUNDRY_HOME/config.json"
 

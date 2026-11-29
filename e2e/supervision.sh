@@ -2,7 +2,7 @@
 # Supervision on a real daemon: a builder that goes silent is interrupted after the idle timeout (and
 # stopped if it ignores that), the task is retried after a backoff, and the retry passes review.
 source "$(dirname "$0")/lib.sh"
-rm -rf "$WORK" && mkdir -p "$WORK" "$FOUNDRY_HOME"
+fresh_work "$FOUNDRY_HOME"
 trap stop_daemon EXIT
 # Six seconds of silence stops a turn; the first retry waits two seconds.
 echo '{"questionWindowSeconds": 5, "idleMinutes": 0.1, "retryBackoffSeconds": 2}' > "$FOUNDRY_HOME/config.json"

@@ -6,7 +6,7 @@
 # runs a third task, whose builder goes silent, times out, is retried and then passes. Then a quick task
 # ships as its own PR (a fake gh on the daemon's PATH stands in for GitHub).
 source "$(dirname "$0")/lib.sh"
-rm -rf "$WORK" && mkdir -p "$WORK" "$FOUNDRY_HOME"
+fresh_work "$FOUNDRY_HOME"
 trap stop_daemon EXIT
 # Six seconds of silence stops a turn; the first retry waits two seconds.
 echo '{"questionWindowSeconds": 5, "idleMinutes": 0.1, "retryBackoffSeconds": 2}' > "$FOUNDRY_HOME/config.json"

@@ -5,7 +5,7 @@
 # its PR at main and starts slice 3; a spec change lands its new task in slice 3 and checks slice 2 again;
 # PR 2 and PR 3 merge in order and the feature is Done. A fake gh stands in for GitHub.
 source "$(dirname "$0")/lib.sh"
-rm -rf "$WORK" && mkdir -p "$WORK" "$FOUNDRY_HOME"
+fresh_work "$FOUNDRY_HOME"
 trap stop_daemon EXIT
 echo '{"questionWindowSeconds": 5}' > "$FOUNDRY_HOME/config.json"
 export PATH="$E2E/fake-gh:$PATH" FAKE_GH_STATE="$WORK/gh-state.json" FAKE_GH_REMOTE="$WORK/remote.git" FAKE_SLICES=1

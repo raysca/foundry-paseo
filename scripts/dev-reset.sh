@@ -10,6 +10,7 @@
 # --yes and the preview need dev mode: scripts/install-local.sh --dev, or a daemon started with FOUNDRY_DEV=1.
 # Run without dev mode, this offers to turn it on (it writes the dev-mode file in Foundry's data folder).
 # FOUNDRY_DAEMON_URL picks the daemon (default ws://127.0.0.1:6767/ws); PASEO_BIN a paseo CLI not on PATH.
+# --sandbox uses FOUNDRY_SANDBOX (folder, deleted on each run) and FOUNDRY_SANDBOX_PORT if set.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PLUGIN="$ROOT/plugin"
@@ -30,15 +31,20 @@ need_dev() {
     fi
   fi
 }
-[ -d "$PLUGIN/node_modules" ] || die "run scripts/install-local.sh first (it installs the plugin's dependencies)."
+[ -f "$PLUGIN/node_modules/@getpaseo/client/package.json" ] || die "run scripts/install-local.sh first (it installs the plugin's dependencies)."
 
 case "${1:-}" in
   --sandbox)
-    SANDBOX="${SANDBOX:-${TMPDIR:-/tmp}/foundry-sandbox}"
-    PORT="${SANDBOX_PORT:-6799}"
+    # FOUNDRY_SANDBOX, not a generic SANDBOX that may already be set to something else: the folder is
+    # deleted, and only when it is empty or one this script made (BUGS IN1).
+    SANDBOX="${FOUNDRY_SANDBOX:-${TMPDIR:-/tmp}/foundry-sandbox}"
+    PORT="${FOUNDRY_SANDBOX_PORT:-${SANDBOX_PORT:-6799}}"
     S() { "$PASEO_BIN" --home "$SANDBOX/paseo" "$@"; }
+    if [ -n "${FOUNDRY_SANDBOX:-}" ] && [ -e "$SANDBOX" ] && [ ! -f "$SANDBOX/.foundry-sandbox" ] && [ -n "$(ls -A "$SANDBOX" 2>/dev/null)" ]; then
+      die "$SANDBOX isn't a Foundry sandbox (no .foundry-sandbox marker); nothing was deleted. Set FOUNDRY_SANDBOX to an empty or new folder."
+    fi
     if [ -d "$SANDBOX/paseo" ]; then S daemon stop >/dev/null 2>&1 || true; fi
-    rm -rf "$SANDBOX" && mkdir -p "$SANDBOX/paseo" "$SANDBOX/data"
+    rm -rf "$SANDBOX" && mkdir -p "$SANDBOX/paseo" "$SANDBOX/data" && : > "$SANDBOX/.foundry-sandbox"
     # A daemon of its own: its own home, port and Foundry data, with Paseo's web app on.
     node -e '
       const [path, port] = process.argv.slice(1);
