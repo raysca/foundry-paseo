@@ -132,21 +132,38 @@ export class ProjectManager {
     const run = this.store.startRun("pm", { detail: { project: projectId, thread } });
     if (t.agent_id && !stale) {
       this.store.run("UPDATE runs SET agent_id=? WHERE id=?", t.agent_id, run);
-      await this.host.send(t.agent_id, body);
+      await this.starting(t.agent_id, () => this.host.send(t.agent_id!, body));
       return;
     }
     const agentId = randomUUID();
     this.store.run("UPDATE pm_threads SET agent_id=? WHERE project_id=? AND thread=?", agentId, projectId, thread);
     this.store.run("UPDATE runs SET agent_id=? WHERE id=?", agentId, run);
-    const ws = await this.workspace(p);
-    await this.host.startAgent({
-      agentId,
-      role: "pm",
-      place: { kind: "workspace", workspaceId: ws },
-      prompt: [this.preamble(p, thread), await steering(p.repo, p.base_ref), body].filter(Boolean).join("\n\n"),
-      title: thread === UPDATES_THREAD ? `${p.name} updates` : `${p.name} PM`,
-      projectId,
+    await this.starting(agentId, async () => {
+      const ws = await this.workspace(p);
+      await this.host.startAgent({
+        agentId,
+        role: "pm",
+        place: { kind: "workspace", workspaceId: ws },
+        prompt: [this.preamble(p, thread), await steering(p.repo, p.base_ref), body].filter(Boolean).join("\n\n"),
+        title: thread === UPDATES_THREAD ? `${p.name} updates` : `${p.name} PM`,
+        projectId,
+      });
     });
+  }
+
+  /**
+   * Agents whose turn is still being started (the PM workspace made, the agent created, or the message
+   * sent): Paseo doesn't know them yet, or they haven't begun the turn, so supervision leaves them
+   * alone until it has started (BUGS SV4).
+   */
+  private startingAgents = new Set<string>();
+  private async starting(agentId: string, fn: () => Promise<void>) {
+    this.startingAgents.add(agentId);
+    try {
+      await fn();
+    } finally {
+      this.startingAgents.delete(agentId);
+    }
   }
 
   /** The PM works on its own branch, cut from base once (Paseo names it from <key>-pm). */
@@ -248,6 +265,7 @@ export class ProjectManager {
     try {
       for (const t of this.store.all<PmThread>("SELECT * FROM pm_threads WHERE busy=1 AND agent_id IS NOT NULL")) {
         const agentId = t.agent_id!;
+        if (this.startingAgents.has(agentId)) continue;
         const w = this.watch.get(agentId) ?? { since: now, activity: now, marker: undefined as string | null | undefined, checked: 0, stopping: null as number | null };
         this.watch.set(agentId, w);
         if (this.waiting.has(agentId)) {
@@ -446,6 +464,10 @@ export class ProjectManager {
       }
       if (a.action === "cancel" && (running || ACTIVE.includes(i.status)))
         warnings.push(`${i.key} is ${i.status}${running ? " with a run in progress" : ""}: cancelling stops its work.`);
+      if (a.action === "cancel") {
+        const waiting = this.store.dependents(i.key).map((d) => this.store.issue(d.issue_key)!).filter((d) => !TERMINAL_STATUSES.includes(d.status));
+        if (waiting.length) warnings.push(`${waiting.map((d) => d.key).join(", ")} ${waiting.length === 1 ? "depends" : "depend"} on ${i.key}: cancelling it drops that dependency, and they start without its work.`);
+      }
       if (a.action === "set_priority" && running) warnings.push(`${i.key} is running; the new priority applies to its next start.`);
     }
     return warnings;
