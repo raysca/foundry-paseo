@@ -122,13 +122,14 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
   }
 
   await step("Verify fails a check; ship with the gap", async () => {
-    await see("Ship with the gaps", 240000);
+    // "Ship with the gap" or "the gaps", by how many Verify found.
+    await see("Ship with the gap", 240000);
     await shot("verify");
-    await press("Ship with the gaps");
+    await press(/^Ship with the gaps?$/, false);
     // It asks first (BUGS UI6).
     await press("Yes, ship with the gaps");
     await press(/^Prepare the ship/, false);
-    await see("Ship by local merge");
+    await see("Ready to merge into");
   });
 
   await step("ship, confirming the merge into the checked-out main", async () => {
@@ -136,7 +137,7 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
     await see("Merge there anyway");
     await shot("ship-confirm");
     await press("Merge there anyway");
-    await see("Shipped.", 60000);
+    await see("Shipped", 60000);
     await shot("shipped");
   });
 

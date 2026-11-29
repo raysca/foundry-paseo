@@ -38,9 +38,9 @@ two columns: a wide main column and a narrower aside (they stack on a phone, asi
 4. Main column, by open tab: **Next for you** (current stage only) · Clarify: the **questions** · Spec,
    Plan: that stage's **document** · Task list: the **Proposed tasks** (or **Change set**) under one title
    with the task list's Approve / Request a revision / ⋯ bar, instead of the tasks.md markdown ·
-   Build to Done: **Build summary**, **Tasks**, **Verify and Ship** (from Verify on).
-5. Aside, by open tab: Clarify and Spec: **Your request** · Plan on: **Requirements** · Build: **Verify
-   and Ship** (only once a Verify ran) · Build to Done: **Merge order** (only with two or more slices).
+   Build: **Build summary**, **Tasks** · Verify, Ship, Done: the **Verify card**.
+5. Aside, by open tab: Clarify and Spec: **Your request** · Plan to Build: **Requirements** · Build to
+   Done: the **Ship card**, then **Merge order** (only with two or more slices).
 
 ### 1. Header
 
@@ -177,20 +177,30 @@ blocked ones.
 
 ### 9. Verify and Ship
 
-Appears from Build onwards.
+The **Verify card** fills the main column of the Verify, Ship and Done tabs; the **Ship card** sits in
+the aside from Build on, above the merge order. A failed Verify shows on its tab too: "Verify · 1 gap"
+over a red bar.
 
-- **Verify card:** status badge (running / passed / failed), failure badge, `on <sha>`, then one line
-  per check (`✓ check test`, `✗ check lint: <tail of output>`) and per requirement (`✓ R1: <evidence>`).
-  Before Verify: "Verify runs when every task is Done."
-- **Actions** (as they apply): **Ship with the gaps** (confirms in place) · **Turn a failure into a
-  task** (opens a small form: title, what to fix, requirement refs → **Create task**) · **Run Verify
-  again** · **Prepare the ship** (primary; label says it opens a PR when shipping by PR).
-- **Ship by pull request card:** "PR #12 from <branch> at <sha> is open. Merge it on GitHub; Foundry
-  checks every 5 minutes…" **Open PR #12** (primary), **Check the PR now**.
-- **Ship by local merge card:** "Merges <branch> at <sha> into base." **Ship <sha>** (primary). If base
-  is checked out in the user's own checkout, a warning and **Merge there anyway** (danger).
-- PR closed without merging: "⚠ The PR was closed without merging. Prepare the ship again…"
-- Done: "Shipped." or "Shipped: the PR was merged on GitHub."
+- **Verify card** (red border when failed): "Verify found 1 gap" / "Verify failed" / "Verify passed" /
+  "Verify is running" / "Verify hasn't run yet", `on <sha>`, a status badge and the failure badge. Then
+  **CHECKS**, one row each (✓ or ✕ and the name in mono; a failed one adds the tail of its output), and
+  **REQUIREMENTS**, one row each (✓ or ✕, **R2** and the evidence as markdown; failed rows tinted).
+  Before Verify: "Verify runs when every task is Done." Footer, as they apply: **Turn the gap into a
+  task** (primary; a small form: title, what to fix, requirement refs → **Create task**) · **Run Verify
+  again** · and on the right **Ship with the gap(s)** (confirms in place).
+- **Ship card**, headed "SHIP":
+  - not prepared: "As a GitHub pull request into main" or "By a local merge into main", a line on what
+    Prepare the ship does, and **Prepare the ship** (primary, enabled at Ship). A PR closed without
+    merging: "⚠ The PR was closed without merging. Prepare the ship again to open a new one."
+  - by pull request: "Pull request #12 is open", from <branch> at <sha>, **Open PR #12** (primary),
+    **Check the PR now**.
+  - by local merge: "Ready to merge into main", a mono box `<branch> @ <sha> → main`, "Foundry merges
+    in its own workspace. Nothing is pushed; push main yourself when you're ready." and **Ship <sha>**.
+  - Done: "Shipped into main." or "Shipped: the PR was merged on GitHub."
+- **Base checked out** (amber alert under the Ship card, after Ship is refused): "main is checked out in
+  <path>", "Merging moves main under you. Uncommitted changes there stay, but your files change on
+  disk. Switch that folder to another branch first, or merge anyway.", `BASE_CHECKED_OUT`, then **I've
+  switched branches, try again** and **Merge there anyway** (danger).
 - With an open spec change: "The spec changed: Verify and Ship wait for its change set."
 
 ## States
