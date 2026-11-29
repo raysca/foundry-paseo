@@ -2,21 +2,23 @@
 // latest version, the tasks pinned to them and any draft; it duplicates, archives and deletes them, with the
 // protection the store enforces (built-ins read only, a loop in use can't be deleted). A loop's page shows
 // a version on the canvas, its steps, its YAML and its history with diffs.
+import { PmTarget, Screen } from "./pm";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { AppState, ScrollView, View } from "react-native";
+import { AppState, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { KIND_LABEL, LoopCanvas, stepSummary, type Step } from "./canvas";
 import { Editor } from "./editor";
-import { useColors, plural, when, Badge, Btn, Card, Choice, DiffLines, Empty, Failed, Field, go, Page, Row, SCREEN, T, Themed, useAct, useFoundry, usable, type ActError } from "./kit";
+import { useColors, plural, when, Badge, Btn, Card, Choice, DiffLines, Empty, Failed, Field, go, Page, Row, SCREEN, T, useAct, useFoundry, usable, type ActError } from "./kit";
 
 export function LoopsScreen(props: PluginScreenProps) {
   return (
-    <Themed theme={props.theme}>
-      <ScrollView keyboardShouldPersistTaps="handled">{props.params.loop ? <LoopPage key={props.params.loop} projectKey={props.params.project!} name={props.params.loop} startEditing={props.params.edit === "1"} /> : <Library projectKey={props.params.project!} />}</ScrollView>
-    </Themed>
+    <Screen theme={props.theme}>
+      <PmTarget project={props.params.project!} />
+      {props.params.loop ? <LoopPage key={props.params.loop} projectKey={props.params.project!} name={props.params.loop} startEditing={props.params.edit === "1"} /> : <Library projectKey={props.params.project!} />}
+    </Screen>
   );
 }
 

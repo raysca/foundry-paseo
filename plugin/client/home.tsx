@@ -2,22 +2,20 @@
 // the project settings, plus Foundry home (projects list and the agent-profiles welcome).
 import type { PluginScreenProps, ProjectRef } from "@getpaseo/plugin/client";
 import { useProject, useProjects, useRpc } from "@getpaseo/plugin/client";
-import { Loading, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
+import { Loading, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, LoopPick, Page, Pick, plural, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, Themed, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
+import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, LoopPick, Page, Pick, plural, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
 import { actionRpc } from "../shared/rpc";
 import { PROFILE_ROLES } from "../shared/roles";
+import { PmTarget, Screen } from "./pm";
 
 export function HomeScreen(props: PluginScreenProps) {
   return (
-    <Themed theme={props.theme}>
-      {/* A tap on a button with the keyboard up acts at once, not only closing it (BUGS UI12). */}
-      <ScrollView keyboardShouldPersistTaps="handled">
-        {props.params.project ? <Home projectKey={props.params.project} /> : <Projects hostId={props.host.id} />}
-      </ScrollView>
-    </Themed>
+    <Screen theme={props.theme}>
+      {props.params.project ? <Home projectKey={props.params.project} /> : <Projects hostId={props.host.id} />}
+    </Screen>
   );
 }
 
@@ -52,10 +50,12 @@ function Home({ projectKey }: { projectKey?: string }) {
   const other = rows.filter((r) => r.status !== "active");
   const cards = s.cards.filter((c: any) => c.project_id === project.id && c.status === "proposed").length;
   const crumbs = [{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: project.name }];
+  const pm = <PmTarget project={project.key} />;
   const close = () => setForm(null);
   if (form)
     return (
       <Page crumbs={crumbs}>
+        {pm}
         <T bold size={24}>{project.name}</T>
         {form === "feature" ? <NewFeature projectKey={project.key} onClose={close} /> : null}
         {form === "quick" ? <NewQuickTask project={project} onClose={close} /> : null}
@@ -64,6 +64,7 @@ function Home({ projectKey }: { projectKey?: string }) {
     );
   return (
     <Page crumbs={crumbs}>
+      {pm}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 200, flexDirection: "row", alignItems: "center", gap: 12 }}>
           <T bold size={24}>{project.name}</T>
@@ -72,7 +73,6 @@ function Home({ projectKey }: { projectKey?: string }) {
           </Pressable>
         </View>
         <Row wrap>
-          <Btn label={cards ? `Project manager · ${plural(cards, "card")}` : "Project manager"} onPress={() => go(SCREEN.chat, { project: project.key })} />
           {!empty ? <Btn label="New quick task" onPress={() => setForm("quick")} /> : null}
           {!empty ? <Btn label="New feature" kind="primary" onPress={() => setForm("feature")} /> : null}
         </Row>

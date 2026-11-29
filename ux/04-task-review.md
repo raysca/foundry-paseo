@@ -33,7 +33,6 @@ one line in a narrower aside. On a phone they stack, so the decision comes first
    - Reason line for failed or blocked tasks.
    - Up to four supervision lines: "Stopped a turn: silent for 15 min. 28 Nov, 14:05", "The agent didn't
      stop when interrupted, so Foundry stopped it.", "Automatic retry 1 of 2 after timeout."
-   - **Ask the project manager**, right of the title.
 
 ### Main column
 
@@ -110,7 +109,7 @@ one line in a narrower aside. On a phone they stack, so the decision comes first
 
 - Crumbs → [Project home](02-project-home.md), [Feature](03-feature.md)
 - Open the builder / reviewer → the agent's own view in Paseo
-- Ask the project manager → [PM chat](05-project-manager.md) about this task
+- Ask the project manager (Failed card or the floating button) → [PM chat](05-project-manager.md) popup about this task
 - Open the PR → GitHub
 
 ## Desktop and phone

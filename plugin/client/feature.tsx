@@ -2,21 +2,19 @@
 // its change set, the feature's tasks, then Verify and Ship.
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
-import { Loading, Markdown, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
+import { Loading, Markdown, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { actionRpc } from "../shared/rpc";
+import { PmTarget, Screen } from "./pm";
 import { Pressable, Text, View } from "react-native";
-import { type Answer, AnswerInput, answerText, phaseText, queryError, Badge, Btn, ConfirmBtn, Failed, Card, Choice, DiffLines, Empty, Field, go, LoopPick, Page, parseJson, Progress, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useColors, useFoundry, usable, type State, SupervisionBadges } from "./kit";
+import { type Answer, AnswerInput, answerText, phaseText, queryError, Badge, Btn, ConfirmBtn, Failed, Card, Choice, DiffLines, Empty, Field, go, LoopPick, Page, parseJson, Progress, Row, SCREEN, Section, short, STATUS_TONE, T, useAct, useColors, useFoundry, usable, type State, SupervisionBadges } from "./kit";
 
 export function FeatureScreen(props: PluginScreenProps) {
   return (
-    <Themed theme={props.theme}>
-      {/* A tap on a button with the keyboard up acts at once, not only closing it (BUGS UI12). */}
-      <ScrollView keyboardShouldPersistTaps="handled">
-        <Feature id={Number(props.params.id)} />
-      </ScrollView>
-    </Themed>
+    <Screen theme={props.theme}>
+      <Feature id={Number(props.params.id)} />
+    </Screen>
   );
 }
 
@@ -34,6 +32,7 @@ function Feature({ id }: { id: number }) {
   const building = ["build", "verify", "ship", "done"].includes(f.stage);
   return (
     <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: p.name, onPress: () => go(SCREEN.home, { project: p.key }) }, { label: f.title }]}>
+      <PmTarget project={p.key} feature={String(f.id)} />
       <Header s={s} f={f} row={row} projectKey={p.key} />
       <SpecChange s={s} f={f} />
       {/* The stage's work in the main column; what it rests on beside it (stacked on a phone). */}
@@ -192,7 +191,6 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
           </Row>
         </View>
         <Row wrap>
-          <Btn label="Ask the project manager" onPress={() => go(SCREEN.chat, { project: projectKey, feature: String(f.id) })} />
           {f.status === "paused" ? <Btn label="Resume" kind="primary" onPress={() => void act.run("feature.resume", { id: f.id })} /> : null}
           {canCancel ? <Btn label={more ? "×" : "⋯"} a11yLabel={more ? "Close feature actions" : "More feature actions"} onPress={() => setMore(!more)} /> : null}
         </Row>
