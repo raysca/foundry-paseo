@@ -2,7 +2,7 @@
 # Foundations smoke test: a real Paseo daemon loads Foundry, Foundry attaches with no client open,
 # and its setup check passes on a correctly configured daemon and names what's wrong on a broken one.
 source "$(dirname "$0")/lib.sh"
-rm -rf "$WORK" && mkdir -p "$WORK"
+fresh_work
 trap stop_daemon EXIT
 
 log "start daemon on $PORT ($HARNESS)"

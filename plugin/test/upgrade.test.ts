@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { BACKUPS_KEPT, MIGRATIONS, SCHEMA_VERSION, Store } from "../server/core/store";
+import { BACKUPS_KEPT, MIGRATIONS, SCHEMA_VERSION, Store, backupsNewestFirst } from "../server/core/store";
 
 const dir = () => mkdtempSync(join(tmpdir(), "foundry-upgrade-"));
 
@@ -118,6 +118,25 @@ test("a failing migration rolls back: the version and data stay as they were, an
   assert.equal(backups(d).length, 1);
 });
 
+test("an upgrade that fails part way says the database moved on, and names the copy to restore (BUGS IN3)", () => {
+  const d = dir();
+  const path = join(d, "foundry.db");
+  atVersion(path, 17);
+  // Something in the way of the step to schema 19 (its chat_reads table): the step to 18 applies first.
+  const db = new DatabaseSync(path);
+  db.exec("CREATE TABLE chat_reads (x INTEGER)");
+  db.close();
+  let err: any;
+  assert.throws(() => new Store(path), (e: any) => ((err = e), e.code === "MIGRATION_FAILED"));
+  assert.equal(err.detail.partial, true);
+  assert.equal(err.detail.from_schema, 17);
+  assert.equal(err.detail.at_schema, 18);
+  assert.match(String(err.detail.backup), /foundry\.db\.backup-v17-/);
+  assert.ok(existsSync(err.detail.backup));
+  assert.match(err.message, /schema 17 got to schema 18/);
+  assert.doesNotMatch(err.message, /unchanged/);
+});
+
 test("a file that is not a database is refused with its own code, untouched (BUGS I2)", () => {
   const d = dir();
   const path = join(d, "foundry.db");
@@ -141,4 +160,18 @@ test(`only the newest ${BACKUPS_KEPT} backups are kept`, () => {
   assert.equal(b.length, BACKUPS_KEPT);
   assert.ok(b.some((f) => f.startsWith("foundry.db.backup-v1-2026") && !f.includes("20260100")), "the oldest went first");
   assert.ok(!existsSync(join(d, "foundry.db.backup-v1-20260100T000000")));
+});
+
+test("safe mode names the newest backup by when it was taken, not by name (BUGS IN4)", () => {
+  const d = dir();
+  const at = (name: string, day: number) => {
+    writeFileSync(join(d, name), "");
+    const t = new Date(Date.UTC(2026, 0, day));
+    utimesSync(join(d, name), t, t);
+  };
+  at("foundry.db.backup-v9-20260101T000000", 1);
+  at("foundry.db.backup-v18-20261001T000000", 2);
+  at("foundry.db.backup-v19-20261101T000000", 3);
+  assert.deepEqual(backupsNewestFirst(d).map((p) => p.slice(d.length + 1)), ["foundry.db.backup-v19-20261101T000000", "foundry.db.backup-v18-20261001T000000", "foundry.db.backup-v9-20260101T000000"]);
+  assert.deepEqual(backupsNewestFirst(join(d, "missing")), []);
 });

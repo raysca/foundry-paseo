@@ -7,7 +7,7 @@
 # runs, and once it's done the delete goes through. A hand edit to a loop file on base becomes a version
 # with source "file", and editing a built-in is LOOP_READ_ONLY.
 source "$(dirname "$0")/lib.sh"
-rm -rf "$WORK" && mkdir -p "$WORK" "$FOUNDRY_HOME"
+fresh_work "$FOUNDRY_HOME"
 trap stop_daemon EXIT
 echo '{"questionWindowSeconds": 5}' > "$FOUNDRY_HOME/config.json"
 export FAKE_DESIGNER=1

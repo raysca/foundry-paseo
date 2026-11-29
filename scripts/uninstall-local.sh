@@ -6,7 +6,9 @@
 #   scripts/uninstall-local.sh --purge   first stop Foundry's work, remove the profiles it added that nobody
 #                                        changed, and delete its data (a final copy is kept beside the folder)
 #
-# Branches in your repos are never deleted. PASEO_HOME / PASEO_BIN / FOUNDRY_DAEMON_URL as in install-local.sh.
+# Branches in your repos are never deleted. Only Foundry's own files in its data folder are deleted.
+# PASEO_HOME / PASEO_BIN as in install-local.sh. With PASEO_HOME, Foundry is reached at the daemon
+# address in its config.json; FOUNDRY_DAEMON_URL overrides that.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PLUGIN="$ROOT/plugin"
@@ -20,7 +22,16 @@ die() { printf 'uninstall-local: %s\n' "$*" >&2; exit 1; }
 fact() { (cd "$PLUGIN" && node bin/foundry.mjs act "$1" "${2:-{\}}"); }
 # Fails (non-zero) when Foundry answered with an error.
 ok() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(j&&j.error){console.error(j.error.code+": "+j.error.message);process.exit(1)}console.log(process.argv[1]?eval(process.argv[1]):JSON.stringify(j,null,2))})' "${1:-}"; }
-[ -d "$PLUGIN/node_modules" ] || die "the plugin's dependencies aren't installed (run scripts/install-local.sh once)."
+[ -f "$PLUGIN/node_modules/@getpaseo/client/package.json" ] || die "the plugin's dependencies aren't installed (run scripts/install-local.sh once)."
+# The CLI's --home and Foundry's RPC URL must name the same daemon: with PASEO_HOME set, the URL comes
+# from that home's config, so --purge never deletes data through another Paseo (BUGS IN6).
+if [ -n "${PASEO_HOME:-}" ] && [ -z "${FOUNDRY_DAEMON_URL:-}" ]; then
+  LISTEN="$(node -e 'try{const c=require(process.argv[1]);process.stdout.write((c.daemon&&c.daemon.listen)||"")}catch{}' "$PASEO_HOME/config.json")"
+  case "$LISTEN" in
+    *:[0-9]*) export FOUNDRY_DAEMON_URL="ws://$LISTEN/ws" ;;
+    *) die "PASEO_HOME is set, but $PASEO_HOME/config.json names no daemon address. Set FOUNDRY_DAEMON_URL to that daemon (ws://host:port/ws)." ;;
+  esac
+fi
 P plugin ls >/dev/null 2>&1 || die "your Paseo daemon isn't running."
 P plugin ls 2>/dev/null | grep -qE '^foundry[[:space:]]' || die "Foundry isn't installed in this Paseo."
 

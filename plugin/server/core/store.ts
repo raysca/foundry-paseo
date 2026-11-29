@@ -569,6 +569,22 @@ const json = (v: unknown) => JSON.stringify(v ?? null);
  * Any failure to open the database as a FoundryError, so Foundry starts in safe mode with a code that
  * says what happened instead of failing to load (BUGS I2). Foundry's own refusals pass through.
  */
+/**
+ * The pre-upgrade copies in a data folder, newest first by when each was taken (as Store's rotation
+ * keeps them). Their names sort as text, which puts v9 after v19 (BUGS IN4).
+ */
+export function backupsNewestFirst(home: string, db = "foundry.db"): string[] {
+  try {
+    return readdirSync(home)
+      .filter((f) => f.startsWith(`${db}.backup-`))
+      .map((f) => ({ f, t: statSync(join(home, f)).mtimeMs }))
+      .sort((a, b) => b.t - a.t || b.f.localeCompare(a.f, undefined, { numeric: true }))
+      .map((x) => join(home, x.f));
+  } catch {
+    return [];
+  }
+}
+
 function openError(path: string, e: unknown): FoundryError {
   if (e instanceof FoundryError) return e;
   const msg = String((e as Error)?.message ?? e);
@@ -644,7 +660,8 @@ export class Store {
    */
   private migrate() {
     let v = this.schemaVersion();
-    if (v > 0 && v < MIGRATIONS.length) this.backup(v);
+    const start = v;
+    const copy = v > 0 && v < MIGRATIONS.length ? this.backup(v) : null;
     this.db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
     this.db.prepare("INSERT INTO meta(key,value) VALUES('app',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(STORE_APP);
     while (v < MIGRATIONS.length) {
@@ -655,7 +672,19 @@ export class Store {
           this.db.prepare("INSERT INTO meta(key,value) VALUES('schema_version',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(from + 1));
         });
       } catch (e) {
-        throw new FoundryError("MIGRATION_FAILED", `Upgrading ${this.path} from schema ${from} to ${from + 1} failed and was rolled back; the database is unchanged at schema ${from}. ${String((e as Error)?.message ?? e)}`);
+        const why = String((e as Error)?.message ?? e);
+        if (from === start)
+          throw new FoundryError("MIGRATION_FAILED", `Upgrading ${this.path} from schema ${from} to ${from + 1} failed and was rolled back; the database is unchanged at schema ${from}. ${why}`, { partial: false, at_schema: from, backup: copy });
+        // Earlier steps of this upgrade committed: the database is newer than the Foundry it came from,
+        // which will refuse it, so going back means restoring the copy taken before (BUGS IN3).
+        throw new FoundryError(
+          "MIGRATION_FAILED",
+          `Upgrading ${this.path} from schema ${start} got to schema ${from}, then the step to ${from + 1} failed and was rolled back. ` +
+            `The database is at schema ${from} now, so the Foundry version that used schema ${start} won't open it. ` +
+            (copy ? `To go back to that version, stop Paseo, move ${basename(this.path)}, ${basename(this.path)}-wal and ${basename(this.path)}-shm aside, and copy ${copy} to ${this.path}. ` : "") +
+            why,
+          { partial: true, from_schema: start, at_schema: from, backup: copy },
+        );
       }
       v = from + 1;
     }
@@ -715,13 +744,14 @@ export class Store {
   }
 
   /** A consistent copy of the database before an upgrade; keeps the newest BACKUPS_KEPT. */
-  private backup(fromVersion: number) {
-    if (this.path === ":memory:") return;
+  private backup(fromVersion: number): string | null {
+    if (this.path === ":memory:") return null;
     const dir = dirname(this.path);
     const prefix = `${basename(this.path)}.backup-`;
     // One copy per version upgraded from: a migration that fails on every start must not rotate the
     // good copies out with copies of the same database (BUGS I4).
-    if (readdirSync(dir).some((f) => f.startsWith(`${prefix}v${fromVersion}-`))) return;
+    const had = readdirSync(dir).find((f) => f.startsWith(`${prefix}v${fromVersion}-`));
+    if (had) return join(dir, had);
     const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "");
     const target = `${this.path}.backup-v${fromVersion}-${stamp}`;
     if (!existsSync(target)) this.db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
@@ -732,6 +762,7 @@ export class Store {
       .slice(BACKUPS_KEPT)
       .map((x) => x.f);
     for (const f of old) rmSync(join(dir, f), { force: true });
+    return target;
   }
 
 

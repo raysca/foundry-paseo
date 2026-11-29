@@ -11,7 +11,7 @@
 source "$(dirname "$0")/lib.sh"
 REAL=0; X=1
 [ "$HARNESS" = "scripted" ] || { REAL=1; X=5; }
-rm -rf "$WORK" && mkdir -p "$WORK" "$FOUNDRY_HOME"
+fresh_work "$FOUNDRY_HOME"
 trap stop_daemon EXIT
 echo '{"questionWindowSeconds": 5}' > "$FOUNDRY_HOME/config.json"
 

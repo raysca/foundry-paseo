@@ -1,6 +1,6 @@
 // Foundry's runtime: owns the store and the host, and answers host events. Loop 1, loop 2 and the PM
 // plug in here as they land; the foundations only record what happens and run the setup check.
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ensureIntegration } from "./features";
 import { git } from "./git";
@@ -387,9 +387,41 @@ function sameProfile(now: Record<string, unknown>, was: Record<string, unknown>)
   return PROFILE_KEYS.every((k) => (now[k] ?? null) === (was[k] ?? null)) && Object.keys(now).every((k) => (PROFILE_KEYS as readonly string[]).includes(k) || now[k] == null);
 }
 
-function dataFiles(home: string): { name: string; bytes: number }[] {
+/**
+ * The entries of Foundry's data folder that are Foundry's own: the database and its side files, the
+ * backups taken before upgrades, the dev-mode marker, the settings overlay and page-check screenshots.
+ * Deleting Foundry's data deletes these and nothing else, so a FOUNDRY_HOME that holds other things
+ * keeps them (BUGS IN2).
+ */
+export function isOwnDataEntry(name: string) {
+  return /^foundry\.db(-wal|-shm|-journal)?$/.test(name) || name.startsWith("foundry.db.backup-") || ["dev-mode", "config.json", "shots"].includes(name);
+}
+
+/** Delete Foundry's own entries in its data folder, and the folder once nothing else is in it. */
+export function deleteOwnData(home: string): { kept: string[] } {
+  const kept: string[] = [];
+  for (const name of readdirSync(home)) {
+    if (isOwnDataEntry(name)) rmSync(join(home, name), { recursive: true, force: true });
+    else kept.push(name);
+  }
+  if (!kept.length) rmSync(home, { recursive: true, force: true });
+  return { kept };
+}
+
+/** Bytes under a path, subfolders included. */
+function sizeOf(path: string): number {
   try {
-    return readdirSync(home).map((name) => ({ name, bytes: statSync(join(home, name)).size }));
+    const st = statSync(path);
+    if (!st.isDirectory()) return st.size;
+    return readdirSync(path).reduce((n, name) => n + sizeOf(join(path, name)), 0);
+  } catch {
+    return 0;
+  }
+}
+
+function dataFiles(home: string): { name: string; bytes: number; own: boolean }[] {
+  try {
+    return readdirSync(home).map((name) => ({ name, bytes: sizeOf(join(home, name)), own: isOwnDataEntry(name) }));
   } catch {
     return [];
   }

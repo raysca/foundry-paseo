@@ -3,7 +3,7 @@
 # through Paseo (Paseo picks the port), runs the project's page check script against it, keeps the
 # screenshot it saves for the review, and stops the service.
 source "$(dirname "$0")/lib.sh"
-rm -rf "$WORK" && mkdir -p "$WORK" "$FOUNDRY_HOME"
+fresh_work "$FOUNDRY_HOME"
 trap stop_daemon EXIT
 echo '{"questionWindowSeconds": 5}' > "$FOUNDRY_HOME/config.json"
 

@@ -1,12 +1,12 @@
 // Foundry's server entry: wires the store, the Paseo adapter, settings, hooks and plugin RPC.
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync, readdirSync, existsSync, rmSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { PluginServerContext, PluginHandlerContext } from "@getpaseo/plugin/server";
-import { Store } from "./server/core/store";
-import { Foundry } from "./server/core/foundry";
+import { Store, backupsNewestFirst } from "./server/core/store";
+import { Foundry, deleteOwnData } from "./server/core/foundry";
 import { attention, featuresOverview } from "./server/core/overview";
 import { adoptRepo, matchRoots } from "./server/core/projects";
 import { FoundryError } from "./server/core/model";
@@ -235,8 +235,9 @@ export default function contribute(server: PluginServerContext) {
           }
           deleted = home;
           store.close();
-          rmSync(home, { recursive: true, force: true });
-          return { deleted: home, backup };
+          // Only Foundry's own files go: FOUNDRY_HOME may name a folder that holds other things (BUGS IN2).
+          const { kept } = deleteOwnData(home);
+          return { deleted: home, backup, kept };
         }
         case "dev.reset_plan": {
           if (!devMode()) throw new FoundryError("UNKNOWN_ACTION", `Unknown action ${action}`);
@@ -517,11 +518,11 @@ function heldBranches(store: Store) {
 
 /** Foundry couldn't open its database. Nothing was changed; the screens show why and how to recover. */
 function safeMode(server: PluginServerContext, home: string, e: FoundryError) {
-  let backups: string[] = [];
-  try {
-    backups = readdirSync(home).filter((f) => f.startsWith("foundry.db.backup-")).sort().reverse();
-  } catch {}
-  const info = { code: e.code, message: e.message, home, backup: backups[0] ? join(home, backups[0]) : null };
+  const backups = backupsNewestFirst(home);
+  // A partly applied upgrade names the copy to restore itself (BUGS IN3).
+  const partial = e.detail?.partial === true;
+  const named = typeof e.detail?.backup === "string" ? (e.detail.backup as string) : null;
+  const info = { code: e.code, message: e.message, home, partial, backup: named ?? backups[0] ?? null };
   const refuse = { error: { code: "STORE_SAFE_MODE", message: `Foundry is in safe mode: ${e.message}`, detail: info } };
   const handle = server.handle.bind(server) as (c: unknown, h: (i: any, ctx: PluginHandlerContext) => unknown) => void;
   handle(bootstrapRpc, () => ({ ok: true }));

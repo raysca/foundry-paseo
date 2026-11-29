@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../server/core/store";
-import { Foundry } from "../server/core/foundry";
+import { Foundry, deleteOwnData } from "../server/core/foundry";
 import { FoundryError } from "../server/core/model";
 import { git } from "../server/core/git";
 import { FakeHost, fixtureRepo } from "./fake-host";
@@ -65,4 +65,31 @@ test("stopping all work archives every Foundry workspace and reports failures", 
   };
   const r = await foundry.stopAllWork();
   assert.deepEqual(r, { archived: ["ws-pm"], failed: ["ws-task"] });
+});
+
+test("deleting Foundry's data removes only Foundry's own files; a shared FOUNDRY_HOME keeps the rest (BUGS IN2)", async () => {
+  const { home, store, foundry } = await setup();
+  mkdirSync(join(home, "shots"));
+  writeFileSync(join(home, "shots", "a.png"), "x".repeat(1000));
+  writeFileSync(join(home, "foundry.db.backup-v9-20260101T000000"), "old");
+  writeFileSync(join(home, "dev-mode"), "");
+  mkdirSync(join(home, "notes"));
+  writeFileSync(join(home, "notes", "mine.txt"), "keep me");
+  writeFileSync(join(home, "todo.md"), "keep me too");
+  const l = await foundry.leftovers();
+  const shots = l.data.files.find((f) => f.name === "shots")!;
+  assert.ok(shots.own && shots.bytes >= 1000, "a subfolder counts what is in it");
+  assert.deepEqual(l.data.files.filter((f) => !f.own).map((f) => f.name).sort(), ["notes", "todo.md"]);
+  foundry.stop();
+  store.close();
+  assert.deepEqual(deleteOwnData(home).kept.sort(), ["notes", "todo.md"]);
+  for (const gone of ["foundry.db", "shots", "dev-mode", "foundry.db.backup-v9-20260101T000000"]) assert.ok(!existsSync(join(home, gone)), gone);
+  assert.ok(existsSync(join(home, "notes", "mine.txt")) && existsSync(join(home, "todo.md")));
+
+  // A folder with only Foundry's files goes with them.
+  const solo = mkdtempSync(join(tmpdir(), "foundry-solo-"));
+  writeFileSync(join(solo, "foundry.db"), "");
+  writeFileSync(join(solo, "foundry.db-wal"), "");
+  assert.deepEqual(deleteOwnData(solo).kept, []);
+  assert.ok(!existsSync(solo));
 });

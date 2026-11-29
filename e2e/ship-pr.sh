@@ -8,7 +8,7 @@
 # cut from GitHub's main (local main is behind); the PM's change set adds one task for the new requirement;
 # Verify fails that requirement, you turn the failure into a task, Build runs it, and a second PR merges.
 source "$(dirname "$0")/lib.sh"
-rm -rf "$WORK" && mkdir -p "$WORK" "$FOUNDRY_HOME"
+fresh_work "$FOUNDRY_HOME"
 trap stop_daemon EXIT
 echo '{"questionWindowSeconds": 5}' > "$FOUNDRY_HOME/config.json"
 export PATH="$E2E/fake-gh:$PATH" FAKE_GH_STATE="$WORK/gh-state.json" FAKE_GH_REMOTE="$WORK/remote.git" FAKE_FAIL_REQ_ONCE=R3

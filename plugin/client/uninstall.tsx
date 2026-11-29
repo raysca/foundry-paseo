@@ -13,7 +13,7 @@ type Leftovers = {
   profiles: { id: string; state: "unedited" | "edited" | "gone"; model: string | null }[];
   providers: string[];
   branches: { project: string; repo: string; branches: string[] }[];
-  data: { home: string; files: { name: string; bytes: number }[] };
+  data: { home: string; files: { name: string; bytes: number; own?: boolean }[] };
 };
 
 const size = (b: number) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.ceil(b / 1e3)} KB`);
@@ -42,7 +42,10 @@ export function BeforeUninstall() {
   if (!l) return <SettingsSection title="Before you uninstall"><Text>{q.error ? String(q.error) : "Looking at what Foundry left behind…"}</Text></SettingsSection>;
   const removable = l.profiles.filter((p) => p.state === "unedited");
   const edited = l.profiles.filter((p) => p.state === "edited");
-  const total = l.data.files.reduce((n, f) => n + f.bytes, 0);
+  // Only Foundry's own files are deleted; anything else in the folder stays (BUGS IN2).
+  const own = l.data.files.filter((f) => f.own !== false);
+  const others = l.data.files.length - own.length;
+  const total = own.reduce((n, f) => n + f.bytes, 0);
   const name = folderName(l.data.home);
   return (
     <SettingsSection title="Before you uninstall">
@@ -88,10 +91,10 @@ export function BeforeUninstall() {
       />
       <SettingsInput label={`Type ${name} to confirm deleting Foundry's data`} placeholder={name} onChangeText={setTyped} />
       <SettingsAction
-        label={msg.data ?? `Foundry's data: ${l.data.home} (${plural(l.data.files.length, "file")}, ${size(total)}).`}
+        label={msg.data ?? `Foundry's data: ${l.data.home} (${plural(own.length, "file")}, ${size(total)}).${others ? ` ${plural(others, "other file")} in that folder ${others === 1 ? "isn't" : "aren't"} Foundry's and ${others === 1 ? "stays" : "stay"}.` : ""}`}
         actionLabel="Delete Foundry's data"
         disabled={typed !== name}
-        onPress={() => run("data", "uninstall.delete_data", { confirm: typed, keepBackup }, (r) => `Deleted.${r.backup ? ` Final copy: ${r.backup}.` : ""} Now uninstall Foundry in Paseo's plugin settings.`)}
+        onPress={() => run("data", "uninstall.delete_data", { confirm: typed, keepBackup }, (r) => `Deleted.${r.backup ? ` Final copy: ${r.backup}.` : ""}${r.kept?.length ? ` Kept what wasn't Foundry's: ${r.kept.join(", ")}.` : ""} Now uninstall Foundry in Paseo's plugin settings.`)}
       />
     </SettingsSection>
   );
