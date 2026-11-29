@@ -296,9 +296,9 @@ export function Btn({ label, onPress, kind = "secondary", disabled, a11yLabel }:
  * A button for something you can't take back: the first tap asks, in place, with what it does; only
  * the second does it (BUGS UI6).
  */
-export function ConfirmBtn({ label, question, confirmLabel, kind = "danger", disabled, onConfirm }: { label: string; question: string; confirmLabel: string; kind?: "primary" | "secondary" | "danger"; disabled?: boolean; onConfirm: () => void | Promise<unknown> }) {
+export function ConfirmBtn({ label, question, confirmLabel, kind = "danger", disabled, onConfirm, a11yLabel }: { label: string; question: string; confirmLabel: string; kind?: "primary" | "secondary" | "danger"; disabled?: boolean; onConfirm: () => void | Promise<unknown>; a11yLabel?: string }) {
   const [asking, setAsking] = useState(false);
-  if (!asking) return <Btn label={label} kind={kind} disabled={disabled} onPress={() => setAsking(true)} />;
+  if (!asking) return <Btn label={label} kind={kind} disabled={disabled} a11yLabel={a11yLabel} onPress={() => setAsking(true)} />;
   return (
     <Card tone="danger">
       <T size={13}>{question}</T>
