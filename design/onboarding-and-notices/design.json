@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "title": "Foundry onboarding and notices",
+  "kind": "prototype",
+  "description": "First-run onboarding (agents, project, first feature) in three layouts, plus a cleanup of the stacked notice cards (setup findings, what's new, gates, paused autostart) into one prioritised notice system.",
+  "artboards": [
+    {
+      "id": "welcome-stack",
+      "title": "Onboarding A: stacked steps",
+      "file": "welcome-stack.html",
+      "width": 1100,
+      "height": 820,
+      "group": "Onboarding: agents step"
+    },
+    {
+      "id": "welcome-rail",
+      "title": "Onboarding B: rail + pane",
+      "file": "welcome-rail.html",
+      "width": 1100,
+      "height": 820,
+      "group": "Onboarding: agents step"
+    },
+    {
+      "id": "welcome-focus",
+      "title": "Onboarding C: one step at a time",
+      "file": "welcome-focus.html",
+      "width": 1100,
+      "height": 820,
+      "group": "Onboarding: agents step"
+    },
+    {
+      "id": "step-project",
+      "title": "Step 2: pick a project (B)",
+      "file": "step-project.html",
+      "width": 1100,
+      "height": 820
+    },
+    {
+      "id": "step-feature",
+      "title": "Step 3: first feature (B)",
+      "file": "step-feature.html",
+      "width": 1100,
+      "height": 820
+    },
+    {
+      "id": "notices-before",
+      "title": "Notices today",
+      "file": "notices-before.html",
+      "width": 1100,
+      "height": 820,
+      "group": "Notices"
+    },
+    {
+      "id": "notices-banner",
+      "title": "Notices A: one banner, one at a time",
+      "file": "notices-banner.html",
+      "width": 1100,
+      "height": 820,
+      "group": "Notices"
+    },
+    {
+      "id": "notices-inbox",
+      "title": "Notices B: bell + inbox",
+      "file": "notices-inbox.html",
+      "width": 1100,
+      "height": 820,
+      "group": "Notices"
+    }
+  ]
+}

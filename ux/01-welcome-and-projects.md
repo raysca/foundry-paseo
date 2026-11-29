@@ -1,7 +1,7 @@
 # 1. Welcome guide and projects list
 
 **Screen id:** `foundry` with no `project` param · **Title:** "Foundry" · **Code:** `plugin/client/home.tsx`
-(`Projects`, `Welcome`, `AgentsStep`, `ProjectCard`, `Orphans`)
+(`Projects`, `Welcome`, `AgentProfiles`, `ProfilesCreated`, `ProjectCard`, `Orphans`)
 
 **Screenshots:** `screenshots/00-projects.png`, `screenshots/20-welcome-agents.png`,
 `screenshots/21-welcome-project-notice.png`
@@ -10,7 +10,7 @@
 
 Foundry's first screen. It shows one of two things:
 
-- the **Welcome guide**, a three-step setup, while Foundry isn't ready to use; or
+- **Welcome**, a single screen that creates Foundry's agent profiles, while any is missing; or
 - the **projects list**, the user's Paseo git projects as cards, to pick one to work in.
 
 ## Entry points
@@ -23,80 +23,59 @@ Foundry's first screen. It shows one of two things:
 
 ## Which view shows
 
-The Welcome guide shows when **any** of these is true:
+Welcome shows while any agent profile is missing. Nothing can run without them, so it can't be skipped.
+Otherwise the projects list shows. Right after the profiles are created, a confirmation shows first.
 
-- an agent profile is missing (nothing can run without them; this can't be skipped), or
-- the guide hasn't been dismissed **and** there is no Foundry project or no feature yet.
-
-Otherwise the projects list shows.
-
-## Welcome guide
+## Welcome
 
 Layout, top to bottom:
 
 1. Breadcrumb "Foundry" (not a link).
-2. Heading **Welcome to Foundry** (18 px bold).
+2. Heading **Welcome to Foundry** and a muted line: four profiles, one per role; nothing runs until they exist.
 3. If an update added a change you must acknowledge, a card with the gate text and **Got it**.
-4. Muted intro: "Three steps: choose the agents Foundry works with, pick a project, and start a first feature."
-5. Three step cards. Each has a title with its number, or a green ✓ once done. A locked step is drawn
-   at 60% opacity.
-6. **Skip the guide** (secondary), shown only once agents are set up.
-
-### Step 1: Set up your agents (badge "required" until done)
-
-Foundry runs four roles, each a Paseo agent profile: **Builder**, **Reviewer**, **Planner** and **Project
-manager**, each with a one-line description. For each missing role:
-
-- a row of toggles to pick the **harness** (Claude Code, Codex, OpenCode… whatever Paseo reports as ready);
-- a row of toggles to pick the **model** (pre-selected to the harness's default).
-
-Roles already set up show "<Role> ✓ Already set up as foundry-builder; change it in Paseo's settings."
-A muted note explains what Continue writes. **Continue** (primary) saves and the step turns ✓.
+4. **Agent profiles** card (badge "required"), one row per role: **Builder**, **Reviewer**, **Planner**,
+   **Project manager**, each with a short description and its profile id in mono.
+   - A missing role has two dropdowns: **harness** (what Paseo reports as ready) and **model** (the
+     harness's default is pre-selected and marked "(default)").
+   - A role already set up says "Already set up as foundry-pm. Change it in Paseo's settings."
+   - With two or more missing roles: "Want one setup everywhere? **Copy Builder's choice to all roles**"
+     (the first missing role's choice).
+   - Footer: what Create writes, and **Create agent profiles** (primary).
+5. Any other setup findings, as plain lines.
 
 States:
 
 | State | Shows |
 |-------|-------|
 | Loading harnesses | "Asking Paseo which agents are available…" |
-| Couldn't read harnesses | "Couldn't read Paseo's agents: <error>" |
-| No ready harness | Explanation and **Refresh** |
-| A harness has no models | "Paseo lists no models for <harness>." |
-| Saving | Button reads "Saving…" and is disabled |
-| Done | "Foundry's agent profiles are set up. Change their models any time in Paseo's settings." |
-
-Any other setup findings (warnings, errors) are listed under the step as plain lines.
-
-Design note: with many models the model toggles wrap into several lines per role, four times over
-(see `20-welcome-agents.png`). On a phone this is a long scroll.
-
-### Step 2: Pick a project
-
-Locked ("Finish step 1 first.") until agents are set up. Then shows the project cards (below).
-
-### Step 3: Start a first feature
-
-Locked until a project exists. Then a short explanation of what happens next, and one primary
-button **Open <project name>** per Foundry project.
+| Couldn't read harnesses | Danger card "Couldn't read Paseo's agents: <error>" with **Try again** |
+| No ready harness | Warning card, explanation and **Refresh** |
+| A harness has no models | In the role's row: "Paseo lists no models for <harness>. Pick another harness, or add a model…"; the footer says "Pick a model for <roles> to continue." and Create is disabled |
+| Creating | Button reads "Creating profiles…" and is disabled |
+| Created | "✓ Foundry's agent profiles are set up", each role with harness · model and its id, "Foundry is ready…", **Go to projects** |
 
 ## Projects list
 
 Layout:
 
-1. Breadcrumb "Foundry".
+1. Breadcrumb "Foundry", heading **Projects** and the muted line "Your Paseo projects. Pick one to plan and
+   build features in it."
 2. **What's new** card after an update (release notes as bullets, gates with **Got it**, **Dismiss**).
 3. **Setup needs attention** card if the setup check finds problems (see [02](02-project-home.md#setup-needs-attention)).
-4. Muted line "Your Paseo projects. Pick one to plan and build features in it."
-5. Project cards, 300 px wide, wrapping into a grid (one column on a phone).
-6. **Other Foundry projects** section: Foundry projects whose repo is no longer a Paseo project, so they
-   stay reachable. Each card shows the name, key badge and "<path> (not a Paseo project)".
+4. **Using Foundry**: cards for projects Foundry already works in.
+5. **Not used yet**: the other Paseo git projects.
+6. **Other Foundry projects**: Foundry projects whose repo is no longer a Paseo project, so they stay
+   reachable. Each card shows the name, key badge and "<path> (not a Paseo project)".
+
+Cards are at least 300 px wide and wrap into a grid (one column on a phone).
 
 ### Project card
 
 | Variant | Content | Tap |
 |---------|---------|-----|
-| Used with Foundry | Name, key badge (e.g. `SHT`), repo path (mono, muted), "2 in progress · 1 pending · 4 done", "N waiting on you" badge when relevant | Opens [Project home](02-project-home.md) |
-| Not used yet | Name, path, "Not used with Foundry yet. Tap to start." | Expands the card in place into the adopt confirmation |
-| Adopt confirmation | Two short paragraphs: agents work in their own workspaces and branches, your checkout is untouched; nothing is pushed until you ship (PR or local merge). **Start using Foundry here** (primary) and **Cancel** | Start → creates the project and opens its home |
+| Using Foundry | Name, key badge (e.g. `WEB`), "N waiting on you" badge when relevant, repo path (mono, muted), "2 in progress · 1 pending · 4 done" | Opens [Project home](02-project-home.md) |
+| Not used yet | Name, path, **Start using Foundry here** | Opens the adopt confirmation in the card |
+| Adopt confirmation | Two short paragraphs: agents work in their own workspaces and branches, your checkout is untouched; nothing is pushed until you ship (PR or local merge). **Yes, start here** (primary) and **Cancel** | Yes → creates the project and opens its home |
 
 Empty: if Paseo has no git projects, a card "Paseo has no git projects yet. Add one with "Add project"
 in Paseo's sidebar, then come back here."
@@ -109,9 +88,9 @@ This screen draws its own versions of "data deleted" and "safe mode" (full expla
 ## Flows to other screens
 
 - Project card / Other Foundry projects / Open <project> → [Project home](02-project-home.md)
-- Continue in step 1 → stays here, step 2 unlocks
+- Create agent profiles → confirmation → **Go to projects** → projects list
 
 ## Desktop and phone
 
-- Desktop: project cards sit side by side in a wrapping grid; welcome steps are full-width cards.
-- Phone: one card per row; the harness and model toggles wrap heavily.
+- Desktop: each role is one row (name, harness, model); project cards sit side by side in a wrapping grid.
+- Phone: a role's name sits above its two dropdowns; one project card per row.

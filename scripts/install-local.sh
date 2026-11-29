@@ -123,6 +123,6 @@ if [ -n "$SAFE" ]; then
 fi
 
 say "Done."
-echo "In Paseo: open Foundry in the sidebar. On a first install a welcome guide sets up its agents."
+echo "In Paseo: open Foundry in the sidebar. On a first install it asks for its agent profiles."
 echo "After pulling new code, run this script again; it reloads Foundry without losing its data."
 if [ "$DEV" = 1 ]; then echo "To test onboarding from scratch: scripts/dev-reset.sh (see its header)."; fi

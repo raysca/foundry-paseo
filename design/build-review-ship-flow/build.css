@@ -1,0 +1,18 @@
+:root{--diff-add:#4cc38a;--diff-del:#ef6461;--step-w:150px}
+.loop{display:flex;align-items:center;gap:0;overflow-x:auto;padding:4px 0}
+.st{min-width:var(--step-w);border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:9px 12px;font-size:12px;display:flex;flex-direction:column;gap:2px}
+.st b{font-size:13px}.st.done{color:var(--ok);border-color:#4cc38a55}.st.run{border-color:var(--accent);color:var(--fg);box-shadow:0 0 0 3px #d977571f}
+.st.stop{color:var(--danger);border-color:var(--danger)}.st.wait{border-color:var(--warn);color:var(--warn)}.st.later{opacity:.55}
+.ar{width:18px;height:1px;background:var(--line);flex:none}
+.diff{font:12px/1.55 ui-monospace,Menlo,monospace;background:#0b0d11;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.diff div{padding:0 12px;white-space:pre-wrap}.diff .h{color:var(--accent);background:#d9775710;padding:3px 12px}.diff .a{background:#4cc38a14;color:var(--diff-add)}.diff .d{background:#ef646114;color:var(--diff-del)}.diff .c{color:var(--muted)}
+.field{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--muted);font-size:13px;min-height:64px}
+.btn.danger{color:var(--danger);border-color:#ef646166}
+.tl{display:flex;flex-direction:column}.tl .e{display:grid;grid-template-columns:22px 1fr auto;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px;align-items:center}.tl .e:first-child{border-top:0}
+.bub{max-width:80%;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel)}.bub.me{align-self:flex-end;background:var(--panel2)}
+.chat{display:flex;flex-direction:column;gap:12px}
+.pill{padding:4px 12px;border-radius:99px;border:1px solid var(--line);font-size:12px;color:var(--muted)}.pill.on{color:var(--fg);border-color:var(--accent)}
+.shot{width:150px;height:94px;border-radius:8px;border:1px solid var(--line);background:linear-gradient(135deg,#1c2029,#2a2f3a)}
+.phone{max-width:390px}.phone .main{padding:14px;gap:14px}.phone .app{display:block}
+.tkc{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+.tkc.hot{border-color:var(--warn)}

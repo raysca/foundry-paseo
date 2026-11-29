@@ -362,6 +362,49 @@ export function Choice<V extends string>({ value, options, onChange }: { value: 
   );
 }
 
+/**
+ * One pick from a longer list, as a field that opens its options in place. Use it where Choice's toggles
+ * would wrap into several lines (a harness's models). `label` names it for screen readers.
+ */
+export function Pick<V extends string>({ label, value, options, onChange, placeholder = "Choose" }: { label: string; value: V | undefined; options: { value: V; label: string }[]; onChange: (v: V) => void; placeholder?: string }) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const current = options.find((o) => o.value === value);
+  return (
+    <View style={{ gap: 4, flexGrow: 1, flexBasis: 160, minWidth: 0 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${current?.label ?? placeholder}`}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((o) => !o)}
+        hitSlop={{ top: 4, bottom: 4 }}
+        style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: open ? c.accent : c.border, backgroundColor: c.surface0 }}
+      >
+        <Text numberOfLines={1} style={{ flex: 1, color: current ? c.foreground : c.foregroundMuted, fontSize: 13 }}>{current?.label ?? placeholder}</Text>
+        <Text style={{ color: c.foregroundMuted, fontSize: 11 }}>{open ? "▲" : "▼"}</Text>
+      </Pressable>
+      {open ? (
+        <View accessibilityRole="list" style={{ borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2, overflow: "hidden" }}>
+          {options.map((o) => (
+            <Pressable
+              key={o.value}
+              accessibilityRole="button"
+              accessibilityState={{ selected: o.value === value }}
+              onPress={() => {
+                onChange(o.value);
+                setOpen(false);
+              }}
+              style={{ minHeight: 40, paddingHorizontal: 10, justifyContent: "center", backgroundColor: o.value === value ? c.surface1 : "transparent" }}
+            >
+              <Text style={{ color: o.value === value ? c.accent : c.foreground, fontSize: 13 }}>{o.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /** A picked choice and free text, kept apart so typing never rewrites the pick (U4). */
 export type Answer = { pick?: string; text?: string };
 /** What gets sent: the text when there is any, otherwise the picked choice. */

@@ -160,15 +160,14 @@ It installs the plugin's dependencies, type-checks, then installs Foundry into y
 (or reloads it if it's already there) and waits until Paseo reports it running. `PASEO_HOME` picks a
 daemon home other than `~/.paseo`. Paseo runs the plugin from this checkout, so keep it in place.
 
-Foundry appears in Paseo's sidebar. On a first install it opens on a welcome guide:
+Foundry appears in Paseo's sidebar. On a first install it asks for its **agent profiles** (required):
+for each role (builder, reviewer, planner, project manager) pick a harness and a model from what Paseo has
+on this machine, or copy one role's choice to all. **Create agent profiles** adds only the missing
+profiles to Paseo's settings, plus a `foundry-<harness>` provider that hides Paseo's own agent tools from
+Foundry's agents. Existing profiles are never changed.
 
-1. **Set up your agents** (required). For each of Foundry's profiles (builder, reviewer, planner, project
-   manager) pick a harness and a model from what Paseo has on this machine. Continue adds only the
-   missing profiles to Paseo's settings, plus a `foundry-<harness>` provider that hides Paseo's own agent
-   tools from Foundry's agents. Existing profiles are never changed.
-2. **Pick a project** from your Paseo projects. The first time, Foundry says what it will do in that repo
-   and waits for your yes.
-3. **Start a first feature.**
+Then it lists your Paseo projects. The first time you use one, Foundry says what it will do in that repo
+and waits for your yes.
 
 Then: the features overview, a feature's docs and approvals, the review panel for each task, Verify and
 Ship, and the project manager's chat with its cards. After an update, a one-time What's new card lists
