@@ -48,7 +48,7 @@ log "install is recorded, and a dev reset brings back a fresh install"
 q "o=d['onboarding'];assert o['installed_version']==o['version'], o;print('installed', o['version'])"
 # Only the profile Foundry created goes; the foundry-* profiles the e2e kit wrote itself stay (BUGS S19).
 token=$(fact dev.reset_plan | python3 -c "import json,sys;d=json.load(sys.stdin);print(d,file=sys.stderr);assert d['profiles']==['foundry-reviewer'], d;print(d['token'])")
-fact dev.reset '{"confirm":"reset"}' 2>&1 | grep -q CONFIRM_REQUIRED || { echo "a reset without the plan's token went through"; exit 1; }
+fact dev.reset '{"confirm":"reset"}' 2>&1 | grep CONFIRM_REQUIRED >/dev/null || { echo "a reset without the plan's token went through"; exit 1; }
 fact dev.reset "{\"token\":\"$token\"}" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d);assert d['removed']==['foundry-reviewer'], d"
 sleep 4
 wait_for "d['projects']==[] and d['onboarding']['welcome_dismissed']==False and d['onboarding']['installed_version'] is not None" 60 "Foundry reloaded empty, as a first install"

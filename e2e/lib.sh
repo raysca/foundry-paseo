@@ -95,9 +95,9 @@ start_daemon() {
 
 install_plugins() {
   if [ "$HARNESS" = "scripted" ]; then
-    P plugin ls 2>/dev/null | grep -q foundry-scripted || P plugin install "$E2E/scripted-harness"
+    P plugin ls 2>/dev/null | grep foundry-scripted >/dev/null || P plugin install "$E2E/scripted-harness"
   fi
-  P plugin ls 2>/dev/null | grep -qE '^foundry[[:space:]]' || P plugin install "$ROOT/plugin"
+  P plugin ls 2>/dev/null | grep -E '^foundry[[:space:]]' >/dev/null || P plugin install "$ROOT/plugin"
   P plugin reload foundry >/dev/null 2>&1 || true
 }
 

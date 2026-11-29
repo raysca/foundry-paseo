@@ -35,6 +35,6 @@ fact issue.create_quick '{"project":"SHT","title":"Document the CLI","loop":"car
 node "$E2E/ui/loops.cjs" "http://127.0.0.1:${PORT}/" "$WORK/ui-loops"
 log "the edit is careful v2, published in Foundry, and the task moved to it; strict is a new loop"
 q "v={(x['name'],x['n']):x for x in d['loop_versions']}; c=v[('careful',2)]; assert c['source']=='editor' and c['note']=='three reworks', c; assert v[('strict',1)]['source']=='editor'; i=d['issues'][0]; assert i['loop_version_id']==c['id'], i; print('careful v2 (three reworks), SHT-1 on it, strict v1')"
-git -C "$R" show main:.foundry/loops/careful.yaml | grep -q "max_reworks: 3"
-git -C "$R" log --format=%an main -2 | grep -q "Foundry loops"
+git -C "$R" show main:.foundry/loops/careful.yaml | grep "max_reworks: 3" >/dev/null
+git -C "$R" log --format=%an main -2 | grep "Foundry loops" >/dev/null
 log "designer-ui passed"

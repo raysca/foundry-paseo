@@ -31,7 +31,7 @@ fact uninstall.leftovers | python3 -c "import json,sys;d=json.load(sys.stdin);pr
 
 log "1. plain uninstall keeps everything"
 U >/dev/null
-P plugin ls 2>/dev/null | grep -qE '^foundry[[:space:]]' && { log "plugin still installed"; exit 1; }
+P plugin ls 2>/dev/null | grep -E '^foundry[[:space:]]' >/dev/null && { log "plugin still installed"; exit 1; }
 [ -f "$FOUNDRY_HOME/foundry.db" ] || { log "data folder was touched"; exit 1; }
 [ "$(profiles)" = "foundry-builder foundry-planner foundry-pm foundry-reviewer users-own" ] || { log "profiles changed: $(profiles)"; exit 1; }
 install_plugins
@@ -56,5 +56,5 @@ U --purge
 [ "$(ls -A "$FOUNDRY_HOME")" = "notes.txt" ] || { log "data folder: expected only notes.txt, found: $(ls -A "$FOUNDRY_HOME")"; exit 1; }
 ls "$(dirname "$FOUNDRY_HOME")"/foundry-home-final-backup-*.db >/dev/null || { log "no final copy"; exit 1; }
 git -C "$WORK/repo" rev-parse --verify -q foundry/feature/kept >/dev/null || { log "a branch was deleted"; exit 1; }
-P plugin ls 2>/dev/null | grep -qE '^foundry[[:space:]]' && { log "plugin still installed"; exit 1; }
+P plugin ls 2>/dev/null | grep -E '^foundry[[:space:]]' >/dev/null && { log "plugin still installed"; exit 1; }
 log "uninstall test passed"

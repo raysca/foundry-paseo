@@ -59,6 +59,6 @@ accept SHT-2
 log "the feature branch has both tasks"
 B=$(q "print(d['features'][0]['branch'])")   # named by Paseo from the slug
 [ "$B" = shout-mode ] || { log "unexpected feature branch $B"; exit 1; }
-git -C "$WORK/repo" show "$B:shout/cli.py" | grep -q '"-s"'
-git -C "$WORK/repo" show "$B:shout/core.py" | grep -q upper
+git -C "$WORK/repo" show "$B:shout/cli.py" | grep '"-s"' >/dev/null
+git -C "$WORK/repo" show "$B:shout/core.py" | grep upper >/dev/null
 log "loop2 passed"
