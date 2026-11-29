@@ -1,10 +1,10 @@
 // Settings → Foundry → Before you uninstall: what Foundry left behind, each with its own action. Paseo
 // doesn't tell a plugin it is being uninstalled, so nothing here happens by itself.
 import { useRpc } from "@getpaseo/plugin/client";
-import { SettingsAction, SettingsInput, SettingsSection } from "@getpaseo/plugin/client/ui";
+import { copyText, SettingsAction, SettingsInput, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { plural } from "./kit";
 
@@ -50,10 +50,7 @@ export function BeforeUninstall() {
   const total = own.reduce((n, f) => n + f.bytes, 0);
   const name = folderName(l.data.home);
   return (
-    <SettingsSection title="Before you uninstall">
-      <Text style={{ paddingVertical: 6 }}>
-        Uninstalling Foundry deletes nothing by itself, so reinstalling picks up where you left off. To clean up, use these first, in order.
-      </Text>
+    <SettingsSection title="Before you uninstall" info="Uninstalling the plugin deletes nothing by itself, so reinstalling picks up where you left off. Do these in order, or skip any you want to keep.">
       {confirmStop ? (
         <>
           <SettingsAction
@@ -69,14 +66,16 @@ export function BeforeUninstall() {
         </>
       ) : (
         <SettingsAction
-          label={msg.stop ?? (l.workspaces.length ? `${plural(l.workspaces.length, "Paseo workspace")} made by Foundry. Stopping archives them (Paseo removes their worktrees) and stops Foundry until you resume it.` : "No Foundry workspaces.")}
-          actionLabel="Stop all Foundry work"
+          label="1. Stop all Foundry work"
+          hint={msg.stop ?? (l.workspaces.length ? `${plural(l.workspaces.length, "Paseo workspace")} made by Foundry ${l.workspaces.length === 1 ? "is" : "are"} open. Stopping archives them (Paseo removes their worktrees; their branches stay) and stops Foundry until you resume it.` : "No Foundry workspaces.")}
+          actionLabel="Stop all work"
           disabled={!l.workspaces.length || msg.stop === "Working…"}
           onPress={() => setConfirmStop(true)}
         />
       )}
       <SettingsAction
-        label={
+        label="2. Remove Foundry's profiles"
+        hint={
           msg.profiles ??
           (removable.length
             ? `Profiles Foundry added and nobody changed: ${removable.map((p) => p.id).join(", ")}.${edited.length ? ` Changed since, so kept: ${edited.map((p) => p.id).join(", ")}.` : ""}`
@@ -88,21 +87,26 @@ export function BeforeUninstall() {
         disabled={!removable.length}
         onPress={() => run("profiles", "uninstall.remove_profiles", { ids: removable.map((p) => p.id) }, (r) => `Removed ${r.removed.join(", ") || "nothing"}.`)}
       />
-      {l.providers.length ? (
-        <Text style={{ paddingVertical: 6, opacity: 0.7 }}>
-          Providers Foundry added stay in Paseo's settings ({l.providers.join(", ")}); a plugin can't delete them. Remove them there if you like.
-        </Text>
-      ) : null}
-      <View style={{ paddingVertical: 6, gap: 4 }}>
-        <Text>Branches in your repos are yours: Foundry never deletes them.</Text>
-        {l.branches.map((b) => (
-          <Text key={b.project} style={{ opacity: 0.7, fontFamily: "monospace", fontSize: 12 }}>
-            {b.project}: git -C {b.repo} branch -D {b.branches.join(" ")}
-          </Text>
-        ))}
-      </View>
+      <SettingsRow
+        label="3. Providers"
+        hint={`A plugin can't remove providers.${l.providers.length ? ` Foundry added ${l.providers.join(", ")}.` : ""} If you added one for Foundry, remove it in Paseo → Settings → Providers.`}
+      />
+      <SettingsRow label="4. Branches are yours" hint={l.branches.length ? "Foundry never deletes branches. To remove them, run in each project:" : "Foundry never deletes branches. It made none."} />
+      {l.branches.map((b) => {
+        const cmd = `git -C ${b.repo} branch -D ${b.branches.join(" ")}`;
+        return (
+          <SettingsAction
+            key={b.project}
+            label={b.project}
+            hint={msg[`copy:${b.project}`] ?? cmd}
+            actionLabel="Copy"
+            onPress={() => void copyText(cmd).then(() => setMsg((m) => ({ ...m, [`copy:${b.project}`]: `Copied: ${cmd}` })), () => setMsg((m) => ({ ...m, [`copy:${b.project}`]: `Couldn't copy. ${cmd}` })))}
+          />
+        );
+      })}
       <SettingsAction
-        label={keepBackup ? "A final copy of the database is kept beside the folder." : "No final copy will be kept."}
+        label="5. Delete Foundry's data"
+        hint={keepBackup ? "A final copy of the database is kept beside the folder." : "No final copy will be kept."}
         actionLabel={keepBackup ? "Don't keep a copy" : "Keep a final copy"}
         onPress={() => setKeepBackup((k) => !k)}
       />

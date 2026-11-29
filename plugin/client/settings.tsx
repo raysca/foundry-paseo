@@ -1,10 +1,10 @@
 // Settings → Foundry: the setup check first (what is missing and how to fix it), then Foundry's few settings.
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
-import { SettingsAction, SettingsInput, SettingsSection } from "@getpaseo/plugin/client/ui";
+import { SettingsAction, SettingsInput, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { actionRpc, setupRpc, stateRpc } from "../shared/rpc";
 import { foundrySettings } from "../shared/settings";
 import { BeforeUninstall } from "./uninstall";
@@ -26,20 +26,18 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
   const findings = check.data?.findings ?? [];
   return (
     <View>
-      <SettingsSection title="Setup check">
+      <SettingsSection title="Setup check" info="Plugin settings. Agents, providers and notifications stay in Paseo's own settings.">
+        {/* Paseo's rows, so the check reads in the app's theme. */}
         {findings.map((f) => (
-          <View key={f.code} style={{ paddingVertical: 6 }}>
-            <Text>
-              {MARK[f.level]}: {f.message}
-            </Text>
-            {f.fix ? <Text style={{ opacity: 0.7 }}>{f.fix}</Text> : null}
-          </View>
+          <SettingsRow
+            key={f.code}
+            label={`${MARK[f.level]} · ${f.message}`}
+            hint={f.fix ?? (f.code === "PROFILE_MISSING" ? "To add the missing profiles, open Foundry in the sidebar and finish creating agent profiles. Until then no Foundry agent can start." : undefined)}
+          />
         ))}
-        {findings.some((f) => f.code === "PROFILE_MISSING") ? (
-          <Text style={{ paddingVertical: 6 }}>To add the missing profiles, open Foundry in the sidebar: its home screen asks for them first. Until then no Foundry agent can start.</Text>
-        ) : null}
         <SettingsAction
-          label={check.isFetching ? "Checking" : "Roles come from Paseo agent profiles named foundry-builder, foundry-reviewer, foundry-planner and foundry-pm"}
+          label={check.isFetching ? "Checking…" : "Roles come from Paseo agent profiles. Foundry only reads them."}
+          hint="foundry-builder, foundry-reviewer, foundry-planner and foundry-pm"
           actionLabel="Check again"
           onPress={() => void qc.invalidateQueries({ queryKey: ["foundry-setup"] })}
         />
@@ -82,22 +80,26 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
       {st.status === "ready" ? (
         <SettingsSection title="Task loop">
           <SettingsInput
-            label="Fix rounds per check step (default)"
+            label="Fix rounds per check step"
+            hint="Default when a loop doesn't set max_fix_rounds."
             initialValue={String(st.values.maxFixRounds)}
             onChangeText={(t) => setDraft((d) => ({ ...d, maxFixRounds: Number(t) }))}
           />
           <SettingsInput
-            label="Live question window (seconds)"
+            label="Live question window"
+            hint="Seconds an agent waits for your answer before it carries on."
             initialValue={String(st.values.questionWindowSeconds)}
             onChangeText={(t) => setDraft((d) => ({ ...d, questionWindowSeconds: Number(t) }))}
           />
           <SettingsInput
-            label="Stop a silent agent turn after (minutes, 0 = never)"
+            label="Stop a silent agent turn after"
+            hint="Minutes with no output. 0 = never."
             initialValue={String(st.values.idleMinutes)}
             onChangeText={(t) => setDraft((d) => ({ ...d, idleMinutes: Number(t) }))}
           />
           <SettingsInput
-            label="Stop an agent turn running longer than (minutes, 0 = never)"
+            label="Stop an agent turn running longer than"
+            hint="Minutes. 0 = never."
             initialValue={String(st.values.turnMinutes)}
             onChangeText={(t) => setDraft((d) => ({ ...d, turnMinutes: Number(t) }))}
           />
@@ -107,12 +109,13 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
             onChangeText={(t) => setDraft((d) => ({ ...d, retries: Number(t) }))}
           />
           <SettingsInput
-            label="First retry after (seconds, doubles each time)"
+            label="First retry after"
+            hint="Seconds; doubles each time."
             initialValue={String(st.values.retryBackoffSeconds)}
             onChangeText={(t) => setDraft((d) => ({ ...d, retryBackoffSeconds: Number(t) }))}
           />
           <SettingsAction
-            label={st.saveError ?? "Applies to new attempts"}
+            label={st.saveError ?? "Applies to new attempts. Running ones keep their settings."}
             actionLabel={st.saving ? "Saving" : "Save"}
             disabled={st.saving}
             onPress={() => void st.save({ ...st.values, ...draft } as never, st.revision).then((ok) => ok && setDraft({}))}

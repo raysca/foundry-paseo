@@ -17,11 +17,16 @@ mostly belongs to Paseo.
 
 ## Layout
 
+All rows are Paseo's settings rows (label, a hint under it, an action on the right), so they follow
+the app's theme.
+
 ### Setup check
 
-One row per finding: "OK: …", "Note: …", "Check: …", "Fix: …", with the fix under it at 70% opacity.
-If a profile is missing: "To add the missing profiles, open Foundry in the sidebar…". An action row
-explains where roles come from, with **Check again**.
+The section's ⓘ says: "Plugin settings. Agents, providers and notifications stay in Paseo's own
+settings." One row per finding: "OK · …", "Note · …", "Check · …", "Fix · …", with the fix as its
+hint. A missing profile's hint: "To add the missing profiles, open Foundry in the sidebar and finish
+creating agent profiles…". Then "Roles come from Paseo agent profiles. Foundry only reads them." (the
+four profile names as its hint) with **Check again**.
 
 ### Development (developers only)
 
@@ -31,31 +36,40 @@ reset**; then "Resetting…" and the result.
 
 ### Task loop
 
-Six number inputs, each with a label:
+Six number inputs, each a short label with its unit or meaning as the hint:
 
-- Fix rounds per check step (default)
-- Live question window (seconds)
-- Stop a silent agent turn after (minutes, 0 = never)
-- Stop an agent turn running longer than (minutes, 0 = never)
-- Automatic retries before a task is Blocked
-- First retry after (seconds, doubles each time)
+| Label | Hint |
+|-------|------|
+| Fix rounds per check step | Default when a loop doesn't set max_fix_rounds. |
+| Live question window | Seconds an agent waits for your answer before it carries on. |
+| Stop a silent agent turn after | Minutes with no output. 0 = never. |
+| Stop an agent turn running longer than | Minutes. 0 = never. |
+| Automatic retries before a task is Blocked | |
+| First retry after | Seconds; doubles each time. |
 
-Then a row "Applies to new attempts" (or the save error) with **Save** ("Saving").
+Then "Applies to new attempts. Running ones keep their settings." (or the save error) with **Save**
+("Saving").
 
 ### Before you uninstall
 
-Explains that uninstalling deletes nothing by itself, and lists the cleanup steps in order:
+The section's ⓘ says uninstalling deletes nothing by itself and to do these in order, or skip any.
+Numbered rows:
 
-1. **Stop all Foundry work:** "3 Paseo workspaces made by Foundry…". Asks first ("Archive 3 Foundry
-   workspaces…?" → **Yes, stop everything** / **Don't stop**), then shows the result.
-2. **Remove N profiles:** profiles Foundry added and nobody changed; edited ones are kept and listed.
-3. Providers Foundry added (can't be removed by a plugin; remove them in Paseo).
-4. Branches are yours: one mono `git branch -D …` line per project to copy.
-5. **Keep a final copy** / **Don't keep a copy** toggle.
-6. Type the data folder's name to confirm, then **Delete Foundry's data** (disabled until it matches).
-   Shows where the data is, how many files and how big, and that other files there stay.
+1. **Stop all Foundry work:** "3 Paseo workspaces made by Foundry are open…" with **Stop all work**.
+   Asks first ("Archive 3 Foundry workspaces…?" → **Yes, stop everything** / **Don't stop**), then
+   shows the result.
+2. **Remove Foundry's profiles:** profiles Foundry added and nobody changed, with **Remove N
+   profiles**; edited ones are kept and listed.
+3. **Providers:** a plugin can't remove providers; remove any added for Foundry in Paseo → Settings →
+   Providers.
+4. **Branches are yours:** Foundry never deletes branches. Then a row per project with its
+   `git -C <repo> branch -D …` command as the hint and **Copy** ("Copied: …").
+5. **Delete Foundry's data:** whether a final copy of the database is kept, with **Don't keep a copy**
+   / **Keep a final copy**; then type the data folder's name to confirm, and **Delete Foundry's data**
+   (disabled until it matches), showing where the data is, how many files and how big, and that other
+   files there stay.
 
-Each action replaces its row's text with "Working…" and then the outcome.
+Each action replaces its row's hint with "Working…" and then the outcome.
 
 ## States
 
