@@ -23,8 +23,8 @@ Banner cards appear only when they apply. Under them the page splits in two colu
 
 1. **Breadcrumb:** `Foundry › <Project name>`.
 2. **Header:** the project name (24 px, bold) with a muted **Project settings** link beside it and, on
-   the right (wrapping under on a phone), **Project manager** ("Project manager · 2 cards" with proposed
-   cards waiting), **New quick task** and **New feature** (primary). No repo path: it is in Project settings.
+   the right (wrapping under on a phone), **New quick task** and **New feature** (primary). The project
+   manager is the floating button (see [PM chat](05-project-manager.md)). No repo path: it is in Project settings.
 3. **Banner cards**, most urgent first, each only when relevant:
    - **Foundry is stopped** (danger): all Foundry work was stopped from Settings. **Resume Foundry**.
    - **Setup needs attention** (see below).
@@ -133,7 +133,6 @@ lines. Footer: "Settings → Foundry runs the check again."
 
 | Action | Result |
 |--------|--------|
-| Project manager | Opens [PM chat](05-project-manager.md) |
 | Project settings | Settings alone on the page |
 | Manage loops (in Project settings) | Opens [Loops library](06-loops-library.md) |
 | Change ship mode | Saved at once |

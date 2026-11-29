@@ -29,7 +29,8 @@ export function ChatScreen(props: PluginScreenProps) {
 
 const UPDATES = "updates";
 
-function Chat({ projectKey, feature, issue, initialThread, toNewest }: { projectKey?: string; feature?: string; issue?: string; initialThread?: string; toNewest?: (animated: boolean) => void }) {
+/** The chat, as a screen or embedded in the floating project manager popup (`embedded`: no crumbs, threads as chips). */
+export function Chat({ projectKey, feature, issue, initialThread, toNewest, embedded }: { projectKey?: string; feature?: string; issue?: string; initialThread?: string; toNewest?: (animated: boolean) => void; embedded?: boolean }) {
   const q = useFoundry();
   const act = useAct();
   const [thread, setThread] = useState(initialThread || "main");
@@ -39,7 +40,8 @@ function Chat({ projectKey, feature, issue, initialThread, toNewest }: { project
   const [adding, setAdding] = useState(false);
   // The context the screen was opened with; × drops it from the next messages.
   const [about, setAbout] = useState(true);
-  const wide = useWindowDimensions().width >= 760;
+  const width = useWindowDimensions().width;
+  const wide = !embedded && width >= 760;
   const c = useColors();
   // Reading a thread marks it read, again whenever a message arrives while it is open (BUGS UX13).
   const action = useRpc(actionRpc);
@@ -133,7 +135,7 @@ function Chat({ projectKey, feature, issue, initialThread, toNewest }: { project
     </View>
   );
   return (
-    <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home, { project: p.key }) }, { label: p.name, onPress: () => go(SCREEN.home, { project: p.key }) }, { label: "Project manager" }]}>
+    <Shell embedded={embedded} crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home, { project: p.key }) }, { label: p.name, onPress: () => go(SCREEN.home, { project: p.key }) }, { label: "Project manager" }]}>
       {/* The title bar and the crumb already say "Project manager". */}
       {waitingAll ? (
         <Row>
@@ -182,11 +184,15 @@ function Chat({ projectKey, feature, issue, initialThread, toNewest }: { project
           ) : null}
         </View>
       </View>
-    </Page>
+    </Shell>
   );
 }
 
 const who = (m: any) => (m.role === "you" ? "You" : m.role === "pm" || m.role === "card" ? "Project manager" : "Foundry");
+
+function Shell({ embedded, crumbs, children }: { embedded?: boolean; crumbs: { label: string; onPress?: () => void }[]; children: React.ReactNode }) {
+  return embedded ? <View style={{ padding: 12, gap: 12 }}>{children}</View> : <Page crumbs={crumbs}>{children}</Page>;
+}
 
 function Message({ m, s, prev }: { m: any; s: State; prev?: any }) {
   const c = useColors();

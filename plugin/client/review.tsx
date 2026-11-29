@@ -2,22 +2,20 @@
 // and review runs, the agents' verdicts, questions waiting on you, then Accept or Rework.
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
-import { Loading, ScrollView } from "@getpaseo/plugin/client/ui";
+import { Loading } from "@getpaseo/plugin/client/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { AppState, Image, Pressable, View } from "react-native";
 import { actionRpc } from "../shared/rpc";
 import { LoopCanvas } from "./canvas";
-import { useColors, epoch, when, type Answer, AnswerInput, answerText, Failed, queryError, Badge, Btn, Card, Choice, Field, go, LoopPick, SupervisionBadges, Page, parseJson, Row, SCREEN, Section, short, STATUS_TONE, T, Themed, useAct, useFoundry, usable, DiffLines } from "./kit";
+import { PmTarget, Screen, useOpenPm } from "./pm";
+import { useColors, epoch, when, type Answer, AnswerInput, answerText, Failed, queryError, Badge, Btn, Card, Choice, Field, go, LoopPick, SupervisionBadges, Page, parseJson, Row, SCREEN, Section, short, STATUS_TONE, T, useAct, useFoundry, usable, DiffLines } from "./kit";
 
 export function IssueScreen(props: PluginScreenProps) {
   return (
-    <Themed theme={props.theme}>
-      {/* A tap on a button with the keyboard up acts at once, not only closing it (BUGS UI12). */}
-      <ScrollView keyboardShouldPersistTaps="handled">
-        <Issue issueKey={props.params.key ?? ""} openAgent={props.navigation ? (agentId) => props.navigation!.openAgent({ agentId }) : undefined} />
-      </ScrollView>
-    </Themed>
+    <Screen theme={props.theme}>
+      <Issue issueKey={props.params.key ?? ""} openAgent={props.navigation ? (agentId) => props.navigation!.openAgent({ agentId }) : undefined} />
+    </Screen>
   );
 }
 
@@ -74,7 +72,7 @@ function Issue({ issueKey, openAgent }: { issueKey: string; openAgent?: (agentId
           {i.reason ? <T muted size={13}>{i.reason}</T> : null}
           <Supervision events={r?.events ?? []} />
         </View>
-        <Btn label="Ask the project manager" onPress={() => go(SCREEN.chat, { project: p.key, issue: i.key })} />
+        <PmTarget project={p.key} issue={i.key} />
       </View>
       {/* What waits on you first, then the change; how the loop ran is one folded line beside it. */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
@@ -231,10 +229,11 @@ function FollowUps({ issueKey, queued, status }: { issueKey: string; queued: any
 }
 
 function Retry({ issueKey, projectKey }: { issueKey: string; projectKey: string }) {
+  const openPm = useOpenPm();
   return (
     <Card>
       <T size={13}>This task stopped. Ask the project manager to retry or cancel it; it proposes a card and warns first if other work is affected.</T>
-      <Row><Btn label="Ask the project manager" onPress={() => go(SCREEN.chat, { project: projectKey, issue: issueKey })} /></Row>
+      <Row><Btn label="Ask the project manager" onPress={openPm} /></Row>
     </Card>
   );
 }

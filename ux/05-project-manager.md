@@ -13,9 +13,12 @@ also posts failed and flagged tasks to an **Updates** thread, where the PM propo
 
 ## Entry points
 
-- **Project manager** button on the [project home](02-project-home.md) (shows "(N cards)" when cards wait).
-- **Ask the project manager** on a [feature](03-feature.md) (feature as context) or a failed
-  [task](04-task-review.md) (task as context).
+- A **floating button** (💬, "Project manager" beside it on wide screens, a warning count when cards
+  wait; label "Ask the project manager") bottom-right on every project screen: home, feature, task and
+  loops. It opens the chat as a **popup**: 440 px wide on a desktop, full screen on a phone, with
+  **Full screen** (opens this screen) and **×** ("Close the project manager"). The popup takes the page
+  as context: the feature on a feature page, the task on a task page.
+- **Ask the project manager** on a failed [task](04-task-review.md) opens the same popup.
 - Notification "The project manager needs your yes" (opens the card's thread).
 
 ## Layout

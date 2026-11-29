@@ -140,16 +140,15 @@ Paseo sidebar: "Foundry" row (badge = items waiting on you)
       ├─ Project card ──────────────► Project home (`foundry`, project=KEY)
       └─ Other Foundry projects ───►  Project home
                                       │
-                                      ├─ Project manager ──────► PM chat (`foundry-chat`, project, [thread], [feature], [issue])
+                                      ├─ Floating PM button (every project screen) ─► PM popup ─ Full screen ─► PM chat (`foundry-chat`, project, [thread], [feature], [issue])
                                       ├─ Loops ─────────────────► Loops library (`foundry-loops`, project)
                                       │                            └─ Open / Duplicate ─► Loop page (`foundry-loops`, project, loop, [edit=1])
                                       │                                                    └─ Edit ─► Loop editor (same screen, editing mode)
                                       ├─ Feature card / Create ──► Feature (`foundry-feature`, id)
-                                      │                            ├─ Ask the project manager ─► PM chat (about this feature)
                                       │                            └─ Task card ──────────────► Task review (`foundry-issue`, key)
                                       └─ Quick task card / Open ─► Task review
                                                                    ├─ Open the builder/reviewer ─► Paseo's own agent view
-                                                                   └─ Ask the project manager ───► PM chat (about this task)
+                                                                   └─ Ask the project manager ───► PM popup (about this task)
 
 Paseo Settings → "Foundry" (settings screen): setup check, task loop settings, Before you uninstall
 ```

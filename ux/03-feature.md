@@ -51,7 +51,7 @@ No card: the page's own header.
 - **Planning failed** (danger card): the error and **Retry the planning turn**.
 - **Held branch** (warning card): "Tasks are paused: <branch> changed outside Foundry", why, and
   **Adopt current head**.
-- Actions, right of the title: **Ask the project manager** · **Resume** (primary, when paused) · **⋯**
+- Actions, right of the title: **Resume** (primary, when paused) · **⋯**
   ("More feature actions"), which reveals **Pause new tasks**, **Cancel feature** (danger) and the branch
   and head (mono).
 - When paused: what pausing means and which tasks are still running.
@@ -191,7 +191,7 @@ Appears from Build onwards.
 ## Flows to other screens
 
 - Crumbs → [Project home](02-project-home.md)
-- Ask the project manager → [PM chat](05-project-manager.md) with the feature as context
+- The floating project manager button → [PM chat](05-project-manager.md) popup with the feature as context
 - Task card → [Task review](04-task-review.md)
 - PR buttons → GitHub in the browser
 
