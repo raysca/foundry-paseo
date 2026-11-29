@@ -511,7 +511,9 @@ interface SeedArgs {
   project: string;
   slug: string;
   title: string;
-  tasks: { title: string; description?: string; depends_on?: number[]; loop?: string; checks?: Record<string, unknown> }[];
+  tasks: { title: string; description?: string; depends_on?: number[]; loop?: string; checks?: Record<string, unknown>; requirement_refs?: string[] }[];
+  /** The approved spec's requirements, so the feature's coverage shows (scripts/sample-project.sh). */
+  requirements?: { ref: string; title: string; criteria?: string[] }[];
 }
 
 async function seedFeature(foundry: Foundry, a: SeedArgs) {
@@ -522,10 +524,11 @@ async function seedFeature(foundry: Foundry, a: SeedArgs) {
   for (const d of store.docs(f.id)) store.updateDoc(f.id, d.kind, { status: "approved" });
   await foundry.ensureIntegration(f.id);
   const keys = store.tx(() => {
+    if (a.requirements?.length) store.setRequirements(f.id, a.requirements.map((r) => ({ ref: r.ref, title: r.title, criteria: r.criteria ?? [] })), null);
     const keys: string[] = [];
     for (const t of a.tasks) {
       const deps = (t.depends_on ?? []).map((n) => keys[n]!);
-      const i = store.createIssue({ projectId: p.id, featureId: f.id, origin: "feature", title: t.title, description: t.description ?? "", status: deps.length ? "Backlog" : "Ready", loop: t.loop ?? null, checks: t.checks ?? {} });
+      const i = store.createIssue({ projectId: p.id, featureId: f.id, origin: "feature", title: t.title, description: t.description ?? "", status: deps.length ? "Backlog" : "Ready", loop: t.loop ?? null, checks: t.checks ?? {}, requirementRefs: t.requirement_refs ?? [] });
       for (const d of deps) store.addDep(i.key, d);
       keys.push(i.key);
     }

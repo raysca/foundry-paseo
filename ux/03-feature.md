@@ -26,33 +26,33 @@ or Ship) or **cancelled** (can't be resumed).
 
 ## Layout (top to bottom)
 
-Sections render only when they have something to show.
+Sections render only when they have something to show. A header, then two columns: a wide main
+column and a narrower aside (they stack on a phone, aside below).
 
 1. Breadcrumb `Foundry › Project › Feature title`.
-2. **Header card**
+2. **Header**
 3. **Spec change** card
-4. **Clarify** questions
-5. **Documents** (spec.md, plan.md, tasks.md)
-6. **Requirements**
-7. **Proposed tasks** or **Change set**
-8. **Merge order** (only with two or more slices)
-9. **Tasks**
-10. **Verify and Ship**
+4. Main column: **Clarify** questions · **Build summary** (in Build) or **Documents** · **Proposed
+   tasks** / **Change set** · **Tasks** · **Verify and Ship** (outside Build) · **Documents** (in Build,
+   only if there are any)
+5. Aside: **Your request** (Clarify and Spec) · **Requirements** · **Verify and Ship** (in Build) ·
+   **Merge order** (only with two or more slices)
 
-### 1. Header card
+### 1. Header
 
-- Title (18 px bold) with badges: current stage (info), "quick flow", "reopened · round 2", "spec
+No card: the page's own header.
+
+- Title (24 px bold) with badges: current stage (info), "quick flow", "reopened · round 2", "spec
   changed" (warning), status when not active (warning), "project manager is working" (info).
 - Phase line while something happens: "The project manager is writing plan.md, since 14:05" or
   "spec.md is waiting for your review".
-- **Stage track**, one muted text line: `✓ Clarify   ✓ Spec   ● Plan   ○ Task list   ○ Build …`.
-- Branch and head (mono): `foundry/feature/shout-mode · head 737ace0`.
-- Progress bar (once there are tasks).
+- **Stage track**: a dot per stage (filled done, ringed current, hollow ahead), wrapping as needed.
+- Branch and head (mono) under the title: `shout-mode · head 737ace0`.
 - **Planning failed** (danger card): the error and **Retry the planning turn**.
 - **Held branch** (warning card): "Tasks are paused: <branch> changed outside Foundry", why, and
   **Adopt current head**.
-- Actions: **Pause new tasks** · **Resume** (primary, when paused) · **Cancel feature** (danger) · **Ask
-  the project manager**.
+- Actions, right of the title: **Ask the project manager** · **Pause new tasks** · **Resume** (primary,
+  when paused) · **⋯** ("More feature actions"), which reveals **Cancel feature** (danger).
 - When paused: what pausing means and which tasks are still running.
 - **Cancel confirmation** (danger card, in place): what cancelling does, **Yes, cancel the feature** /
   **Keep it**.
@@ -72,6 +72,16 @@ Section "Clarify: 3 questions". One card per question: the question (bold), then
 - the placeholder offers the recommendation: "Leave blank for the recommendation: <x>".
 
 One **Send answers** (primary) button for all of them.
+
+### Your request
+
+In Clarify and Spec, in the aside: the idea as you wrote it, and the flow (standard or quick).
+
+### Build summary
+
+In Build, at the top of the main column: percent done (large), "2 of 5 tasks done · 3 of 4
+requirements covered", a progress bar and a colour legend of task statuses ("In review 1", "Not
+started 1").
 
 ### 4. Documents
 
@@ -110,8 +120,9 @@ body, and **Delete** (your unsent ones) or **Resolve** (sent ones). A comment on
 
 ### 5. Requirements
 
-Section "Requirements (4)". One card per requirement: ref (bold, e.g. `R1`), title, a badge per task
-covering it (`SHT-3 In Review`), then its acceptance criteria as bullets.
+In the aside, "Requirements" (or "Requirement coverage" while tasks are only proposed). One compact
+row per requirement: ref (muted, e.g. `R1`), title, and a badge per task covering it (`SHT-3 In
+Review`), or "2 proposed tasks" before the task list is approved.
 
 ### 6. Proposed tasks / Change set
 
@@ -137,8 +148,8 @@ ship** here.
 
 ### 8. Tasks
 
-Section "Tasks (6)", grouped by slice when sliced (slice header shows status and "3 of 4 done"). Each
-task card (tappable → [task review](04-task-review.md)): key, title, status badge, flag badge (e.g.
+Section "Tasks (6)": one card of rows, with a header row per slice when sliced (status and "3 of 4
+done"). Each task row (tappable → [task review](04-task-review.md)): key, title, status badge, flag badge (e.g.
 `SPEC_CHANGED`), "review it" when In Review, supervision badges, and a reason line for failed or
 blocked ones.
 
@@ -177,7 +188,8 @@ Appears from Build onwards.
 
 ## Desktop and phone
 
-- Desktop: one long column. The doc is rendered markdown at full width; the stage track fits one line.
-- Phone: the stage track wraps over two or three lines. Header action buttons wrap into a stack.
+- Desktop: main column and aside side by side; the stage track fits one line.
+- Phone: the columns stack (aside below main). The stage track wraps over two lines. Header action
+  buttons wrap under the title.
   Numbered-line comment mode is mono 12 px with a 32 px line-number gutter, so long lines wrap a lot.
   The approve button's SHA-heavy label (Quick flow) is very long on a phone.

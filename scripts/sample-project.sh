@@ -154,9 +154,11 @@ st() { echo "[i['status'] for i in d['issues'] if i['key']=='$1'][0]"; }
 row() { echo "[r for r in d['overview']['rows'] if r['title']=='$1'][0]"; }
 
 log "Todo: a feature building, a spec in review, a paused feature, a quick task and discovered work"
-fact dev.seed_feature '{"project":"TODO","slug":"due-dates","title":"Due dates","tasks":[
-  {"title":"Store an optional due date on each to-do"},
-  {"title":"List overdue to-dos first","depends_on":[0]}]}' >/dev/null
+fact dev.seed_feature '{"project":"TODO","slug":"due-dates","title":"Due dates","requirements":[
+  {"ref":"R1","title":"Set a due date","criteria":["WHEN a to-do is added with --due DATE THE app SHALL store that date"]},
+  {"ref":"R2","title":"Overdue first","criteria":["WHEN the list is shown THE app SHALL list overdue to-dos first"]}],"tasks":[
+  {"title":"Store an optional due date on each to-do","requirement_refs":["R1"]},
+  {"title":"List overdue to-dos first","depends_on":[0],"requirement_refs":["R2"]}]}' >/dev/null
 fact feature.create '{"project":"TODO","idea":"Tags\nLabel to-dos with tags and list only the ones with a tag.","grill":"none","flow":"standard"}' >/dev/null
 PAUSED=$(fact dev.seed_feature '{"project":"TODO","slug":"recurring","title":"Recurring to-dos","tasks":[{"title":"Repeat a to-do every day or week"}]}' | python3 -c "import json,sys;print(json.load(sys.stdin)['feature']['id'])")
 fact feature.pause "{\"id\":$PAUSED}" >/dev/null
