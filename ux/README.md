@@ -80,7 +80,7 @@ Use these words in the UI; they are the names users see in copy, badges and erro
 | Human gate / sign-off | A `human` step in a loop that waits for you to sign off or reject. |
 | Card | A change the project manager proposes (retry, cancel, set priority) that waits for your yes. |
 | SHA | A commit id. Approvals and reviews name the SHA you read; if it moved since, Foundry refuses and shows the new one. Short SHAs (7 characters) appear throughout the UI. |
-| Error codes | CAPS names such as `STALE_SPEC`, `LOOP_IN_USE`, `BASE_CHECKED_OUT`. They are shown to users in toasts and badges and must keep their names. |
+| Error codes | CAPS names such as `STALE_APPROVAL`, `LOOP_IN_USE`, `BASE_CHECKED_OUT`. They are shown to users in toasts and badges and must keep their names. |
 
 ## Main journeys
 
