@@ -155,6 +155,14 @@ test("a loop in use can't be deleted; archiving hides it from pickers while pinn
   const gone = (await L.list(p.id)).loops.find((l) => l.name === "careful")!;
   assert.deepEqual([gone.deleted, gone.latest?.n], [true, 1]);
   assert.ok(store.events({}).some((e) => e.kind === "loop_deleted"));
+
+  // Restore puts its last version's file back on base; it is the same version, not a new one.
+  await L.restore(p.id, "careful", { confirmCheckedOut: true });
+  assert.ok(existsSync(join(repo, ".foundry/loops/careful.yaml")));
+  const back = (await L.list(p.id)).loops.find((l) => l.name === "careful")!;
+  assert.deepEqual([back.deleted, back.latest?.n, back.steps.map((s) => s.name)], [false, 1, gone.steps.map((s) => s.name)]);
+  await assert.rejects(L.restore(p.id, "careful", { confirmCheckedOut: true }), code("KEY_TAKEN"));
+  assert.ok(store.events({}).some((e) => e.kind === "loop_restored"));
 });
 
 test("on a project that ships by PR, publishing opens a PR; the version lands when base has it, and a closed PR gives the draft back", async () => {

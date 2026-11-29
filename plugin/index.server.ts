@@ -436,6 +436,8 @@ export default function contribute(server: PluginServerContext) {
         case "loop.archive":
         case "loop.unarchive":
           return foundry.loops.archive(pid(), String(args.name), action === "loop.archive", { confirmCheckedOut: args.confirm === true });
+        case "loop.restore":
+          return foundry.loops.restore(pid(), String(args.name), { confirmCheckedOut: args.confirm === true });
         case "loop.delete":
           return foundry.loops.delete(pid(), String(args.name), { confirmCheckedOut: args.confirm === true });
         case "loop.move_tasks":

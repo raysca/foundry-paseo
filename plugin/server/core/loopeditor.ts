@@ -315,6 +315,27 @@ export class LoopEditor {
     });
   }
 
+  /**
+   * Put back the file of a loop removed from base outside Foundry: its latest version, as it was on base
+   * when that version was read (or the version as YAML when that commit is gone).
+   */
+  async restore(projectId: number, name: string, o: { confirmCheckedOut?: boolean } = {}, actor: Actor = "you") {
+    this.assertWritable(name);
+    return this.locks.with(`loops:${projectId}`, async () => {
+      const p = this.project(projectId);
+      const { project } = await this.versions.sync(projectId);
+      if (project.loops[name] || project.invalid[name]) throw new FoundryError("KEY_TAKEN", `${name} is already on base`, { loop: name });
+      const v = this.store.latestLoopVersion(projectId, name);
+      if (!v) throw new FoundryError("LOOP_MISSING", `Loop "${name}" has no version to restore`, { loop: name, available: loopNames(project) });
+      const path = `.foundry/loops/${name}.yaml`;
+      const was = v.ref ? await git(p.repo, "show", `${v.ref}:${path}`).catch(() => git(p.repo, "show", `${v.ref}:.foundry/loops/${name}.yml`)).catch(() => null) : null;
+      const body = was ?? loopYaml(parse<LoopDef>(v.def, { name, source: "project", steps: [] }), { archived: Boolean(v.archived) });
+      const out = await this.write(projectId, name, body.endsWith("\n") ? body : `${body}\n`, { hash: v.hash, note: "restored", move: [], confirm: o.confirmCheckedOut, actor, track: false, message: `loops: restore ${name}` });
+      if (!("pr" in out)) this.store.event("loop_restored", { actor, project: projectId, detail: { loop: name, version: v.n } });
+      return out;
+    });
+  }
+
   /** The file a loop lives in on a ref (.yaml or .yml); a new loop gets .yaml. */
   private async fileOf(repo: string, ref: string, name: string) {
     const list = await git(repo, "ls-tree", "--name-only", `${ref}:.foundry/loops`).catch(() => "");

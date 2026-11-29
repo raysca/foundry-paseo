@@ -484,7 +484,7 @@ returns the new state or a coded error. People-only commands are marked ●.
 | Projects | adopt repo, set default loop, set ship mode, resume auto-start | projects, setup findings |
 | Features | create (idea, flow), answer Clarify, ● approve spec/plan/tasks (SHA), cut task, revise doc (note, comments), comment on a line (SHA), edit doc (base SHA), discard change, pause/cancel, ● ship with gaps, task from a Verify failure, verify, prepare ship, ● accept ship (head, tree) | features overview, feature, doc, revisions, doc diff |
 | Tasks | create quick task, start, answer question, ● accept (head, tree), ● rework (head, tree, feedback), follow up, ● cancel at review, ● sign off / reject gate (SHA), move to loop version | board, issue, review (diff, checks, verdicts, replay), attention |
-| Loops | save draft, duplicate, ● publish (base version, move tasks), archive, delete | loops, loop, history, diff |
+| Loops | save draft, duplicate, ● publish (base version, move tasks), archive, delete, restore a file removed from base | loops, loop, history, diff |
 | PM | send message, retry turn, ● accept card, reject card | chat threads |
 | Install | acknowledge changes, stop all work, uninstall plan | what's new, leftovers |
 
