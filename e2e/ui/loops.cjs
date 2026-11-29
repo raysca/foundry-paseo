@@ -23,7 +23,8 @@ require("fs").mkdirSync(OUT, { recursive: true });
     await p.getByText("Shout", { exact: false }).locator("visible=true").first().click();
     await press("Loops");
     await see("built-in, read only");
-    await p.getByRole("button", { name: "Open", exact: true }).locator("visible=true").last().click();
+    // Project loops come first: "careful" is the only one.
+    await p.getByRole("button", { name: "Open", exact: true }).locator("visible=true").first().click();
     await see("History");
     await press("Edit");
     await see("Draft saved"); await see("valid");
