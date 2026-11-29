@@ -44,6 +44,8 @@ require("fs").mkdirSync(OUT, { recursive: true });
     // remove the page step (selected) using its Remove button: the selected list item has no Edit button
     const removes = p.getByRole("button", { name: "Remove", exact: true }).locator("visible=true");
     await removes.nth(3).click();
+    // Removing a step asks first (BUGS UI6).
+    await press("Yes, remove it");
     await see("Draft saved");
     await press("Publish");
     await see("Publish careful");

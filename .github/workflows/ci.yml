@@ -62,7 +62,7 @@ jobs:
         run: bash e2e/supervision.sh
       - name: Quick tasks (a quick task ships as its own PR; its builder's discovered work lands in Backlog)
         run: bash e2e/quicktasks.sh
-      - name: M3 exit test (task flows: frontend page check, bugfix repro, a project loop, a silent builder retried, a quick task PR)
+      - name: "M3 exit test (task flows: frontend page check, bugfix repro, a project loop, a silent builder retried, a quick task PR)"
         run: bash e2e/flows.sh
       - name: Loop designer exit test (versions and pinning, a human gate, LOOP_STALE, LOOP_IN_USE, archive, delete, LOOP_READ_ONLY)
         run: bash e2e/designer.sh
@@ -72,6 +72,8 @@ jobs:
         run: bash e2e/reinstall.sh
       - name: Uninstall keeps data unless purged, and purges only Foundry's own
         run: bash e2e/uninstall.sh
+      - name: "dev-reset: preview changes nothing, --yes empties Foundry's data and reloads it"
+        run: bash e2e/devreset.sh
       - name: Playwright with Chromium, for the screens test
         working-directory: e2e
         run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
