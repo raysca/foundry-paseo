@@ -20,38 +20,56 @@ export function FeatureScreen(props: PluginScreenProps) {
 
 type DocKind = "spec" | "plan" | "tasks";
 const STAGES = ["clarify", "spec", "plan", "tasks", "build", "verify", "ship", "done"];
+const DOC_OF: Record<string, DocKind | undefined> = { spec: "spec", plan: "plan", tasks: "tasks" };
 const STAGE_NAME: Record<string, string> = { clarify: "Clarify", spec: "Spec", plan: "Plan", tasks: "Task list", build: "Build", verify: "Verify", ship: "Ship", done: "Done" };
 
 function Feature({ id, openAgent }: { id: number; openAgent?: (agentId: string) => void }) {
   const { s, blocked } = usable(useFoundry());
+  // The stage tab you opened, kept only while the feature stays at the stage it was opened at: when a
+  // stage completes, the page moves on to the next one.
+  const [picked, setPicked] = useState<{ view: string; at: string } | null>(null);
+  const c = useColors();
   if (!s) return blocked ?? <Loading />;
   const f = s.features.find((x) => x.id === id);
   if (!f) return <Page><T>No feature {id}.</T></Page>;
   const p = s.projects.find((x) => x.id === f.project_id)!;
   const row = (s.overview.rows as any[]).find((r) => r.id === id);
-  const building = ["build", "verify", "ship", "done"].includes(f.stage);
+  const view = picked && picked.at === f.stage ? picked.view : f.stage;
+  const current = view === f.stage;
+  const building = ["build", "verify", "ship", "done"].includes(view);
+  const doc = DOC_OF[view];
+  const accent = c.accent;
   return (
     <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: p.name, onPress: () => go(SCREEN.home, { project: p.key }) }, { label: f.title }]}>
       <PmTarget project={p.key} feature={String(f.id)} />
       <Header s={s} f={f} row={row} projectKey={p.key} />
-      <Working f={f} phase={row?.phase} asking={s.questions.some((x) => x.feature_id === f.id && !x.issue_key)} openAgent={openAgent} />
+      <Stages stage={f.stage} view={view} onPick={(v) => setPicked(v === f.stage ? null : { view: v, at: f.stage })} />
+      {current ? <Working f={f} phase={row?.phase} asking={s.questions.some((x) => x.feature_id === f.id && !x.issue_key)} openAgent={openAgent} /> : null}
       <SpecChange s={s} f={f} />
-      {/* The stage's work in the main column; what it rests on beside it (stacked on a phone). */}
+      {current ? null : (
+        <Row wrap>
+          <T muted size={13}>An earlier stage, done.</T>
+          <Pressable accessibilityRole="link" onPress={() => setPicked(null)} hitSlop={8}>
+            <T size={13} style={{ color: accent }}>Back to {STAGE_NAME[f.stage]}</T>
+          </Pressable>
+        </Row>
+      )}
+      {/* Only the open stage's work: its main column and what it rests on beside it (stacked on a phone). */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
         <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 460, minWidth: 0, gap: 20 }}>
-          <Questions s={s} f={f} />
-          <NextForYou s={s} f={f} />
-          {building ? <BuildSummary row={row} /> : <Docs s={s} f={f} />}
-          <Proposal s={s} f={f} />
-          <Tasks s={s} f={f} />
-          {f.stage !== "build" ? <Delivery s={s} f={f} /> : null}
-          {building ? <Docs s={s} f={f} /> : null}
+          {current ? <NextForYou s={s} f={f} /> : null}
+          {view === "clarify" && current ? <Questions s={s} f={f} /> : null}
+          {doc ? <StageDoc s={s} f={f} kind={doc} phase={current ? row?.phase : null} /> : null}
+          {view === "tasks" ? <Proposal s={s} f={f} /> : null}
+          {building ? <BuildSummary row={row} /> : null}
+          {building ? <Tasks s={s} f={f} /> : null}
+          {building && view !== "build" ? <Delivery s={s} f={f} /> : null}
         </View>
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 0, gap: 20 }}>
-          <YourRequest f={f} />
-          <Requirements s={s} f={f} />
-          {f.stage === "build" ? <Delivery s={s} f={f} /> : null}
-          <MergeOrder s={s} f={f} />
+          {view === "clarify" || view === "spec" ? <YourRequest f={f} view={view} /> : null}
+          {view === "plan" || view === "tasks" || building ? <Requirements s={s} f={f} /> : null}
+          {view === "build" ? <Delivery s={s} f={f} /> : null}
+          {building ? <MergeOrder s={s} f={f} /> : null}
         </View>
       </View>
     </Page>
@@ -81,13 +99,13 @@ function NextForYou({ s, f }: { s: State; f: any }) {
 const GRILL_NAME: Record<string, string> = { none: "None", light: "One round", normal: "Up to two rounds" };
 
 /** What you asked for and how, while there is no spec to read it in yet. */
-function YourRequest({ f }: { f: any }) {
+function YourRequest({ f, view }: { f: any; view: string }) {
   const c = useColors();
-  if (!["clarify", "spec"].includes(f.stage) || !f.idea) return null;
+  if (!f.idea) return null;
   const facts: [string, string][] = [
     ["Flow", f.flow === "quick" ? "Quick" : "Standard"],
     ["Questions", GRILL_NAME[f.grill ?? "light"] ?? "One round"],
-    ...(f.stage === "clarify" ? [["Next", "The project manager writes spec.md"] as [string, string]] : []),
+    ...(view === "clarify" && f.stage === "clarify" ? [["Next", "The project manager writes spec.md"] as [string, string]] : []),
   ];
   return (
     <Section title="Your request">
@@ -160,19 +178,35 @@ function BuildSummary({ row }: { row: any }) {
 }
 
 /** The stages as a line of steps: done, the current one, and what's ahead. */
-function Stages({ stage }: { stage: string }) {
+/**
+ * The stage track, as tabs: a bar over each stage's name (done, current, ahead). The current stage is
+ * open; a done one opens to look back at it; one ahead can't be opened yet.
+ */
+function Stages({ stage, view, onPick }: { stage: string; view: string; onPick: (stage: string) => void }) {
   const c = useColors();
   const idx = STAGES.indexOf(stage);
   return (
-    <View accessibilityRole="list" accessibilityLabel="Stages" style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
+    <View accessibilityRole="tablist" accessibilityLabel="Stages" style={{ flexDirection: "row", gap: 6 }}>
       {STAGES.map((st, i) => {
-        const done = i < idx;
+        const done = i < idx || stage === "done";
         const now = i === idx;
+        const open = st === view;
         return (
-          <View key={st} accessibilityState={{ selected: now }} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <View style={{ width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: done ? c.statusSuccess : now ? c.accent : c.border, backgroundColor: done ? c.statusSuccess : "transparent" }} />
-            <Text style={{ fontSize: 12, color: now ? c.accent : done ? c.foreground : c.foregroundMuted, fontWeight: now ? "600" : "400" }}>{STAGE_NAME[st]}</Text>
-          </View>
+          <Pressable
+            key={st}
+            accessibilityRole="tab"
+            accessibilityLabel={STAGE_NAME[st]}
+            accessibilityState={{ selected: open, disabled: i > idx }}
+            disabled={i > idx}
+            onPress={() => onPick(st)}
+            hitSlop={{ top: 8, bottom: 8 }}
+            style={{ flex: 1, minWidth: 0, gap: 6 }}
+          >
+            <View style={{ height: 4, borderRadius: 2, backgroundColor: now && stage !== "done" ? c.accent : done ? c.statusSuccess : c.border, opacity: done && !now ? 0.45 : 1 }} />
+            <Text numberOfLines={1} style={{ fontSize: 12, color: open ? c.foreground : c.foregroundMuted, fontWeight: open ? "600" : "400", textDecorationLine: open && !now ? "underline" : "none" }}>
+              {STAGE_NAME[st]}
+            </Text>
+          </Pressable>
         );
       })}
     </View>
@@ -237,7 +271,6 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
           <T muted size={12} mono>{f.branch} · {short(f.head_sha)}</T>
         </Row>
       ) : null}
-      <Stages stage={f.stage} />
       {f.planning_error ? (
         <Card tone="danger">
           <T>{f.planning_error}</T>
@@ -324,27 +357,22 @@ function Questions({ s, f }: { s: State; f: any }) {
   );
 }
 
-function Docs({ s, f }: { s: State; f: any }) {
-  const docs = s.docs.filter((d) => d.feature_id === f.id && d.head_sha);
-  const inReview = docs.find((d) => d.status === "in_review");
-  const [kind, setKind] = useState<DocKind | null>(null);
-  const phase = (s.overview.rows as any[]).find((r) => r.id === f.id)?.phase;
-  if (!docs.length) return f.stage === "clarify" || ["build", "verify", "ship", "done"].includes(f.stage) ? null : <Section title="Documents"><Empty text={phaseText(phase) ?? (f.planning_error ? "The planning turn failed before writing the spec: retry it above." : "No documents yet.")} /></Section>;
-  const shown = (kind && docs.some((d) => d.kind === kind) ? kind : (inReview?.kind ?? docs[docs.length - 1]!.kind)) as DocKind;
-  const order: DocKind[] = ["spec", "plan", "tasks"];
-  return (
-    <Section title="Documents">
-      <Choice
-        value={shown}
-        onChange={setKind}
-        options={order.filter((k) => docs.some((d) => d.kind === k)).map((k) => {
-          const d = docs.find((x) => x.kind === k)!;
-          return { value: k, label: `${k}.md · ${d.status.replace("_", " ")}` };
-        })}
-      />
-      <DocView key={shown} s={s} f={f} kind={shown} />
-    </Section>
-  );
+/** The open stage's document, or what is happening to it while there is none yet. */
+function StageDoc({ s, f, kind, phase }: { s: State; f: any; kind: DocKind; phase: any }) {
+  const d = s.docs.find((x) => x.feature_id === f.id && x.kind === kind && x.head_sha);
+  if (d)
+    return (
+      <View style={{ gap: 10 }}>
+        <Row>
+          <T bold size={17}>{kind}.md</T>
+          <Badge label={d.status.replace("_", " ")} tone={d.status === "approved" ? "success" : d.status === "in_review" ? "warning" : "muted"} />
+        </Row>
+        <DocView key={kind} s={s} f={f} kind={kind} />
+      </View>
+    );
+  // The working card above says it is being written.
+  if (phase?.state === "drafting") return null;
+  return <Empty text={f.planning_error ? `The planning turn failed before writing ${kind}.md: retry it above.` : `No ${kind}.md yet.`} />;
 }
 
 function DocView({ s, f, kind }: { s: State; f: any; kind: DocKind }) {
