@@ -768,17 +768,29 @@ export class TaskLoop {
 
   private async afterReview(a: Attempt, outcome: { kind: string }) {
     const run = this.openRun(a.id, a.reviewer_agent_id);
+    const reviewed = run ? (this.store.get<{ sha: string | null }>("SELECT sha FROM runs WHERE id=?", run)?.sha ?? null) : null;
     if (run) this.store.endRun(run, outcome.kind === "completed" ? "completed" : "failed", { outcome: outcome.kind });
-    // Anything the reviewer changed is reset.
+    // Anything the reviewer changed is reset: uncommitted edits, and commits it made too (BUGS SV2).
     if (a.worktree_path && a.head_sha && existsSync(a.worktree_path)) {
       const dirty = await changedPaths(a.worktree_path).catch(() => []);
-      if (dirty.length) {
+      const now = await head(a.worktree_path).catch(() => a.head_sha);
+      if (dirty.length || now !== a.head_sha) {
         await git(a.worktree_path, "reset", "-q", "--hard", a.head_sha);
         await git(a.worktree_path, "clean", "-fdq");
-        this.store.event("reviewer_changes_reset", { issue: a.issue_key, attempt: a.id, detail: { paths: dirty } });
+        this.store.event("reviewer_changes_reset", { issue: a.issue_key, attempt: a.id, detail: { paths: dirty, ...(now !== a.head_sha ? { commit: now } : {}) } });
       }
     }
     const loop = this.loopOf(a);
+    // The code moved while it was reviewed (a turn Foundry didn't start committed an edit): this verdict
+    // and the checks before it cover a commit that is no longer the task's. Run them again from the
+    // first step after the builder's (BUGS SV5).
+    if (reviewed && a.head_sha && reviewed !== a.head_sha) {
+      let from = a.step_index;
+      while (from > 0 && loop.steps[from - 1]!.kind !== "agent") from--;
+      this.store.event("review_outdated", { issue: a.issue_key, attempt: a.id, detail: { reviewed, head: a.head_sha, from_step: loop.steps[from]?.name ?? null } });
+      this.store.updateAttempt(a.id, { step_index: from, step: "check" });
+      return this.advance(a.id, loop);
+    }
     const step = loop.steps[a.step_index] as Extract<LoopStep, { kind: "review" }>;
     const v = this.verdictFor(a, "reviewer")?.v ?? null;
     if (v)
@@ -950,7 +962,9 @@ export class TaskLoop {
    * lives in the events table, so it survives a reload between report_verdict and the turn's end.
    */
   private verdictFor(a: Attempt, role: "builder" | "reviewer"): { v: VerdictInput } | null {
-    const rows = this.store.all<{ detail: string }>("SELECT detail FROM events WHERE kind='verdict' AND attempt_id=? ORDER BY id DESC", a.id);
+    // A verdict on code that moved while it was reviewed doesn't count for the round run again (BUGS SV5).
+    const outdated = this.store.get<{ id: number }>("SELECT MAX(id) AS id FROM events WHERE kind='review_outdated' AND attempt_id=?", a.id)?.id ?? 0;
+    const rows = this.store.all<{ detail: string }>("SELECT detail FROM events WHERE kind='verdict' AND attempt_id=? AND id>? ORDER BY id DESC", a.id, outdated);
     for (const r of rows) {
       const d = parse<{ role?: string; decision?: string; reason?: string; step_index?: number; reworks?: number; fix_rounds?: number; findings?: VerdictInput["findings"]; action_required?: string | null; unverified?: string[] }>(r.detail, {});
       if (d.role !== role || d.step_index !== a.step_index || d.reworks !== a.reworks || d.fix_rounds !== a.fix_rounds) continue;

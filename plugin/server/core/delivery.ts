@@ -443,6 +443,10 @@ export class Delivery {
       if (dirty.length || cur !== headSha || headSha !== prepared.sha || (await treeOf(f.integration_path!, cur)) !== treeSha)
         throw new FoundryError("STALE_REVIEW", "It changed since you read it", { head_sha: cur });
       const p = this.store.project(f.project_id)!;
+      // Verify merged base into the feature and checked the result. If base moved since, merging now
+      // would land a merge nobody verified: run Verify again first (BUGS SV7).
+      if ((await sh("git", ["merge-base", "--is-ancestor", p.base_ref, headSha], { cwd: p.repo })).code !== 0)
+        throw new FoundryError("BASE_MOVED", `${p.base_ref} moved since Verify checked this feature: verify it again, then ship`, { base: p.base_ref });
       const msg = `merge feature ${f.slug}: ${f.title}`;
       const where = await checkedOutAt(p.repo, p.base_ref);
       let mergedAt: string;

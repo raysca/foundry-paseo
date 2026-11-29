@@ -137,6 +137,10 @@ export class Foundry {
     const i = this.store.issue(key);
     // A quick task ships on its own: a PR into base, or a local merge.
     if (i && !i.feature_id) return this.quick.accept(key, headSha, treeSha, { ...o, feedback }, actor);
+    // A spec-change turn writes in the feature's integration worktree: accepting now would read its
+    // files as the branch moving outside Foundry and hold the feature (BUGS SV8).
+    if (i?.feature_id && this.planning.isBusy(i.feature_id))
+      throw new FoundryError("FEATURE_BUSY", "The project manager is updating this feature's spec: accept once it has finished");
     const r = await this.tasks.accept(key, headSha, treeSha, actor, feedback);
     await this.delivery.checkBuildDone();
     return r;
