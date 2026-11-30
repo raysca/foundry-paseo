@@ -153,8 +153,12 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
     // The project's card on Foundry's home: its progress bar is on no other card.
     await p.getByRole("img", { name: /\d+ done, \d+ in progress/ }).locator("visible=true").first().click();
     await see("Quick tasks");
-    await see("Project settings");
     await shot("home-work");
+    // Project settings sit behind the gear.
+    await press("Project settings");
+    await see("Ship features by");
+    await shot("home-settings");
+    await press("Hide project settings");
     await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(800); await shot("home-work-phone");
     await p.setViewportSize({ width: 1400, height: 1000 }); await p.waitForTimeout(500);
   });

@@ -2,7 +2,7 @@
 // popup (a panel in the corner on a wide screen, the whole screen on a phone). A screen says which
 // project, feature or task it is about with usePm; the chat starts with that as its context.
 import type { PluginTheme } from "@getpaseo/plugin";
-import { ScrollView } from "@getpaseo/plugin/client/ui";
+import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { Chat } from "./chat";
@@ -58,19 +58,21 @@ function Pm({ target, open, setOpen }: { target: Target; open: boolean; setOpen:
   const s = useFoundry().data;
   const p = s?.projects?.find((x: any) => x.key === target.project);
   const cards = p ? (s!.cards ?? []).filter((x: any) => x.project_id === p.id && x.status === "proposed").length : 0;
+  // A round button with a bubble, like an app icon with something new: the bubble counts the cards the
+  // project manager has proposed and you haven't answered.
   if (!open)
     return (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Ask the project manager"
+        accessibilityHint={cards ? `${cards} waiting for you` : undefined}
         onPress={() => setOpen(true)}
-        style={{ position: "absolute", right: 20, bottom: 20, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, paddingHorizontal: phone ? 16 : 18, borderRadius: 24, backgroundColor: c.accent, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 }}
+        style={{ position: "absolute", right: 20, bottom: 20, width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: c.accent, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}
       >
-        <Text style={{ color: c.accentForeground, fontSize: 16 }}>💬</Text>
-        {phone ? null : <Text style={{ color: c.accentForeground, fontWeight: "600" }}>Project manager</Text>}
+        <Icon name="message-square" size={24} color={c.accentForeground} />
         {cards ? (
-          <View style={{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", backgroundColor: c.statusWarning }}>
-            <Text accessibilityLabel={`${cards} waiting for you`} style={{ color: c.accentForeground, fontSize: 12, fontWeight: "700" }}>{cards}</Text>
+          <View style={{ position: "absolute", top: -2, right: -2, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: "center", justifyContent: "center", backgroundColor: c.statusDanger, borderWidth: 2, borderColor: c.surface0 }}>
+            <Text style={{ color: "#fff", fontSize: 11, fontWeight: "700" }}>{cards}</Text>
           </View>
         ) : null}
       </Pressable>
