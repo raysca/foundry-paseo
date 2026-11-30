@@ -202,15 +202,23 @@ export function buildTools(f: Foundry): ToolSet {
       name: "propose_actions",
       title: "Propose actions",
       description:
-        "Change the work: set_priority (0 to 100), retry (a Failed or Blocked task) or cancel. Actions that touch no active work apply at once; anything touching an active task, its worktree or a feature branch becomes a card with warnings that waits for the developer's yes. All actions of one call apply together or not at all.",
+        "Change the work. Task actions (issue required): set_priority (0 to 100), retry (a Failed or Blocked task) or cancel; those that touch no active work apply at once, anything touching an active task, its worktree or a feature branch becomes a card with warnings that waits for the developer's yes. Planning actions always become a Yes/No card and change nothing until the developer says yes: create_feature (title, idea, optional flow and milestone; yes creates it and starts Clarify), create_milestone (name, optional goal and target_date YYYY-MM-DD), update_milestone (milestone by name or id; name, goal or target_date, null clears the date) and move_feature (feature by slug or id; milestone by name or id, null for none). A later action may name a milestone an earlier create_milestone of the same call creates. All actions of one call apply together or not at all.",
       input: z.object({
         reason: z.string().min(1),
         actions: z
           .array(
             z.object({
-              action: z.enum(["set_priority", "retry", "cancel"]),
-              issue: z.string(),
+              action: z.enum(["set_priority", "retry", "cancel", "create_feature", "create_milestone", "update_milestone", "move_feature"]),
+              issue: z.string().optional(),
               priority: z.number().int().optional(),
+              title: z.string().optional(),
+              idea: z.string().optional(),
+              flow: z.enum(["standard", "quick"]).optional(),
+              feature: z.string().optional(),
+              milestone: z.string().nullable().optional(),
+              name: z.string().optional(),
+              goal: z.string().optional(),
+              target_date: z.string().nullable().optional(),
               reason: z.string().optional(),
             }),
           )

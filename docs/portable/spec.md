@@ -252,6 +252,12 @@ This two-phase pattern MUST work on every host: it is what lets an agent wait fo
   no active work applies at once (`applied`); one that touches an active task, its workspace or a
   feature branch becomes a **card** with warnings that waits for your yes. All actions of one call apply
   together or not at all.
+- Planning proposals in `propose_actions` (`create_feature`, `create_milestone`, `update_milestone`,
+  `move_feature`) always become a Yes/No card, whatever they touch: you are the product owner and decide
+  what gets built and when. Yes on `create_feature` creates the feature (and starts Clarify) after the
+  card's other actions commit. A card may name a milestone an earlier action of the same card creates.
+  A new target date before the milestone's forecast is a warning with the forecast's basis. When the PM
+  spots a risk to a date on its own it says so and changes nothing.
 - No tool exists for approving docs, accepting reviews, merging or shipping. The PM periodically triages
   new failures and discovered work into chat posts: one post per task in the Updates thread, carrying
   the task, a status (Failed, Flagged or Done) and a one-line summary for the developer, with the full
@@ -346,7 +352,7 @@ spec; schemas live with the core and are bound to each host's transport by the a
 | builder | `ask_human(question, choices?)`, `report_verdict(decision: fail \| human, reason, action_required?)`, `report_discovered_work(title, description, why?)` |
 | reviewer | `report_verdict(decision: pass \| rework \| fail \| human, reason, findings?, action_required?, unverified?)`, `report_requirements(results[])` (Verify only), `report_discovered_work(...)` |
 | planner | `ask_questions(questions[])`, `propose_requirements(requirements[])`, `propose_tasks(tasks[], slices?)`, `comment_on_doc(doc, line, body)` |
-| pm | `get_project_overview`, `get_board`, `get_feature`, `get_issue`, `get_run_log_tail`, `propose_actions(reason, actions[])`, `create_quick_task(title, description?, loop?)` |
+| pm | `get_project_overview`, `get_roadmap`, `get_board`, `get_feature`, `get_issue`, `get_run_log_tail`, `propose_actions(reason, actions[])`, `create_quick_task(title, description?, loop?)` |
 
 A refusal comes back as a tool error whose text starts with the error code (`TOOL_REFUSED: …`,
 `TASKS_INVALID: …`), so the agent can react and try again.

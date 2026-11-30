@@ -84,6 +84,11 @@ feature, or on the feature's page), and the project manager proposes the same ch
   guessing.
 - Deleting a milestone keeps its features, in no milestone. The project manager reads the roadmap with
   `get_roadmap`.
+- **Ask the project manager.** "Start a feature for CSV export", "add a Beta milestone for 15 January",
+  "move offline mode to the next milestone": it drafts each as a Yes/No card in its chat, and nothing
+  changes until you say yes. Yes on a feature draft creates the feature and starts Clarify. Creating
+  features and changing milestones or dates are never applied by the project manager on its own; when it
+  sees a date at risk it says so, with the forecast's basis, and changes nothing.
 
 ## Use Foundry from your phone
 

@@ -314,6 +314,21 @@ const ACTION_TEXT: Record<string, (a: any) => [string, string, string]> = {
   set_priority: (a) => ["Set ", a.issue, ` to priority ${a.priority}`],
   retry: (a) => ["Retry ", a.issue, ""],
   cancel: (a) => ["Cancel ", a.issue, ""],
+  // Planning proposals (M3.6) name a feature or a milestone, not a task: no key chip.
+  create_feature: (a) => [`Start a feature: ${a.title}${a.milestone ? ` (in ${a.milestone})` : ""}${a.flow === "quick" ? ", quick flow" : ""}`, "", ""],
+  create_milestone: (a) => [`New milestone ${a.name}${a.target_date ? `, due ${a.target_date}` : ""}`, "", ""],
+  update_milestone: (a) =>
+    [
+      [
+        `Change ${a.milestone}:`,
+        a.name ? ` rename to ${a.name}` : "",
+        a.target_date !== undefined ? (a.target_date ? ` target date ${a.target_date}` : " no target date") : "",
+        a.goal ? " new goal" : "",
+      ].join(""),
+      "",
+      "",
+    ],
+  move_feature: (a) => [a.milestone ? `Move ${a.feature} to ${a.milestone}` : `Take ${a.feature} out of its milestone`, "", ""],
 };
 
 function ActionText({ a }: { a: any }) {
@@ -323,13 +338,33 @@ function ActionText({ a }: { a: any }) {
   return (
     <Text style={{ color: c.foreground, fontSize: 13 }}>
       {parts[0]}
-      <Ref k={parts[1]} />
+      {parts[1] ? <Ref k={parts[1]} /> : null}
       {parts[2]}
     </Text>
   );
 }
 
-const YES: Record<string, string> = { retry: "Yes, retry", cancel: "Yes, cancel it", set_priority: "Yes, apply" };
+/** What a planning proposal says beyond its one line: the feature draft's idea, the milestone's goal. */
+function ActionDraft({ a }: { a: any }) {
+  const c = useColors();
+  const body = a.action === "create_feature" ? a.idea : a.action === "create_milestone" || a.action === "update_milestone" ? a.goal : null;
+  if (!body) return null;
+  return (
+    <View style={{ borderLeftWidth: 2, borderLeftColor: c.border, paddingLeft: 8, marginTop: 2 }}>
+      <Markdown>{body}</Markdown>
+    </View>
+  );
+}
+
+const YES: Record<string, string> = {
+  retry: "Yes, retry",
+  cancel: "Yes, cancel it",
+  set_priority: "Yes, apply",
+  create_feature: "Yes, start it",
+  create_milestone: "Yes, create it",
+  update_milestone: "Yes, change it",
+  move_feature: "Yes, move it",
+};
 
 function ActionCard({ card, narrow, updates, keys }: { card: any; narrow: boolean; updates: boolean; keys: string[] }) {
   const act = useAct();
@@ -344,6 +379,7 @@ function ActionCard({ card, narrow, updates, keys }: { card: any; narrow: boolea
       <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 12, backgroundColor: c.surface1, opacity: 0.75, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingVertical: 10, paddingHorizontal: 14 }}>
         <View style={{ flexGrow: 1, flexShrink: 1 }}>{actions.length === 1 ? <ActionText a={actions[0]} /> : <T size={13} bold>{actions.length} changes</T>}</View>
         <Badge label={CARD_STATUS[card.status] ?? card.status} tone={card.status === "failed" ? "danger" : card.status === "rejected" ? "muted" : "success"} />
+        {parseJson<{ features?: { id: number; slug: string }[] }>(card.result, {}).features?.map((f) => <Btn key={f.id} label={`Open ${f.slug}`} onPress={() => go(SCREEN.feature, { id: String(f.id) })} />)}
       </View>
     );
   const yes = actions.length === 2 ? "Yes, apply both" : actions.length > 2 ? `Yes, apply all ${actions.length}` : (YES[actions[0]?.action] ?? "Yes, apply");
@@ -360,6 +396,7 @@ function ActionCard({ card, narrow, updates, keys }: { card: any; narrow: boolea
           {actions.length > 1 ? <T muted mono size={13} style={{ width: 16 }}>{i + 1}</T> : null}
           <View style={{ flexShrink: 1, gap: 2 }}>
             <ActionText a={a} />
+            <ActionDraft a={a} />
             {a.reason ? <Markdown>{chipKeys(a.reason, keys)}</Markdown> : null}
           </View>
         </View>

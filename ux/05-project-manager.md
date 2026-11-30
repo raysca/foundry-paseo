@@ -67,14 +67,20 @@ It opens at the newest message and follows new messages.
 - While proposed: "Proposed change" (or "Proposed changes") with a warning badge "waiting for you"
   ("waiting" on a phone).
 - One row per action, numbered when there are several: "Set SHT-3 to priority 1", "Retry SHT-4",
-  "Cancel SHT-5" (the key a chip that opens the task), with its reason under it.
+  "Cancel SHT-5" (the key a chip that opens the task), with its reason under it. Planning proposals
+  (M3.6) read "Start a feature: CSV export (in Beta)", "New milestone Beta, due 2027-01-15", "Change
+  Beta: target date 2027-01-10", "Move csv-export to Launch" or "Take csv-export out of its milestone";
+  a feature draft shows its idea, and a milestone its goal, as markdown under a thin rule. They always
+  wait for your yes, even with no warnings.
 - The card's reason, then warnings as "⚠" rows in the warning colour (e.g. what else is affected).
 - A footer on a darker band: **No** and the yes button, right-aligned on a desktop, side by side 1 : 1.6
-  on a phone. The yes reads "Yes, retry", "Yes, cancel it" or "Yes, apply" for one action, "Yes, apply
+  on a phone. The yes reads "Yes, retry", "Yes, cancel it", "Yes, apply", "Yes, start it", "Yes, create it", "Yes,
+  change it" or "Yes, move it" for one action, "Yes, apply
   both" for two, "Yes, apply all N" for more. In Updates, a card about one task also offers **Open
   SHT-4**.
 - Once decided it shrinks to one dimmed line: the change (or "N changes") and a badge "applied · by
-  you", "applied · by the project manager", "declined · by you" or "couldn't be applied".
+  you", "applied · by the project manager", "declined · by you" or "couldn't be applied". A card
+  that created a feature also offers **Open <slug>**.
 
 ## States
 

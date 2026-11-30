@@ -119,6 +119,7 @@ export class Foundry {
     this.milestones = new Milestones(store);
     this.pm.quick = this.quick;
     this.pm.milestones = this.milestones;
+    this.pm.planning = this.planning;
   }
 
   /** One scheduler pass: start Ready work, move features whose Build has ended to Verify, and every
