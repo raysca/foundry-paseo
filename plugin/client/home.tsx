@@ -6,7 +6,7 @@ import { Icon, Loading, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
-import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, LoopPick, Page, Pick, plural, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, tint, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
+import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, LoopPick, Page, Pick, plural, Progress, Row, SCREEN, Section, STATUS_TONE, StatusMark, KindTile, SupervisionBadges, T, tint, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
 import { actionRpc } from "../shared/rpc";
 import { PROFILE_ROLES } from "../shared/roles";
 import { PmTarget, Screen } from "./pm";
@@ -170,15 +170,6 @@ function Cnt({ n, tone }: { n: number; tone?: "warning" }) {
   const c = useColors();
   const color = tone === "warning" ? c.statusWarning : c.foregroundMuted;
   return <Text style={{ fontSize: 11, lineHeight: 16, paddingHorizontal: 6, borderRadius: 99, overflow: "hidden", backgroundColor: tone ? tint(color, "26") : c.surface2, color }}>{n}</Text>;
-}
-
-/** A rounded square with an icon in a tinted colour: what kind of thing a row is. */
-function KindTile({ icon, color, size = 28 }: { icon: string; color: string; size?: number }) {
-  return (
-    <View style={{ width: size, height: size, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: tint(color, "26") }}>
-      <Icon name={icon} size={16} color={color} />
-    </View>
-  );
 }
 
 function Check({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
@@ -1317,25 +1308,6 @@ function QuickTasks({ s, project, onNew }: { s: any; project: any; onNew: () => 
           {action(i)}
         </Pressable>
       ))}
-    </View>
-  );
-}
-
-/** A task's status as a small mark: a dashed ring not started, a half-filled ring under way, a check done. */
-function StatusMark({ status }: { status: string }) {
-  const c = useColors();
-  const label = status.replace("_", " ");
-  if (status === "Done")
-    return (
-      <View accessibilityLabel={label} style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: c.statusSuccess, alignItems: "center", justifyContent: "center" }}>
-        <Icon name="Check" size={10} color={c.surface0} />
-      </View>
-    );
-  if (status === "Backlog") return <View accessibilityLabel={label} style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: c.foregroundMuted, borderStyle: "dashed" }} />;
-  const color = { success: c.statusSuccess, warning: c.statusWarning, danger: c.statusDanger, info: c.accent, muted: c.foregroundMuted }[STATUS_TONE[status] ?? "muted"];
-  return (
-    <View accessibilityLabel={label} style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: color, overflow: "hidden" }}>
-      <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: "50%", backgroundColor: color }} />
     </View>
   );
 }
