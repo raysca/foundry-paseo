@@ -30,36 +30,44 @@ Otherwise the projects list shows. Right after the profiles are created, a confi
 
 Layout, top to bottom:
 
-1. Breadcrumb "Foundry" (not a link).
-2. Heading **Welcome to Foundry** and a muted line: four profiles, one per role; nothing runs until they exist.
-3. If an update added a change you must acknowledge, a card with the gate text and **Got it**.
-4. **Agent profiles** card (badge "required"), one row per role: **Builder**, **Reviewer**, **Planner**,
-   **Project manager**, each with a short description and its profile id in mono.
+1. Breadcrumb "Foundry" (not a link; none on a phone).
+2. Heading **Welcome to Foundry** (26 px) and a muted line: four profiles, one per role; nothing runs
+   until they exist.
+3. If an update added a change you must acknowledge, a warning card with the gate text and **Got it**.
+4. **Agent profiles** card (rounded, a "Required" warning badge at the right of its title), with column
+   labels ROLE · HARNESS · MODEL, then one row per role: **Builder**, **Reviewer**, **Planner**, **Project
+   manager**, each with a short description and its profile id in mono.
    - A missing role has two dropdowns: **harness** (what Paseo reports as ready) and **model** (the
      harness's default is pre-selected and marked "(default)").
-   - A role already set up says "Already set up as foundry-pm. Change it in Paseo's settings."
-   - With two or more missing roles: "Want one setup everywhere? **Copy Builder's choice to all roles**"
-     (the first missing role's choice).
-   - Footer: what Create writes, and **Create agent profiles** (primary).
-5. Any other setup findings, as plain lines.
+   - A role already set up: "✓ Already set up as `foundry-pm`" and, at the right, "Change it in Paseo's
+     settings".
+   - With two or more missing roles, a last row over a line: "Want one setup everywhere?" and **Copy
+     Builder's choice to all roles** (the first missing role's choice).
+5. Under the card: what Create writes (the profiles, plus a foundry-&lt;harness&gt; provider that hides
+   Paseo's own agent tools from them; existing profiles are never changed) and **Create agent profiles**
+   (primary) at the right.
+6. Any other setup findings, as plain lines.
 
 States:
 
 | State | Shows |
 |-------|-------|
-| Loading harnesses | "Asking Paseo which agents are available…" |
-| Couldn't read harnesses | Danger card "Couldn't read Paseo's agents: <error>" with **Try again** |
-| No ready harness | Warning card, explanation and **Refresh** |
-| A harness has no models | In the role's row: "Paseo lists no models for <harness>. Pick another harness, or add a model…"; the footer says "Pick a model for <roles> to continue." and Create is disabled |
+| Loading harnesses | In the card: a spinner line "Asking Paseo which agents are available…", the column labels and each role with grey placeholder boxes |
+| Couldn't read harnesses | In the card: a red box "Couldn't read Paseo's agents", the error in a mono box, "Foundry asks Paseo which agent harnesses are installed. Check that Paseo is running, then try again. Nothing was created." and **Try again** (primary); the role names dimmed below |
+| No ready harness | In the card: a dashed amber box with a `>_` icon, "No agent harness is ready in Paseo", how to install one and **Refresh** (primary) |
+| A harness has no models | In the role's model column, in red: "Paseo lists no models for <harness>. Pick another harness, or add a model…"; the line under the card says "Pick a model for <roles> to continue." in red and Create is disabled |
 | Creating | Button reads "Creating profiles…" and is disabled |
-| Created | "✓ Foundry's agent profiles are set up", each role with harness · model and its id, "Foundry is ready…", **Go to projects** |
+| Created | A card with a green round ✓, "Foundry's agent profiles are set up", "Change their models any time in Paseo's settings.", a tile per role (name, harness · model, id in mono; two across), then over a line "Foundry is ready. Open any Paseo project to plan and build features in it." and **Go to projects** |
 
 ## Projects list
 
 Layout:
 
-1. Breadcrumb "Foundry" and heading **Projects**.
-2. **What's new** card after an update (release notes as bullets, gates with **Got it**, **Dismiss**).
+1. Breadcrumb "Foundry", heading **Projects** (26 px) and "Your Paseo projects. Pick one to plan and
+   build features in it."
+2. After an update, one line: a "New" badge, "Foundry was updated. **See what's new**" and **Dismiss** at
+   the right. See what's new opens the notes in a card ("What's new in Foundry 0.7.0", bullets, **Hide**,
+   **Dismiss**). A change you must acknowledge is its own warning card with **Got it**.
 3. **Setup needs attention** card if the setup check finds problems (see [02](02-project-home.md#setup-needs-attention)).
 4. **Waiting on you (n)** across projects (M3.6), hidden when nothing waits: "Most unblocking first:
    answering the top one lets the most work move.", then one card of rows, each tappable (opens the task,
@@ -67,20 +75,19 @@ Layout:
    project has items), task key (mono), title (bold), a kind badge (review, question, sign-off,
    discovered, doc, clarify, planning failed in danger, verify / ship, card), a muted line with what it
    needs and "waiting 3 h", and at the right a warning badge "unblocks 3 tasks" when it unblocks any.
-5. **Using Foundry**: cards for projects Foundry already works in.
-6. The other Paseo git projects: folded under **▸ Other Paseo projects (n)** once any project uses
-   Foundry, or shown open as **Not used yet** before that.
-7. **Other Foundry projects**: Foundry projects whose repo is no longer a Paseo project, so they stay
-   reachable. Each card shows the name, key badge and "Not a Paseo project any more".
+5. **USING FOUNDRY** (a small caps label): cards for projects Foundry already works in.
+6. **NOT USED YET**: the other Paseo git projects.
+7. **OTHER FOUNDRY PROJECTS**: Foundry projects whose repo is no longer a Paseo project, so they stay
+   reachable: dimmed cards with the name, key and "<repo> · not a Paseo project".
 
-Cards are at least 300 px wide and wrap into a grid (one column on a phone).
+Cards sit three across on a desktop and one per row on a phone.
 
 ### Project card
 
 | Variant | Content | Tap |
 |---------|---------|-----|
-| Using Foundry | Name, key badge (e.g. `WEB`), "N waiting on you" badge when relevant, "2 in progress · 1 pending · 4 done" | Opens [Project home](02-project-home.md) |
-| Not used yet | Name, **Start using Foundry here** | Opens the adopt confirmation in the card |
+| Using Foundry | Name, key in a mono pill (e.g. `WEB`), "N waiting on you" warning badge at the right (and an accent border) when something waits, the repo path in mono, a bar of done (green), in progress (accent) and pending (grey), then "2 in progress · 1 pending · 4 done" | Opens [Project home](02-project-home.md) |
+| Not used yet | A dashed card: name, repo path in mono, "Start using Foundry here" in the accent colour | Opens the adopt confirmation in the card |
 | Adopt confirmation | Two short paragraphs: agents work in their own workspaces and branches, your checkout is untouched; nothing is pushed until you ship (PR or local merge). **Yes, start here** (primary) and **Cancel** | Yes → creates the project and opens its home |
 
 Empty: if Paseo has no git projects, a card "Paseo has no git projects yet. Add one with "Add project"
@@ -98,5 +105,14 @@ This screen draws its own versions of "data deleted" and "safe mode" (full expla
 
 ## Desktop and phone
 
-- Desktop: each role is one row (name, harness, model); project cards sit side by side in a wrapping grid.
-- Phone: a role's name sits above its two dropdowns; one project card per row.
+- Desktop: each role is one row (role, harness, model); project cards three across.
+- Phone (narrower than 600 px):
+  - Welcome: "Choose the harness and model for each of Foundry's four agent profiles."; the card's title
+    is a small label with **Copy Builder to all** at its right; each role is "Builder writes the code"
+    over its two dropdowns (labelled HARNESS and MODEL on the first row); the note centred and **Create
+    agent profiles** full width under the card.
+  - Created: the ✓ large and centred over "Agent profiles are set up", one tile per row, **Go to
+    projects** full width.
+  - Projects: "Pick one to plan and build features in."; the update line is "Foundry was updated. What's
+    new" with ✕ ("Dismiss"); used cards drop the path and say "3 waiting"; a not-used card is one row
+    with **Start** at the right; other Foundry projects say "Not a Paseo project" with ›.
