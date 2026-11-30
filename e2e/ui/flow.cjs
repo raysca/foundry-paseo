@@ -148,6 +148,17 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
     await shot("shipped");
   });
 
+  await step("the project home with work in it", async () => {
+    await p.getByText("Foundry", { exact: true }).first().click();
+    // The project's card on Foundry's home: its counts line is on no other card.
+    await p.getByText(/\d+ in progress · \d+ pending/).locator("visible=true").first().click();
+    await see("Quick tasks");
+    await see("Project settings");
+    await shot("home-work");
+    await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(800); await shot("home-work-phone");
+    await p.setViewportSize({ width: 1400, height: 1000 }); await p.waitForTimeout(500);
+  });
+
   await step("ask the project manager", async () => {
     await press("Ask the project manager");
     await p.getByPlaceholder("Ask about progress", { exact: false }).fill("Where are we?");

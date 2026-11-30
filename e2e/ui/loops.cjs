@@ -21,8 +21,7 @@ require("fs").mkdirSync(OUT, { recursive: true });
     await p.getByText("Foundry", { exact: true }).first().click();
     await p.waitForTimeout(2000);
     await p.getByText("Shout", { exact: false }).locator("visible=true").first().click();
-    await press("Project settings");
-    await press("Manage loops");
+    await press("Loops");
     await see("duplicate one to make your own");
     await shot("library");
     // Project loops come first: "careful" is the only one. Its card opens it.

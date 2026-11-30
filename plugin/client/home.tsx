@@ -9,7 +9,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, Text, useWindowDimensi
 import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, LoopPick, Page, Pick, plural, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, tint, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
 import { actionRpc } from "../shared/rpc";
 import { PROFILE_ROLES } from "../shared/roles";
-import { PmTarget, Screen } from "./pm";
+import { PmTarget, Screen, useOpenPm } from "./pm";
 import { dayLabel, Roadmap } from "./roadmap";
 import { WaitingEverywhere } from "./waiting";
 
@@ -28,14 +28,28 @@ const BUCKETS = [
 ] as const;
 
 type Bucket = (typeof BUCKETS)[number][0];
-// A form or the project's settings takes the page to itself: nothing else on it helps write a feature.
-type Form = "feature" | "quick" | "settings" | null;
+type Form = "feature" | "quick" | null;
+type StatusFilter = "active" | "paused" | "cancelled" | "any";
+const STATUSES: { value: StatusFilter; label: string }[] = [
+  { value: "active", label: "Active" },
+  { value: "paused", label: "Paused" },
+  { value: "cancelled", label: "Cancelled" },
+  { value: "any", label: "Any status" },
+];
 
 function Home({ projectKey }: { projectKey?: string }) {
   const q = useFoundry();
+  const c = useColors();
+  const phone = useWindowDimensions().width < 600;
+  const openPm = useOpenPm();
   const [bucket, setBucket] = useState<Bucket | null>(null);
   const [form, setForm] = useState<Form>(null);
+  const [status, setStatus] = useState<StatusFilter>("active");
+  const [specOnly, setSpecOnly] = useState(false);
   const [showOther, setShowOther] = useState(false);
+  // Project settings sit in the right column on a desktop; on a phone or an empty project they open on demand.
+  const [settings, setSettings] = useState(false);
+  const [menu, setMenu] = useState(false);
   if (!q.data) return q.error ? <Page><T>Foundry isn't reachable: {String(q.error)}</T></Page> : <Loading />;
   const s = q.data;
   if (s.deleted) return <DataDeleted home={s.deleted} />;
@@ -44,41 +58,64 @@ function Home({ projectKey }: { projectKey?: string }) {
   if (!project) return <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }]}><T>No Foundry project {projectKey}.</T></Page>;
   const rows = (s.overview.rows as any[]).filter((r) => r.project_id === project.id);
   const empty = !rows.length && !(s.issues as any[]).some((i) => i.project_id === project.id);
-  const live = rows.filter((r) => r.status === "active");
-  const count = (b: Bucket) => live.filter((r) => r.bucket === b).length;
+  const shown = rows.filter((r) => (status === "any" || r.status === status) && (!specOnly || r.spec_changed));
+  const count = (b: Bucket) => shown.filter((r) => r.bucket === b).length;
   // The stage you asked for, else the first one with something in it.
   const tab: Bucket = bucket ?? (["in_progress", "pending", "completed"] as const).find((b) => count(b)) ?? "in_progress";
-  const list = live.filter((r) => r.bucket === tab);
-  const other = rows.filter((r) => r.status !== "active");
-  const cards = s.cards.filter((c: any) => c.project_id === project.id && c.status === "proposed").length;
-  const crumbs = [{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: project.name }];
-  const pm = <PmTarget project={project.key} />;
+  const list = shown.filter((r) => r.bucket === tab);
+  // With Active picked, the rest fold under one row at the bottom of the card.
+  const other = status === "active" ? rows.filter((r) => r.status !== "active" && (!specOnly || r.spec_changed)) : [];
+  const cards = s.cards.filter((x: any) => x.project_id === project.id && x.status === "proposed").length;
+  const ships = project.ship_mode === "pr" ? "ships as PR" : `merges into ${project.base_ref}`;
   const close = () => setForm(null);
-  if (form === "quick" || form === "settings")
-    return (
-      <Page crumbs={crumbs}>
-        {pm}
-        <T bold size={24}>{project.name}</T>
-        {form === "quick" ? <NewQuickTask project={project} onClose={close} /> : null}
-        {form === "settings" ? <ProjectSettings project={project} onClose={close} /> : null}
-      </Page>
-    );
+  const settingsCard = <SettingsCard project={project} />;
   return (
-    <Page crumbs={crumbs}>
-      {pm}
+    <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: project.name }]}>
+      <PmTarget project={project.key} />
       {form === "feature" ? <NewFeature projectKey={project.key} onClose={close} /> : null}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
-        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 200, flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <T bold size={24}>{project.name}</T>
-          <Pressable accessibilityRole="button" onPress={() => setForm("settings")} hitSlop={8} style={{ minHeight: 32, justifyContent: "center" }}>
-            <T muted size={13}>Project settings</T>
-          </Pressable>
+      {form === "quick" ? <NewQuickTask project={project} onClose={close} /> : null}
+      {phone ? (
+        <>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <T bold size={24}>{project.name}</T>
+              <T mono muted size={12}>{project.key} · base {project.base_ref} · {ships}</T>
+            </View>
+            <IconBtn label="💬" a11y={cards ? `Project manager, ${plural(cards, "card")} waiting` : "Project manager"} onPress={openPm} badge={cards || undefined} />
+            <IconBtn label="⋯" a11y="More: loops and project settings" onPress={() => setMenu(!menu)} />
+          </View>
+          {menu ? (
+            <Card style={{ padding: 0, gap: 0, borderRadius: 12 }}>
+              <MenuItem label="Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />
+              <MenuItem label={settings ? "Hide project settings" : "Project settings"} onPress={() => (setSettings(!settings), setMenu(false))} />
+            </Card>
+          ) : null}
+          {settings ? settingsCard : null}
+          {/* Paseo owns the scroll, so the two create buttons sit under the title rather than pinned to the bottom. */}
+          {!empty ? (
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1 }}><Btn label="Quick task" a11yLabel="New quick task" onPress={() => setForm("quick")} /></View>
+              <View style={{ flex: 1 }}><Btn label="New feature" kind="primary" onPress={() => setForm("feature")} /></View>
+            </View>
+          ) : null}
+        </>
+      ) : (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, alignItems: "flex-end" }}>
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 0 }}>
+            <T bold size={26} style={{ letterSpacing: -0.5 }}>{project.name}</T>
+            <T mono muted size={12}>{project.key} · {project.repo} · base {project.base_ref}</T>
+          </View>
+          <Row wrap>
+            <Pressable accessibilityRole="button" accessibilityLabel={cards ? `Project manager, ${plural(cards, "card")} waiting` : "Project manager"} onPress={openPm} hitSlop={{ top: 4, bottom: 4 }} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36, paddingHorizontal: 12, borderRadius: 6, backgroundColor: c.surface2 }}>
+              <Text style={{ color: c.foreground, fontSize: 13, fontWeight: "500" }}>Project manager</Text>
+              {cards ? <Text style={{ fontSize: 11, paddingHorizontal: 7, borderRadius: 99, overflow: "hidden", backgroundColor: tint(c.accent, "33"), color: c.accent }}>{plural(cards, "card")}</Text> : null}
+            </Pressable>
+            <Btn label="Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />
+            {!empty ? <Btn label="New quick task" onPress={() => setForm("quick")} /> : null}
+            {!empty ? <Btn label="New feature" kind="primary" onPress={() => setForm("feature")} /> : null}
+          </Row>
         </View>
-        <Row wrap>
-          {!empty ? <Btn label="New quick task" onPress={() => setForm("quick")} /> : null}
-          {!empty ? <Btn label="New feature" kind="primary" onPress={() => setForm("feature")} /> : null}
-        </Row>
-      </View>
+      )}
       {/* Most urgent first; only the ones that apply show. */}
       <Halted halted={!!s.halted} />
       <Setup setup={s.setup} />
@@ -87,51 +124,133 @@ function Home({ projectKey }: { projectKey?: string }) {
       <NoChecks project={project} />
       <WhatsNew ob={s.onboarding} />
       {empty ? (
-        <StartHere onNew={setForm} />
+        <>
+          <StartHere project={project} onNew={setForm} onSettings={() => setSettings(!settings)} />
+          {settings && !phone ? <View style={{ maxWidth: 360 }}>{settingsCard}</View> : null}
+        </>
       ) : (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
-          <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 460, minWidth: 0, gap: 24 }}>
-            <Waiting s={s} project={project} rows={rows} />
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 460, minWidth: 0, gap: 22 }}>
+            <Waiting s={s} project={project} rows={rows} phone={phone} />
             <Roadmap s={s} project={project} />
-            <Section title="Features">
-              <Choice value={tab} onChange={setBucket} options={BUCKETS.map(([b, name]) => ({ value: b, label: `${name} ${count(b)}` }))} />
-              {list.length ? list.map((r) => <FeatureCard key={r.id} r={r} />) : <Empty text={tab === "completed" ? "Nothing shipped yet." : "None."} />}
-              {other.length ? (
-                <>
-                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: showOther }} onPress={() => setShowOther(!showOther)} style={{ minHeight: 36, justifyContent: "center" }}>
-                    <T muted size={13}>{showOther ? "▾" : "▸"} Paused or cancelled ({other.length})</T>
-                  </Pressable>
-                  {showOther ? other.map((r) => <FeatureCard key={r.id} r={r} />) : null}
-                </>
-              ) : null}
-            </Section>
+            {phone ? (
+              <View style={{ gap: 10 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <T bold size={15} style={{ flex: 1 }}>Features</T>
+                  <View style={{ width: 150 }}>
+                    <Pick label="Status" value={status} onChange={setStatus} options={STATUSES} />
+                  </View>
+                </View>
+                <Choice value={tab} onChange={setBucket} options={BUCKETS.map(([b, name]) => ({ value: b, label: `${b === "completed" ? "Done" : name} ${count(b)}` }))} />
+                {list.length ? list.map((r) => <FeatureRow key={r.id} r={r} phone />) : <Empty text={tab === "completed" ? "Nothing shipped yet." : "None."} />}
+                {other.length ? <Fold open={showOther} n={other.length} onPress={() => setShowOther(!showOther)} /> : null}
+                {showOther ? other.map((r) => <FeatureRow key={r.id} r={r} phone />) : null}
+              </View>
+            ) : (
+              <View accessibilityRole="summary" style={{ backgroundColor: c.surface1, borderColor: c.border, borderWidth: 1, borderRadius: 12, overflow: "hidden" }}>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingTop: 6, paddingLeft: 16, paddingRight: 12 }}>
+                  <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 15, fontWeight: "600", marginRight: 12 }}>Features</Text>
+                  <View accessibilityRole="tablist" style={{ flexDirection: "row", flexGrow: 1 }}>
+                    {BUCKETS.map(([b, name]) => (
+                      <Pressable key={b} accessibilityRole="tab" accessibilityState={{ selected: b === tab }} onPress={() => setBucket(b)} style={{ minHeight: 36, paddingHorizontal: 12, justifyContent: "center", borderBottomWidth: 2, borderColor: b === tab ? c.accent : "transparent" }}>
+                        <Text style={{ fontSize: 13, fontWeight: "500", color: b === tab ? c.foreground : c.foregroundMuted }}>{name} {count(b)}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <Check label="Spec changed only" on={specOnly} onPress={() => setSpecOnly(!specOnly)} />
+                  <View style={{ width: 140 }}>
+                    <Pick label="Status" value={status} onChange={setStatus} options={STATUSES} />
+                  </View>
+                </View>
+                <View style={{ marginTop: 6 }}>
+                  {list.length ? list.map((r) => <FeatureRow key={r.id} r={r} />) : <View style={{ padding: 16, borderTopWidth: 1, borderColor: c.border }}><T muted size={13}>{tab === "completed" ? "Nothing shipped yet." : "None."}</T></View>}
+                  {other.length ? <Fold open={showOther} n={other.length} onPress={() => setShowOther(!showOther)} row /> : null}
+                  {showOther ? other.map((r) => <FeatureRow key={r.id} r={r} />) : null}
+                </View>
+              </View>
+            )}
           </View>
-          <QuickTasks s={s} project={project} />
+          <View style={{ width: phone ? "100%" : 300, gap: 22 }}>
+            <QuickTasks s={s} project={project} onNew={() => setForm("quick")} />
+            {phone ? null : settingsCard}
+          </View>
         </View>
       )}
     </Page>
   );
 }
 
-/** A project with nothing in it yet: what a feature and a quick task are. */
-function StartHere({ onNew }: { onNew: (f: Form) => void }) {
+function IconBtn({ label, a11y, onPress, badge }: { label: string; a11y: string; onPress: () => void; badge?: number }) {
+  const c = useColors();
   return (
-    <Card style={{ alignItems: "center", paddingVertical: 32, gap: 10 }}>
-      <T bold size={18}>Nothing is being built here yet</T>
-      <T muted size={13} style={{ textAlign: "center", maxWidth: 480 }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={a11y} onPress={onPress} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ color: c.foreground, fontSize: 18 }}>{label}</Text>
+      {badge ? (
+        <View style={{ position: "absolute", top: 5, right: 4, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", backgroundColor: c.accent }}>
+          <Text style={{ color: c.accentForeground, fontSize: 10, fontWeight: "700" }}>{badge}</Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+function MenuItem({ label, onPress }: { label: string; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={{ minHeight: 44, paddingHorizontal: 14, justifyContent: "center", borderTopWidth: 1, borderColor: c.border, marginTop: -1 }}>
+      <Text style={{ color: c.foreground, fontSize: 15 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Check({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={onPress} hitSlop={6} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32 }}>
+      <View style={{ width: 14, height: 14, borderRadius: 3, borderWidth: 1.4, borderColor: on ? c.accent : c.foregroundMuted, backgroundColor: on ? c.accent : undefined, alignItems: "center", justifyContent: "center" }}>
+        {on ? <Text style={{ color: c.accentForeground, fontSize: 10, fontWeight: "700", lineHeight: 12 }}>✓</Text> : null}
+      </View>
+      <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** The paused or cancelled features, folded to one row. */
+function Fold({ open, n, onPress, row }: { open: boolean; n: number; onPress: () => void; row?: boolean }) {
+  const c = useColors();
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onPress} style={{ minHeight: 44, paddingHorizontal: row ? 16 : 0, justifyContent: "center", ...(row ? { borderTopWidth: 1, borderColor: c.border } : {}) }}>
+      <Text style={{ color: c.foregroundMuted, fontSize: 13, fontWeight: "500" }}>{open ? "⌄" : "›"}  Paused or cancelled ({n})</Text>
+    </Pressable>
+  );
+}
+
+/** A project with nothing in it yet: what a feature and a quick task are, and how its work ships. */
+function StartHere({ project, onNew, onSettings }: { project: any; onNew: (f: Form) => void; onSettings: () => void }) {
+  const c = useColors();
+  return (
+    <View style={{ alignItems: "center", gap: 14, paddingVertical: 56, paddingHorizontal: 24, borderWidth: 1, borderStyle: "dashed", borderColor: c.border, borderRadius: 14 }}>
+      <T bold size={20} style={{ textAlign: "center" }}>Nothing is being built here yet</T>
+      <T muted style={{ textAlign: "center", maxWidth: 480 }}>
         Describe a feature and the planner writes its spec, plan and tasks for you to approve. For a small fix, a quick task skips the spec.
       </T>
       <Row wrap>
         <Btn label="New quick task" onPress={() => onNew("quick")} />
         <Btn label="New feature" kind="primary" onPress={() => onNew("feature")} />
       </Row>
-    </Card>
+      <Text style={{ color: c.foregroundMuted, fontSize: 12, textAlign: "center", marginTop: 4 }}>
+        {project.ship_mode === "pr" ? "Ships as a GitHub pull request" : `Merges into ${project.base_ref} locally`} · default loop{" "}
+        <Text style={{ fontFamily: "monospace" }}>{project.default_loop ?? "backend"}</Text> ·{" "}
+        <Text accessibilityRole="link" onPress={onSettings} style={{ color: c.accent }}>Change</Text>
+      </Text>
+    </View>
   );
 }
 
 /** Everything in this project that waits on you, with the action for each. */
-function Waiting({ s, project, rows }: { s: any; project: any; rows: any[] }) {
+function Waiting({ s, project, rows, phone }: { s: any; project: any; rows: any[]; phone: boolean }) {
   const act = useAct();
+  const c = useColors();
   const issues = (s.issues as any[]).filter((i) => i.project_id === project.id);
   const featureTitle = (id: number | null) => rows.find((r) => r.id === id)?.title;
   // Most unblocking first, as the server orders them (M3.6); each row says what answering it unblocks.
@@ -145,27 +264,28 @@ function Waiting({ s, project, rows }: { s: any; project: any; rows: any[] }) {
     return w?.unblocks ? ` · unblocks ${plural(w.unblocks, "task")}` : "";
   };
   const items: { order: number; node: React.ReactNode }[] = [];
+  const open = (key: string) => () => go(SCREEN.issue, { key });
   for (const i of issues) {
     const detail = (what: string) => [what, featureTitle(i.feature_id)].filter(Boolean).join(" · ") + unblocks(i.key, null);
     const order = rank(i.key, null);
     if (i.status === "In_Review") {
       items.push({ order, node: (
-        <WaitRow key={i.key} k={i.key} title={i.title} detail={detail("Ready for your review")}>
-          <Btn label="Review" kind="primary" onPress={() => go(SCREEN.issue, { key: i.key })} />
+        <WaitRow key={i.key} phone={phone} dot={c.accent} k={i.key} title={i.title} detail={detail("Ready for your review")} onOpen={open(i.key)}>
+          <Btn label="Review" kind="primary" onPress={open(i.key)} />
         </WaitRow>
       ) });
     } else if (i.status === "Awaiting_Human") {
       items.push({ order, node: (
-        <WaitRow key={i.key} k={i.key} title={i.title} detail={detail("Has a question for you")}>
-          <Btn label="Answer" kind="primary" onPress={() => go(SCREEN.issue, { key: i.key })} />
+        <WaitRow key={i.key} phone={phone} dot={c.statusWarning} k={i.key} title={i.title} detail={detail("Has a question for you")} onOpen={open(i.key)}>
+          <Btn label="Answer" kind="primary" onPress={open(i.key)} />
         </WaitRow>
       ) });
     } else if (i.origin === "discovered" && i.status === "Backlog") {
       const waits = i.waits_on?.length ? ` It can start once ${i.waits_on.join(", ")} ${i.waits_on.length === 1 ? "is" : "are"} done.` : " Start it or drop it.";
       items.push({ order, node: (
-        <WaitRow key={i.key} k={i.key} title={i.title} badge="discovered" onOpen={() => go(SCREEN.issue, { key: i.key })} detail={`${i.found_in ? `Found in ${i.found_in}.` : "Found by an agent."}${waits}`}>
+        <WaitRow key={i.key} phone={phone} dot={c.foregroundMuted} k={i.key} title={i.title} badge="discovered" onOpen={open(i.key)} detail={phone ? `discovered · ${i.waits_on?.length ? `waits on ${i.waits_on.join(", ")}` : "start or drop"}` : `${i.found_in ? `Found in ${i.found_in}.` : "Found by an agent."}${waits}`}>
           {!i.waits_on?.length ? <Btn label="Start it" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} /> : null}
-          <ConfirmBtn label="Drop" kind="secondary" question={`Drop ${i.key}? It is cancelled and can't be started again.`} confirmLabel="Yes, drop it" disabled={act.pending} onConfirm={() => act.run("issue.cancel", { key: i.key })} />
+          <ConfirmBtn label="Drop" kind="text" question={`Drop ${i.key}? It is cancelled and can't be started again.`} confirmLabel="Yes, drop it" disabled={act.pending} onConfirm={() => act.run("issue.cancel", { key: i.key })} />
         </WaitRow>
       ) });
     }
@@ -175,88 +295,112 @@ function Waiting({ s, project, rows }: { s: any; project: any; rows: any[] }) {
     if (r.status !== "active" || r.waiting_on_you <= r.progress.split.in_review + r.progress.split.waiting) continue;
     const doc = r.phase?.state === "awaiting_you" ? r.phase.doc : null;
     const what = r.planning_error ? "Planning failed" : doc ? `${doc}.md is in review` : r.stage === "clarify" ? "Clarify questions for you" : (r.delivery_label ?? "Waiting on you");
+    const openF = () => go(SCREEN.feature, { id: String(r.id) });
     items.push({ order: rank(null, r.id), node: (
-      <WaitRow key={`f${r.id}`} title={r.title} detail={what + unblocks(null, r.id)}>
-        <Btn label={doc ? `Read the ${doc === "tasks" ? "task list" : doc}` : "Open"} kind="primary" onPress={() => go(SCREEN.feature, { id: String(r.id) })} />
+      <WaitRow key={`f${r.id}`} phone={phone} dot={r.planning_error ? c.statusDanger : c.statusWarning} title={r.title} detail={what + unblocks(null, r.id)} onOpen={openF}>
+        <Btn label={doc ? `Read the ${doc === "tasks" ? "task list" : doc}` : "Open"} onPress={openF} />
       </WaitRow>
     ) });
   }
   if (!items.length) return null;
   return (
-    <Section title={`Waiting on you (${items.length})`}>
-      <Card style={{ padding: 0, gap: 0 }}>{items.sort((a, b) => a.order - b.order).map((x) => x.node)}</Card>
-    </Section>
+    <View accessibilityRole="summary" style={{ backgroundColor: c.surface1, borderWidth: 1, borderColor: tint(c.statusWarning, "59"), borderRadius: 12, overflow: "hidden" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: phone ? 10 : 14, paddingHorizontal: phone ? 14 : 16 }}>
+        <Text accessibilityRole="header" style={{ flex: 1, color: c.foreground, fontSize: 15, fontWeight: "600" }}>Waiting on you</Text>
+        <Badge label={String(items.length)} tone="warning" />
+      </View>
+      {items.sort((a, b) => a.order - b.order).map((x) => x.node)}
+    </View>
   );
 }
 
-function WaitRow({ k, title, detail, badge, onOpen, children }: { k?: string; title: string; detail: string; badge?: string; onOpen?: () => void; children: React.ReactNode }) {
+/** One thing waiting on you: a dot for its kind, what it is, and its action (on a phone the row opens it). */
+function WaitRow({ k, title, detail, badge, dot, onOpen, phone, children }: { k?: string; title: string; detail: string; badge?: string; dot: string; onOpen: () => void; phone: boolean; children: React.ReactNode }) {
   const c = useColors();
+  const mark = <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />;
+  if (phone)
+    return (
+      <Pressable accessibilityRole="button" onPress={onOpen} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 10, paddingHorizontal: 14, borderTopWidth: 1, borderColor: c.border }}>
+        {mark}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T size={14}>{title}</T>
+          <T muted size={12}>
+            {k ? <T mono muted size={12}>{k} · </T> : null}
+            {detail}
+          </T>
+        </View>
+        <Text style={{ color: c.foregroundMuted, fontSize: 18 }}>›</Text>
+      </Pressable>
+    );
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, padding: 12, borderTopWidth: 1, borderColor: c.border, marginTop: -1 }}>
-      <Pressable accessibilityRole={onOpen ? "link" : undefined} disabled={!onOpen} onPress={onOpen} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 0, gap: 2 }}>
-        <Row wrap>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14, paddingVertical: 14, paddingHorizontal: 16, borderTopWidth: 1, borderColor: c.border }}>
+      {mark}
+      <Pressable accessibilityRole="link" onPress={onOpen} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 0 }}>
+        <Row wrap gap={6}>
           {k ? <T mono muted size={12}>{k}</T> : null}
-          <T bold>{title}</T>
-          {badge ? <Badge label={badge} tone="warning" /> : null}
+          <T>{title}</T>
+          {badge ? <Badge label={badge} /> : null}
         </Row>
         <T muted size={12}>{detail}</T>
       </Pressable>
-      <Row wrap>{children}</Row>
+      <Row wrap gap={6}>{children}</Row>
     </View>
   );
 }
 
 /** How this project ships a finished feature, and the loop its tasks run on by default. */
-function ProjectSettings({ project, onClose }: { project: any; onClose: () => void }) {
+function SettingsCard({ project }: { project: any }) {
   const act = useAct();
+  const c = useColors();
+  const loops = useLoops(project.id).data;
+  const set = (mode: string) => void act.run("project.set_ship_mode", { id: project.id, mode });
   return (
-    <FormCard title="Project settings" onClose={onClose} done="Done">
-      <View style={{ gap: 6 }}>
-        <Label text="Ship features by" />
-        <Choice
-          value={project.ship_mode}
-          onChange={(mode) => void act.run("project.set_ship_mode", { id: project.id, mode })}
-          options={[
-            { value: "pr", label: "GitHub pull request" },
-            { value: "local_merge", label: `Local merge into ${project.base_ref}` },
-          ]}
-        />
-        {project.ship_mode === "pr" ? <T muted size={12}>Uses gh, when the repo has a remote.</T> : null}
+    <View accessibilityRole="summary" style={{ backgroundColor: c.surface1, borderColor: c.border, borderWidth: 1, borderRadius: 12, padding: 14, gap: 12 }}>
+      <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 15, fontWeight: "600" }}>Project settings</Text>
+      <View accessibilityRole="radiogroup" style={{ gap: 6 }}>
+        <Legend text="Ship features by" />
+        <OptionCard on={project.ship_mode === "pr"} title="GitHub pull request" note="Uses gh, when the repo has a remote" onPress={() => set("pr")} />
+        <OptionCard on={project.ship_mode === "local_merge"} title={`Local merge into ${project.base_ref}`} onPress={() => set("local_merge")} />
       </View>
       <View style={{ gap: 6 }}>
-        <Label text="Loop" />
-        <Row wrap>
-          <T size={13}>Tasks run <T mono size={13}>{project.default_loop ?? "backend"}</T> unless they pick another.</T>
-          <Btn label="Manage loops" onPress={() => go(SCREEN.loops, { project: project.key })} />
-        </Row>
+        <Legend text="Default loop" />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={{ fontFamily: "monospace", fontSize: 13, color: c.foreground, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2 }}>{loops?.default ?? project.default_loop ?? "backend"}</Text>
+          <T muted size={13} style={{ flex: 1 }}>{loops?.loops ? `of ${plural(loops.loops.length, "loop")}` : ""}</T>
+          <Pressable accessibilityRole="link" onPress={() => go(SCREEN.loops, { project: project.key })} hitSlop={8}>
+            <Text style={{ color: c.accent, fontSize: 13 }}>Manage</Text>
+          </Pressable>
+        </View>
       </View>
-      <View style={{ gap: 6 }}>
-        <Label text="Repository" />
-        <T mono muted size={12}>{project.repo} · base {project.base_ref} · key {project.key}</T>
-      </View>
-    </FormCard>
+    </View>
   );
 }
 
-function FeatureCard({ r }: { r: any }) {
+/** A feature: a row in the Features card on a desktop, a card of its own on a phone. */
+function FeatureRow({ r, phone }: { r: any; phone?: boolean }) {
+  const c = useColors();
   const base = r.delivery_label ?? r.planning_label ?? (r.progress.percent != null ? `${r.progress.percent}% · ${r.progress.done} of ${r.progress.total} tasks done` : r.stage);
   const label = r.slices?.total > 1 && r.slices.front ? `Slice ${r.slices.front} of ${r.slices.total} · ${base}` : base;
+  const box = phone
+    ? { backgroundColor: c.surface1, borderWidth: 1, borderColor: c.border, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, gap: 6 }
+    : { padding: 16, gap: 8, borderTopWidth: 1, borderColor: c.border };
   return (
-    <Card onPress={() => go(SCREEN.feature, { id: String(r.id) })}>
+    <Pressable accessibilityRole="link" onPress={() => go(SCREEN.feature, { id: String(r.id) })} style={box}>
       <Row wrap>
-        <T bold>{r.title}</T>
+        <T bold size={15}>{r.title}</T>
+        {phone ? <View style={{ flex: 1 }} /> : null}
         {r.spec_changed ? <Badge label="spec changed" tone="warning" /> : null}
-        {r.waiting_on_you ? <Badge label={`${r.waiting_on_you} waiting on you`} tone="info" /> : null}
+        {r.waiting_on_you ? <Badge label={phone ? `${r.waiting_on_you} waiting` : `${r.waiting_on_you} waiting on you`} tone="info" /> : null}
         {r.planning_error ? <Badge label="planning failed" tone="danger" /> : null}
         {r.status !== "active" ? <Badge label={r.status} /> : null}
       </Row>
       <T muted size={13}>
         {label}
-        {r.coverage.total ? ` · ${r.coverage.covered} of ${r.coverage.total} requirements covered` : ""}
+        {r.coverage.total && !phone ? ` · ${r.coverage.covered} of ${r.coverage.total} requirements covered` : ""}
       </T>
       {r.phase?.state === "drafting" ? <T size={12}>{phaseText(r.phase)}</T> : null}
       <Progress split={r.progress.split} total={r.progress.total} />
-    </Card>
+    </Pressable>
   );
 }
 
@@ -266,10 +410,10 @@ function SetupFindings({ setup }: { setup: any }) {
   return (
     <>
       {bad.map((f: any) => (
-        <T key={f.code} size={13}>
+        <Text key={f.code} style={{ fontSize: 13 }}>
           {f.message}
           {f.fix ? ` ${f.fix}` : ""}
-        </T>
+        </Text>
       ))}
     </>
   );
@@ -281,86 +425,107 @@ function Setup({ setup }: { setup: any }) {
   if (!bad.length) return null;
   const missing = bad.some((f: any) => f.code === "PROFILE_MISSING");
   return (
-    <Card>
-      <T bold>Setup needs attention</T>
-      {missing ? (
-        <>
-          <T size={13}>Foundry's agent profiles aren't all set up, so no agent can start.</T>
-          <Row>
-            {/* Foundry's home shows the welcome guide's agents step while a profile is missing (BUGS UX3). */}
-            <Btn label="Set up Foundry's agents" kind="primary" onPress={() => go(SCREEN.home)} />
-          </Row>
-        </>
-      ) : null}
+    // Foundry's home shows the welcome guide's agents step while a profile is missing (BUGS UX3).
+    <Banner tone="danger" title="Setup needs attention" action={missing ? <Btn label="Set up Foundry's agents" onPress={() => go(SCREEN.home)} /> : undefined}>
+      {missing ? <BannerText>Foundry's agent profiles aren't all set up, so no agent can start.</BannerText> : null}
       <SetupFindings setup={setup} />
       <T muted size={12}>Settings → Foundry runs the check again.</T>
-    </Card>
+    </Banner>
   );
 }
 
-/** A form opened from the header, alone on the page: title, a short line on what it does, then its fields. */
-function FormCard({ title, intro, onClose, done, children }: { title: string; intro?: string; onClose: () => void; done?: string; children: React.ReactNode }) {
+/**
+ * A notice across the top of the project home: a title, what it means, and its one action on the right.
+ * Its colour says how urgent it is: danger stops work, warning degrades it, info is in hand.
+ */
+function Banner({ tone, title, action, children }: { tone: "danger" | "warning" | "info"; title: string; action?: React.ReactNode; children?: React.ReactNode }) {
+  const c = useColors();
+  const color = { danger: c.statusDanger, warning: c.statusWarning, info: c.accent }[tone];
   return (
-    <Card style={{ gap: 14, padding: 16 }}>
-      <View style={{ gap: 4 }}>
-        <T bold size={17}>{title}</T>
-        {intro ? <T muted size={13}>{intro}</T> : null}
+    <View accessibilityRole={tone === "danger" ? "alert" : "summary"} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 14, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: tint(color, "80"), backgroundColor: tint(color, "12") }}>
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260, minWidth: 0, gap: 4 }}>
+        <T bold>{title}</T>
+        {children}
       </View>
-      {children}
-      {done ? (
-        <Row>
-          <Btn label={done} onPress={onClose} />
-        </Row>
-      ) : null}
-    </Card>
-  );
-}
-
-/** Choices with sensible defaults, folded to one line that says what they are. */
-function Options({ summary, children }: { summary: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <View style={{ gap: 10 }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ minHeight: 32, justifyContent: "center" }}>
-        <T muted size={13}>
-          {open ? "▾" : "▸"} Options · {summary}
-        </T>
-      </Pressable>
-      {open ? children : null}
+      {action}
     </View>
   );
 }
 
-const Label = ({ text, note }: { text: string; note?: string }) => (
-  <T muted size={12}>
-    {text}
-    {note ? ` ${note}` : ""}
-  </T>
-);
+const BannerText = ({ children }: { children: React.ReactNode }) => {
+  const c = useColors();
+  return <Text style={{ fontSize: 13, color: tint(c.foreground, "cc") }}>{children}</Text>;
+};
 
-/** A radio card: a title and a line on what it means. */
-function OptionCard({ on, title, note, onPress }: { on: boolean; title: string; note: string; onPress: () => void }) {
+const Legend = ({ text, note }: { text: string; note?: string }) => {
   const c = useColors();
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={onPress} style={{ flexGrow: 1, flexBasis: 200, flexDirection: "row", gap: 10, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? c.surface2 : "transparent" }}>
+    <Text style={{ color: c.foregroundMuted, fontSize: 11, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase" }}>
+      {text}
+      {note ? <Text style={{ textTransform: "none", letterSpacing: 0, fontWeight: "400" }}> {note}</Text> : null}
+    </Text>
+  );
+};
+
+/** A radio card: a title and, when it needs one, a line on what it means. */
+function OptionCard({ on, title, note, onPress }: { on: boolean; title: string; note?: string; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={onPress} style={{ flexGrow: 1, flexBasis: 200, flexDirection: "row", gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? c.surface2 : "transparent" }}>
       <View style={{ width: 16, height: 16, marginTop: 2, borderRadius: 8, borderWidth: on ? 5 : 1.5, borderColor: on ? c.accent : c.foregroundMuted }} />
       <View style={{ flex: 1 }}>
-        <T bold>{title}</T>
-        <T muted size={12}>{note}</T>
+        <T size={13} style={{ fontWeight: "500" }}>{title}</T>
+        {note ? <T muted size={12}>{note}</T> : null}
       </View>
     </Pressable>
   );
 }
 
-const Legend = ({ text }: { text: string }) => {
+/** A form over the project home: a dialog on a desktop, a full-screen sheet on a phone. */
+function Dialog({ title, intro, onClose, action, children }: { title: string; intro: React.ReactNode; onClose: () => void; action: React.ReactNode; children: React.ReactNode }) {
   const c = useColors();
-  return <Text style={{ color: c.foregroundMuted, fontSize: 11, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase" }}>{text}</Text>;
-};
+  const phone = useWindowDimensions().width < 700;
+  return (
+    <Modal transparent visible animationType="fade" onRequestClose={onClose}>
+      {phone ? (
+        <View style={{ flex: 1, backgroundColor: c.surface0 }}>
+          <View style={{ height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: 4, borderBottomWidth: 1, borderColor: c.border }}>
+            <Pressable accessibilityRole="button" onPress={onClose} style={{ minHeight: 44, minWidth: 72, paddingHorizontal: 12, justifyContent: "center" }}>
+              <Text style={{ color: c.accent, fontSize: 15 }}>Cancel</Text>
+            </Pressable>
+            <Text accessibilityRole="header" style={{ flex: 1, textAlign: "center", color: c.foreground, fontSize: 16, fontWeight: "600" }}>{title}</Text>
+            <View style={{ width: 72 }} />
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 18 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+          <View style={{ padding: 16, paddingBottom: 24, borderTopWidth: 1, borderColor: c.border }}>{action}</View>
+        </View>
+      ) : (
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center", padding: 32 }}>
+          <Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+          <ScrollView style={{ width: 620, maxWidth: "100%", flexGrow: 0 }} contentContainerStyle={{ backgroundColor: c.surface1, borderColor: c.border, borderWidth: 1, borderRadius: 14, padding: 24, gap: 16 }} keyboardShouldPersistTaps="handled">
+            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 18, fontWeight: "600" }}>{title}</Text>
+                <T muted size={13}>{intro}</T>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ color: c.foregroundMuted, fontSize: 18 }}>×</Text>
+              </Pressable>
+            </View>
+            {children}
+            <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8, paddingTop: 4 }}>
+              <Btn label="Cancel" onPress={onClose} />
+              {action}
+            </View>
+          </ScrollView>
+        </View>
+      )}
+    </Modal>
+  );
+}
 
-/** New feature: a dialog over the project home on a desktop, a full-screen sheet on a phone. */
 function NewFeature({ projectKey, onClose }: { projectKey: string; onClose: () => void }) {
   const act = useAct();
-  const c = useColors();
   const phone = useWindowDimensions().width < 700;
   const [idea, setIdea] = useState("");
   const [grill, setGrill] = useState<"none" | "light" | "normal">("light");
@@ -376,9 +541,13 @@ function NewFeature({ projectKey, onClose }: { projectKey: string; onClose: () =
       go(SCREEN.feature, { id: String(r.id) });
     }
   };
-  const createBtn = <Btn label={act.pending ? "Creating…" : "Create feature"} kind="primary" disabled={!idea.trim() || act.pending} onPress={create} />;
-  const fields = (
-    <>
+  return (
+    <Dialog
+      title="New feature"
+      intro="The first line is the title. The project manager can ask you Clarify questions before it writes the spec."
+      onClose={onClose}
+      action={<Btn label={act.pending ? "Creating…" : "Create feature"} kind="primary" disabled={!idea.trim() || act.pending} onPress={create} />}
+    >
       <View style={{ gap: 6 }}>
         <Legend text="Describe it" />
         <Field value={idea} onChange={setIdea} placeholder={"Shout mode\nLet the CLI print its input in upper case."} multiline />
@@ -406,78 +575,48 @@ function NewFeature({ projectKey, onClose }: { projectKey: string; onClose: () =
           />
         </View>
       ) : null}
-    </>
-  );
-  return (
-    <Modal transparent visible animationType="fade" onRequestClose={onClose}>
-      {phone ? (
-        <View style={{ flex: 1, backgroundColor: c.surface0 }}>
-          <View style={{ height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: 4, borderBottomWidth: 1, borderColor: c.border }}>
-            <Pressable accessibilityRole="button" onPress={onClose} style={{ minHeight: 44, minWidth: 72, paddingHorizontal: 12, justifyContent: "center" }}>
-              <Text style={{ color: c.accent, fontSize: 15 }}>Cancel</Text>
-            </Pressable>
-            <Text accessibilityRole="header" style={{ flex: 1, textAlign: "center", color: c.foreground, fontSize: 16, fontWeight: "600" }}>New feature</Text>
-            <View style={{ width: 72 }} />
-          </View>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 18 }} keyboardShouldPersistTaps="handled">{fields}</ScrollView>
-          <View style={{ padding: 16, paddingBottom: 24, borderTopWidth: 1, borderColor: c.border }}>{createBtn}</View>
-        </View>
-      ) : (
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center", padding: 32 }}>
-          <Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
-          <ScrollView style={{ width: 620, maxWidth: "100%", flexGrow: 0 }} contentContainerStyle={{ backgroundColor: c.surface1, borderColor: c.border, borderWidth: 1, borderRadius: 14, padding: 24, gap: 18 }} keyboardShouldPersistTaps="handled">
-            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 18, fontWeight: "600" }}>New feature</Text>
-                <T muted size={13}>The first line is the title. The project manager can ask you Clarify questions before it writes the spec.</T>
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
-                <Text style={{ color: c.foregroundMuted, fontSize: 18 }}>×</Text>
-              </Pressable>
-            </View>
-            {fields}
-            <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
-              <Btn label="Cancel" onPress={onClose} />
-              {createBtn}
-            </View>
-          </ScrollView>
-        </View>
-      )}
-    </Modal>
+    </Dialog>
   );
 }
 
 function NewQuickTask({ project, onClose }: { project: any; onClose: () => void }) {
   const act = useAct();
+  const loops = useLoops(project.id).data;
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [loop, setLoop] = useState<string | null>(null);
+  const [loop, setLoop] = useState("");
+  const create = async () => {
+    const r = await act.run("issue.create_quick", { project: project.key, title, description, loop: loop || null });
+    if (r?.key) onClose();
+  };
   return (
-    <FormCard title="New quick task" intro={`One task, no spec. It ships on its own ${project.ship_mode === "pr" ? "as a pull request" : `into ${project.base_ref}`}.`} onClose={onClose}>
+    <Dialog
+      title="New quick task"
+      intro={
+        <>
+          One task, no spec. It gets its own branch from <T mono muted size={12}>{project.base_ref}</T> and ships on its own,{" "}
+          {project.ship_mode === "pr" ? "as a pull request." : `merged into ${project.base_ref}.`}
+        </>
+      }
+      onClose={onClose}
+      action={<Btn label={act.pending ? "Starting…" : "Create and start"} kind="primary" disabled={!title.trim() || act.pending} onPress={create} />}
+    >
       <View style={{ gap: 6 }}>
-        <Label text="Title" />
+        <Legend text="Title" />
         <Field value={title} onChange={setTitle} placeholder="Fix the typo in --help" />
       </View>
       <View style={{ gap: 6 }}>
-        <Label text="Description" note="(optional)" />
+        <Legend text="Description" note="(optional)" />
         <Field value={description} onChange={setDescription} placeholder="What done looks like, files to look at, anything to avoid" multiline />
       </View>
-      <Options summary={`loop ${loop ?? project.default_loop ?? "backend"}`}>
-        <LoopPick projectId={project.id} value={loop} onChange={setLoop} />
-      </Options>
-      <Row wrap>
-        <Btn label="Cancel" onPress={onClose} />
-        <Btn
-          label={act.pending ? "Starting…" : "Create and start"}
-          kind="primary"
-          disabled={!title.trim() || act.pending}
-          onPress={async () => {
-            const r = await act.run("issue.create_quick", { project: project.key, title, description, loop });
-            if (r?.key) onClose();
-          }}
-        />
-      </Row>
-    </FormCard>
+      {loops?.loops ? (
+        <View style={{ gap: 6 }}>
+          <Legend text="Loop" />
+          <Pick label="Loop" value={loop} onChange={setLoop} options={[{ value: "", label: `Project default (${loops.default})` }, ...loops.loops.map((l) => ({ value: l.name, label: l.source === "project" ? `${l.name} (project)` : l.name }))]} />
+          <T muted size={12}>The steps the task runs through: build, checks, review.</T>
+        </View>
+      ) : null}
+    </Dialog>
   );
 }
 
@@ -1066,17 +1205,13 @@ function BadLoops({ project }: { project: any }) {
   const bad = useLoops(project.id).data?.invalid ?? [];
   if (!bad.length) return null;
   return (
-    <Card tone="warning">
-      <T bold>{bad.length === 1 ? "A loop file can't be used" : `${bad.length} loop files can't be used`}</T>
+    <Banner tone="warning" title={bad.length === 1 ? "A loop file can't be used" : `${bad.length} loop files can't be used`} action={<Btn label="Open Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />}>
       {bad.map((x) => (
-        <T key={x.name} size={13}>
+        <BannerText key={x.name}>
           <T mono size={12}>.foundry/loops/{x.name}.yaml</T>: {x.errors.join(" ")}
-        </T>
+        </BannerText>
       ))}
-      <Row>
-        <Btn label="Open Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />
-      </Row>
-    </Card>
+    </Banner>
   );
 }
 
@@ -1097,38 +1232,35 @@ function NoChecks({ project }: { project: any }) {
   const names = (d.suggested ?? []).map((x: any) => x.command).join(" and ");
   if (d.task) {
     return (
-      <Card>
-        <T bold>Adding checks to this project</T>
-        <T size={13}>
-          {d.task.key} is adding {names || "check scripts"} to paseo.json ({d.task.status.replace("_", " ")}).
-        </T>
-        <Row>
-          <Btn label="Open it" onPress={() => go(SCREEN.issue, { key: d.task.key })} />
-        </Row>
-      </Card>
+      <Banner tone="info" title="Adding checks to this project" action={<Btn label="Open it" onPress={() => go(SCREEN.issue, { key: d.task.key })} />}>
+        <BannerText>
+          <T mono size={12}>{d.task.key}</T> is adding {names || "check scripts"} to <T mono size={12}>paseo.json</T> ({d.task.status.replace("_", " ")}).
+        </BannerText>
+      </Banner>
     );
   }
   return (
-    <Card tone="warning">
-      <T bold>No checks run in this project</T>
-      <T size={13}>
-        paseo.json on {project.base_ref} has no check scripts, so tasks reach review without the build, lint or tests running.
-        {d.suggested?.length ? ` Detected: ${d.detected.join(", ")}. Suggested: ${d.suggested.map((x: any) => x.command).join(", ")}.` : ` Add scripts of type "script" that run them.`}
-      </T>
-      {d.suggested?.length ? (
-        <Row wrap>
+    <Banner
+      tone="warning"
+      title="No checks run in this project"
+      action={
+        d.suggested?.length ? (
           <Btn
             label={act.busy("project.add_checks") ? "Creating…" : "Create a task to add them"}
-            kind="primary"
             disabled={act.pending}
             onPress={async () => {
               const r = await act.run("project.add_checks", { project: project.key }, "Quick task created");
               if (r) void q.refetch();
             }}
           />
-        </Row>
-      ) : null}
-    </Card>
+        ) : undefined
+      }
+    >
+      <BannerText>
+        <T mono size={12}>paseo.json</T> on {project.base_ref} has no check scripts, so tasks reach review without the build, lint or tests running.
+        {d.suggested?.length ? ` Detected: ${d.detected.join(", ")}. Suggested: ${d.suggested.map((x: any) => x.command).join(", ")}.` : ` Add scripts of type "script" that run them.`}
+      </BannerText>
+    </Banner>
   );
 }
 
@@ -1137,13 +1269,9 @@ function Halted({ halted }: { halted: boolean }) {
   const act = useAct();
   if (!halted) return null;
   return (
-    <Card tone="danger">
-      <T bold>Foundry is stopped</T>
-      <T size={13}>All Foundry work was stopped from Settings. Nothing starts, no running work is supervised and PRs aren't followed until you resume (or reload Foundry).</T>
-      <Row>
-        <Btn label="Resume Foundry" kind="primary" disabled={act.pending} onPress={() => void act.run("foundry.resume", {})} />
-      </Row>
-    </Card>
+    <Banner tone="danger" title="Foundry is stopped" action={<Btn label="Resume Foundry" kind="danger" disabled={act.pending} onPress={() => void act.run("foundry.resume", {})} />}>
+      <BannerText>All Foundry work was stopped from Settings. Nothing starts, no running work is supervised and PRs aren't followed until you resume.</BannerText>
+    </Banner>
   );
 }
 
@@ -1152,49 +1280,59 @@ function AutostartPaused({ paused }: { paused: { at: string; why: string } | nul
   const act = useAct();
   if (!paused) return null;
   return (
-    <Card tone="warning">
-      <T bold>Auto-start paused</T>
-      <T size={13}>{paused.why}. Foundry isn't starting tasks or retries on its own until you resume. Check Paseo's workspaces and harnesses first.</T>
-      <Row>
-        <Btn label="Resume auto-start" kind="primary" disabled={act.pending} onPress={() => void act.run("autostart.resume", {})} />
-      </Row>
-    </Card>
+    <Banner tone="warning" title="Auto-start paused" action={<Btn label="Resume auto-start" disabled={act.pending} onPress={() => void act.run("autostart.resume", {})} />}>
+      <BannerText>{paused.why}. Foundry isn't starting tasks or retries on its own until you resume. Running tasks carry on.</BannerText>
+    </Banner>
   );
 }
 
-/** Quick tasks: one task, no feature, shipped on its own. What waits on you (review, a question, discovered
- * work) is in Waiting on you, so it isn't repeated here. */
-function QuickTasks({ s, project }: { s: any; project: any }) {
+/** Quick tasks: one task, no feature, shipped on its own. Discovered work waiting for a start or a drop
+ * is in Waiting on you, so it isn't repeated here. */
+function QuickTasks({ s, project, onNew }: { s: any; project: any; onNew: () => void }) {
   const act = useAct();
   const c = useColors();
   const quick = (s.issues as any[])
-    .filter((i) => i.project_id === project.id && !i.feature_id && !["Cancelled", "In_Review", "Awaiting_Human"].includes(i.status) && !(i.origin === "discovered" && i.status === "Backlog"))
+    .filter((i) => i.project_id === project.id && !i.feature_id && i.status !== "Cancelled" && !(i.origin === "discovered" && i.status === "Backlog"))
     .slice(-12)
     .reverse();
-  if (!quick.length) return null;
+  const link = (label: string, key: string) => (
+    <Pressable accessibilityRole="link" onPress={() => go(SCREEN.issue, { key })} hitSlop={6} style={{ alignSelf: "flex-start" }}>
+      <Text style={{ color: c.accent, fontSize: 12 }}>{label}</Text>
+    </Pressable>
+  );
   return (
-    <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 0 }}>
-      <Section title="Quick tasks">
-        <Card style={{ padding: 0, gap: 0 }}>
-          {quick.map((i) => (
-            <Pressable key={i.key} onPress={() => go(SCREEN.issue, { key: i.key })} style={{ padding: 12, gap: 4, borderTopWidth: 1, borderColor: c.border, marginTop: -1 }}>
-              <Row wrap>
-                <T mono muted size={12}>{i.key}</T>
-                <Badge label={i.status.replace("_", " ")} tone={STATUS_TONE[i.status]} />
-                <SupervisionBadges issue={i} attempt={(s.attempts as any[]).find((a) => a.issue_key === i.key)} />
-              </Row>
-              <T size={13}>{i.title}</T>
-              {(s.ships ?? []).some((x: any) => x.key === `ship:issue:${i.key}`) ? <T muted size={12}>PR open</T> : null}
-              {i.status === "Backlog" && i.waits_on?.length ? <T muted size={12}>Waits on {i.waits_on.join(", ")}</T> : null}
-              {i.status === "Backlog" && !i.waits_on?.length ? (
-                <Row>
-                  <Btn label="Start" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} />
-                </Row>
-              ) : null}
-            </Pressable>
-          ))}
-        </Card>
-      </Section>
+    <View accessibilityRole="summary" style={{ backgroundColor: c.surface1, borderColor: c.border, borderWidth: 1, borderRadius: 12, overflow: "hidden" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingHorizontal: 14 }}>
+        <Text accessibilityRole="header" style={{ flex: 1, color: c.foreground, fontSize: 15, fontWeight: "600" }}>Quick tasks</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="New quick task" onPress={onNew} hitSlop={8}>
+          <Text style={{ color: c.accent, fontSize: 13 }}>New</Text>
+        </Pressable>
+      </View>
+      {!quick.length ? (
+        <View style={{ paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1, borderColor: c.border }}>
+          <T muted size={13}>None yet. A quick task is one change with no spec.</T>
+        </View>
+      ) : null}
+      {quick.map((i) => (
+        <Pressable key={i.key} onPress={() => go(SCREEN.issue, { key: i.key })} style={{ paddingVertical: 12, paddingHorizontal: 14, gap: 4, borderTopWidth: 1, borderColor: c.border }}>
+          <Row wrap gap={6}>
+            <T mono muted size={12}>{i.key}</T>
+            <View style={{ flex: 1 }} />
+            <SupervisionBadges issue={i} attempt={(s.attempts as any[]).find((a) => a.issue_key === i.key)} />
+            <Badge label={i.status.replace("_", " ")} tone={STATUS_TONE[i.status]} />
+          </Row>
+          <T size={13}>{i.title}</T>
+          {i.status === "In_Review" ? link("Review it", i.key) : null}
+          {i.status === "Awaiting_Human" ? link("Answer it", i.key) : null}
+          {(s.ships ?? []).some((x: any) => x.key === `ship:issue:${i.key}`) ? <T muted size={12}>PR open</T> : null}
+          {i.status === "Backlog" && i.waits_on?.length ? <T muted size={12}>Waits on {i.waits_on.join(", ")}</T> : null}
+          {i.status === "Backlog" && !i.waits_on?.length ? (
+            <Row>
+              <Btn label="Start" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} />
+            </Row>
+          ) : null}
+        </Pressable>
+      ))}
     </View>
   );
 }
