@@ -1,13 +1,13 @@
 // The project manager's chat: threads (Main, Updates and any you start), messages, and the cards it
 // proposes. A card that touches active work waits with its warnings for your yes.
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { Loading, Markdown, ScrollView } from "@getpaseo/plugin/client/ui";
+import { Icon, Loading, Markdown, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState } from "react";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { actionRpc } from "../shared/rpc";
 import { Pressable, Text, TextInput, View, useWindowDimensions, type ScrollView as NativeScrollView } from "react-native";
-import { epoch, when, Badge, Btn, Card, Crumbs, Field, go, Page, parseJson, Row, SCREEN, T, Themed, useAct, useColors, useFoundry, usable, type State } from "./kit";
+import { epoch, when, Btn, Card, Crumbs, Field, go, KindTile, Page, parseJson, Row, SCREEN, T, Themed, useAct, useColors, useFoundry, usable, type State } from "./kit";
 
 export function ChatScreen(props: PluginScreenProps) {
   return (
@@ -63,7 +63,7 @@ export function Chat({ projectKey, feature, issue, initialThread, embedded }: { 
   if (!ready) return blocked ?? <Loading />;
   const s = ready;
   const p = s.projects.find((x) => x.key === projectKey) ?? s.projects[0];
-  if (!p) return <Page><T>Add a project first.</T></Page>;
+  if (!p) return <Page><Row><Icon name="Folder" size={16} color={c.foregroundMuted} /><T>Add a project first.</T></Row></Page>;
   // Threads from pm_threads too: a thread is listed even when none of its messages are in the state (BUGS UI3).
   const threads = Array.from(new Set(["main", UPDATES, ...((s as any).pm_threads ?? []).filter((t: any) => t.project_id === p.id).map((t: any) => t.thread), ...s.chat.filter((m) => m.project_id === p.id).map((m) => m.thread), thread]));
   const all = s.chat.filter((m) => m.project_id === p.id && m.thread === thread);
@@ -93,6 +93,7 @@ export function Chat({ projectKey, feature, issue, initialThread, embedded }: { 
     setAdding(false);
   };
   const custom = (t: string) => t !== "main" && t !== UPDATES;
+  const threadIcon = (t: string) => (t === "main" ? "MessageSquarePlus" : t === UPDATES ? "Bell" : "Hash");
   // Wide: a column of rows. Narrow (a phone, the popup): a scrolling row of pills, + at the end.
   const threadList = (
     <View style={{ gap: 2 }}>
@@ -115,6 +116,7 @@ export function Chat({ projectKey, feature, issue, initialThread, embedded }: { 
                   : { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: on ? c.foreground : c.border, backgroundColor: on ? c.foreground : "transparent" }
               }
             >
+              <Icon name={threadIcon(t)} size={14} color={fg} />
               <Text style={{ color: fg, fontWeight: on ? "600" : wide ? "400" : "500", fontSize: custom(t) ? 12 : 13, fontFamily: custom(t) ? "monospace" : undefined, flexGrow: wide ? 1 : 0 }}>{label(t)}</Text>
               {n ? <Count n={n} /> : null}
             </Pressable>
@@ -122,27 +124,32 @@ export function Chat({ projectKey, feature, issue, initialThread, embedded }: { 
         })}
         {!wide && !adding ? (
           <Pressable accessibilityRole="button" accessibilityLabel="New thread" onPress={() => setAdding(true)} style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: c.border, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ color: c.foreground, fontSize: 18 }}>+</Text>
+            <Icon name="Plus" size={16} color={c.foreground} />
           </Pressable>
         ) : null}
       </ScrollView>
       {adding ? (
         <View style={{ gap: 6, paddingTop: 8 }}>
           <Field value={newThread} onChange={(t) => { setNewThread(t); setThreadError(null); }} placeholder="new thread" />
-          {threadError ? <T size={12} style={{ color: c.statusDanger }}>{threadError}</T> : null}
+          {threadError ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Icon name="TriangleAlert" size={14} color={c.statusDanger} />
+              <T size={12} style={{ color: c.statusDanger, flexShrink: 1 }}>{threadError}</T>
+            </View>
+          ) : null}
           <Row>
-            <Btn label="Start thread" kind="primary" disabled={!newThread.trim()} onPress={startThread} />
+            <Btn label="Start thread" icon="Plus" kind="primary" disabled={!newThread.trim()} onPress={startThread} />
             <Btn label="Cancel" onPress={() => { setAdding(false); setNewThread(""); setThreadError(null); }} />
           </Row>
         </View>
       ) : wide ? (
         <View style={{ paddingTop: 8, alignItems: "flex-start" }}>
-          <Btn label="+ New thread" onPress={() => setAdding(true)} />
+          <Btn label="New thread" icon="Plus" onPress={() => setAdding(true)} />
         </View>
       ) : null}
     </View>
   );
-  const waitingBadge = waitingAll ? <Badge label={`${waitingAll} card${waitingAll > 1 ? "s" : ""} wait${waitingAll > 1 ? "" : "s"} for you`} tone="warning" /> : null;
+  const waitingBadge = waitingAll ? <IconBadge icon="Clock" label={`${waitingAll} card${waitingAll > 1 ? "s" : ""} wait${waitingAll > 1 ? "" : "s"} for you`} tone="warning" /> : null;
   const composer =
     thread === UPDATES ? null : (
       <View style={wide ? { borderWidth: 1, borderColor: c.border, borderRadius: 12, backgroundColor: c.surface1, paddingVertical: 10, paddingHorizontal: 12, gap: 8, marginBottom: 20 } : { borderTopWidth: 1, borderColor: c.border, backgroundColor: c.surface1, paddingTop: 8, paddingBottom: 12, paddingHorizontal: 16, gap: 4 }}>
@@ -152,7 +159,7 @@ export function Chat({ projectKey, feature, issue, initialThread, embedded }: { 
             <View style={{ flexDirection: "row", alignItems: "center", gap: 2, borderRadius: 6, backgroundColor: c.surface2, paddingLeft: 8 }}>
               <T size={12}>{f ? f.title : ""}{f && issue ? ", " : ""}{issue ?? ""}</T>
               <Pressable accessibilityRole="button" accessibilityLabel="Remove the context" onPress={() => setAbout(false)} hitSlop={8} style={{ width: 22, height: 22, alignItems: "center", justifyContent: "center" }}>
-                <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>×</Text>
+                <Icon name="X" size={12} color={c.foregroundMuted} />
               </Pressable>
             </View>
           </View>
@@ -168,10 +175,10 @@ export function Chat({ projectKey, feature, issue, initialThread, embedded }: { 
             style={{ flex: 1, color: c.foreground, fontSize: wide ? 13 : 15, minHeight: wide ? 44 : 36, maxHeight: 160, paddingVertical: wide ? 4 : 8, textAlignVertical: "top" }}
           />
           {wide ? (
-            <Btn label="Send" kind="primary" disabled={!text.trim() || act.pending} onPress={() => void send()} />
+            <Btn label="Send" icon="Send" kind="primary" disabled={!text.trim() || act.pending} onPress={() => void send()} />
           ) : (
             <Pressable accessibilityRole="button" accessibilityLabel="Send" disabled={!text.trim() || act.pending} onPress={() => void send()} style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: c.accent, opacity: !text.trim() || act.pending ? 0.5 : 1, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: c.accentForeground, fontSize: 18, fontWeight: "700" }}>↑</Text>
+              <Icon name="Send" size={18} color={c.accentForeground} />
             </Pressable>
           )}
         </View>
@@ -186,20 +193,20 @@ export function Chat({ projectKey, feature, issue, initialThread, embedded }: { 
       ) : null}
       <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end", gap: wide ? 18 : 14, paddingVertical: 16, ...(wide ? {} : { paddingHorizontal: 16 }) }}>
         {capped ? <T muted size={12}>Showing the newest {msgs.length} messages of this thread.</T> : null}
-        {msgs.length ? msgs.map((m, n) => <Message key={m.id} m={m} s={s} prev={msgs[n - 1]} narrow={!wide} updates={thread === UPDATES} />) : <T muted>No messages in this thread yet.</T>}
+        {msgs.length ? msgs.map((m, n) => <Message key={m.id} m={m} s={s} prev={msgs[n - 1]} narrow={!wide} updates={thread === UPDATES} />) : <Row><Icon name="MessageSquare" size={16} color={c.foregroundMuted} /><T muted style={{ flexShrink: 1 }}>No messages in this thread yet.</T></Row>}
         {busy ? (
           pt?.waiting_permission ? (
             <Card tone="warning">
-              <T bold>The project manager is waiting for a permission</T>
+              <Row><Icon name="Lock" size={16} color={c.statusWarning} /><T bold style={{ flexShrink: 1 }}>The project manager is waiting for a permission</T></Row>
               <T size={13}>It wants to run a command. Open its agent in Paseo to allow or deny it, and it carries on.</T>
             </Card>
           ) : (
-            <T muted>The project manager is replying… since {when(pt?.last_turn_at, "time")}</T>
+            <Row><Icon name="LoaderCircle" size={14} color={c.accent} /><T muted style={{ flexShrink: 1 }}>The project manager is replying… since {when(pt?.last_turn_at, "time")}</T></Row>
           )
         ) : null}
         {canRetry ? (
           <Row>
-            <Btn label={act.busy("pm.retry") ? "Sending again…" : "Retry"} kind="primary" disabled={act.pending} onPress={() => void act.run("pm.retry", { project: p.key, thread })} />
+            <Btn label={act.busy("pm.retry") ? "Sending again…" : "Retry"} icon="RefreshCw" kind="primary" disabled={act.pending} onPress={() => void act.run("pm.retry", { project: p.key, thread })} />
           </Row>
         ) : null}
       </ScrollView>
@@ -238,6 +245,20 @@ function Count({ n }: { n: number }) {
   return (
     <View style={{ minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, backgroundColor: c.accent, alignItems: "center", justifyContent: "center" }}>
       <Text style={{ color: c.accentForeground, fontSize: 11, fontWeight: "700" }}>{n}</Text>
+    </View>
+  );
+}
+
+const TONE_COLOR = (c: ReturnType<typeof useColors>) => ({ muted: c.foregroundMuted, success: c.statusSuccess, warning: c.statusWarning, danger: c.statusDanger });
+
+/** kit's Badge with an icon before the label. */
+function IconBadge({ icon, label, tone }: { icon: string; label: string; tone: "muted" | "success" | "warning" | "danger" }) {
+  const c = useColors();
+  const color = TONE_COLOR(c)[tone];
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, borderColor: color, borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 1 }}>
+      <Icon name={icon} size={11} color={color} />
+      <Text style={{ color, fontSize: 12 }}>{label}</Text>
     </View>
   );
 }
@@ -282,6 +303,8 @@ function Message({ m, s, prev, narrow, updates }: { m: any; s: State; prev?: any
   const bubble = !(card && (!m.text || m.text === card.reason));
   const radius = { borderRadius: 12, ...(mine ? { borderBottomRightRadius: 4 } : { borderBottomLeftRadius: 4 }) };
   const failed = update.update?.status === "Failed";
+  // Foundry's note that the PM didn't answer.
+  const retryNote = m.role === "system" && parseJson<{ retry?: boolean }>(m.context, {}).retry === true;
   const keys = s.projects.map((x) => x.key);
   return (
     <View style={{ alignSelf: mine ? "flex-end" : "flex-start", alignItems: mine ? "flex-end" : "stretch", maxWidth: mine && !narrow ? "78%" : "85%", gap: 6, marginTop: head ? 0 : narrow ? -6 : -10 }}>
@@ -289,7 +312,7 @@ function Message({ m, s, prev, narrow, updates }: { m: any; s: State; prev?: any
       {update.update && update.issue ? (
         <View style={{ ...radius, borderWidth: 1, borderColor: failed ? c.statusDanger : c.border, backgroundColor: failed ? tint(c.statusDanger, "14") : c.surface1, paddingVertical: 12, paddingHorizontal: 16, gap: 8 }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-            <Badge label={update.update.status} tone={update.update.status === "Done" ? "success" : failed ? "danger" : "warning"} />
+            <IconBadge icon={update.update.status === "Done" ? "CircleCheck" : failed ? "CircleX" : "Flag"} label={update.update.status} tone={update.update.status === "Done" ? "success" : failed ? "danger" : "warning"} />
             <Text style={{ color: c.foreground, flexShrink: 1 }}>
               <Ref k={update.issue} />
               <Text style={{ fontWeight: update.update.status === "Done" ? "400" : "600" }}> {update.update.title}</Text>
@@ -299,7 +322,16 @@ function Message({ m, s, prev, narrow, updates }: { m: any; s: State; prev?: any
         </View>
       ) : bubble ? (
         <View style={{ ...radius, backgroundColor: mine ? c.surface2 : c.surface1, borderColor: c.border, borderWidth: 1, paddingVertical: mine ? 10 : 12, paddingHorizontal: mine ? 14 : 16 }}>
-          {mine ? <T>{m.text}</T> : <Markdown>{chipKeys(m.text, keys)}</Markdown>}
+          {mine ? (
+            <T>{m.text}</T>
+          ) : retryNote ? (
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Icon name="TriangleAlert" size={14} color={c.statusDanger} />
+              <View style={{ flex: 1 }}><Markdown>{chipKeys(m.text, keys)}</Markdown></View>
+            </View>
+          ) : (
+            <Markdown>{chipKeys(m.text, keys)}</Markdown>
+          )}
         </View>
       ) : null}
       {card ? <ActionCard card={card} narrow={narrow} updates={updates} keys={keys} /> : null}
@@ -356,6 +388,23 @@ function ActionDraft({ a }: { a: any }) {
   );
 }
 
+/** What kind of change an action is: its icon and colour. */
+const KIND: Record<string, [string, keyof ReturnType<typeof TONE_COLOR> | "accent"]> = {
+  set_priority: ["ArrowUp", "warning"],
+  retry: ["RefreshCw", "accent"],
+  cancel: ["X", "danger"],
+  create_feature: ["Sparkles", "accent"],
+  create_milestone: ["Flag", "success"],
+  update_milestone: ["Flag", "muted"],
+  move_feature: ["ArrowRightLeft", "muted"],
+};
+
+function Kind({ a }: { a: any }) {
+  const c = useColors();
+  const [icon, tone] = KIND[a.action] ?? ["Circle", "muted"];
+  return <KindTile icon={icon} color={tone === "accent" ? c.accent : TONE_COLOR(c)[tone]} />;
+}
+
 const YES: Record<string, string> = {
   retry: "Yes, retry",
   cancel: "Yes, cancel it",
@@ -377,9 +426,10 @@ function ActionCard({ card, narrow, updates, keys }: { card: any; narrow: boolea
   if (!proposed)
     return (
       <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 12, backgroundColor: c.surface1, opacity: 0.75, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingVertical: 10, paddingHorizontal: 14 }}>
+        {actions.length === 1 ? <Kind a={actions[0]} /> : null}
         <View style={{ flexGrow: 1, flexShrink: 1 }}>{actions.length === 1 ? <ActionText a={actions[0]} /> : <T size={13} bold>{actions.length} changes</T>}</View>
-        <Badge label={CARD_STATUS[card.status] ?? card.status} tone={card.status === "failed" ? "danger" : card.status === "rejected" ? "muted" : "success"} />
-        {parseJson<{ features?: { id: number; slug: string }[] }>(card.result, {}).features?.map((f) => <Btn key={f.id} label={`Open ${f.slug}`} onPress={() => go(SCREEN.feature, { id: String(f.id) })} />)}
+        <IconBadge icon={card.status === "failed" ? "TriangleAlert" : card.status === "rejected" ? "X" : "Check"} label={CARD_STATUS[card.status] ?? card.status} tone={card.status === "failed" ? "danger" : card.status === "rejected" ? "muted" : "success"} />
+        {parseJson<{ features?: { id: number; slug: string }[] }>(card.result, {}).features?.map((f) => <Btn key={f.id} label={`Open ${f.slug}`} icon="ExternalLink" onPress={() => go(SCREEN.feature, { id: String(f.id) })} />)}
       </View>
     );
   const yes = actions.length === 2 ? "Yes, apply both" : actions.length > 2 ? `Yes, apply all ${actions.length}` : (YES[actions[0]?.action] ?? "Yes, apply");
@@ -389,11 +439,12 @@ function ActionCard({ card, narrow, updates, keys }: { card: any; narrow: boolea
     <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 12, backgroundColor: c.surface1, overflow: "hidden" }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingVertical: 10, paddingHorizontal: 14 }}>
         <T bold style={{ flexGrow: 1 }}>{actions.length > 1 ? "Proposed changes" : "Proposed change"}</T>
-        <Badge label={narrow ? "waiting" : "waiting for you"} tone="warning" />
+        <IconBadge icon="Clock" label={narrow ? "waiting" : "waiting for you"} tone="warning" />
       </View>
       {actions.map((a, i) => (
         <View key={i} style={[line, { flexDirection: "row", gap: 10 }]}>
-          {actions.length > 1 ? <T muted mono size={13} style={{ width: 16 }}>{i + 1}</T> : null}
+          {actions.length > 1 ? <T muted mono size={13} style={{ width: 16, lineHeight: 28 }}>{i + 1}</T> : null}
+          <Kind a={a} />
           <View style={{ flexShrink: 1, gap: 2 }}>
             <ActionText a={a} />
             <ActionDraft a={a} />
@@ -404,17 +455,17 @@ function ActionCard({ card, narrow, updates, keys }: { card: any; narrow: boolea
       {card.reason ? <View style={line}><Markdown>{chipKeys(card.reason, keys)}</Markdown></View> : null}
       {warnings.map((w, i) => (
         <View key={i} style={[line, { paddingVertical: 8, flexDirection: "row", gap: 6 }]}>
-          <T size={12} style={{ color: c.statusWarning }}>⚠</T>
+          <Icon name="TriangleAlert" size={14} color={c.statusWarning} />
           <T size={12} style={{ color: c.statusWarning, flexShrink: 1 }}>{w}</T>
         </View>
       ))}
       <View style={[line, { flexDirection: "row", justifyContent: "flex-end", gap: 8, backgroundColor: c.surface0 }]}>
-        {one ? <Btn label={`Open ${one}`} onPress={() => go(SCREEN.issue, { key: one })} /> : null}
+        {one ? <Btn label={`Open ${one}`} icon="ExternalLink" onPress={() => go(SCREEN.issue, { key: one })} /> : null}
         <View style={narrow && !one ? { flex: 1 } : undefined}>
-          <Btn label="No" disabled={act.pending} onPress={() => void act.run("card.reject", { id: card.id })} />
+          <Btn label="No" icon="X" disabled={act.pending} onPress={() => void act.run("card.reject", { id: card.id })} />
         </View>
         <View style={narrow && !one ? { flex: 1.6 } : undefined}>
-          <Btn label={yes} kind="primary" disabled={act.pending} onPress={() => void act.run("card.accept", { id: card.id })} />
+          <Btn label={yes} icon={actions.length === 1 && actions[0]?.action === "retry" ? "RefreshCw" : "Check"} kind="primary" disabled={act.pending} onPress={() => void act.run("card.accept", { id: card.id })} />
         </View>
       </View>
     </View>
