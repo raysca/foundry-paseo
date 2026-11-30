@@ -137,7 +137,7 @@ function Home({ projectKey }: { projectKey?: string }) {
               <View style={{ gap: 10 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                   <T bold size={15} style={{ flex: 1 }}>Features</T>
-                  <View style={{ width: 150, flexDirection: "row" }}>
+                  <View style={{ width: 160, flexDirection: "row" }}>
                     <Pick label="Status" value={status} onChange={setStatus} options={STATUSES} />
                   </View>
                 </View>
@@ -158,7 +158,7 @@ function Home({ projectKey }: { projectKey?: string }) {
                     ))}
                   </View>
                   <Check label="Spec changed only" on={specOnly} onPress={() => setSpecOnly(!specOnly)} />
-                  <View style={{ width: 140, flexDirection: "row" }}>
+                  <View style={{ width: 160, flexDirection: "row" }}>
                     <Pick label="Status" value={status} onChange={setStatus} options={STATUSES} />
                   </View>
                 </View>
