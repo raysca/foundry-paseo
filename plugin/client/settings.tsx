@@ -2,19 +2,30 @@
 // settings with the rarely changed ones folded, then the development reset and uninstall.
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
-import { SettingsAction, SettingsInput, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
+import { Icon, SettingsInput, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { View } from "react-native";
 import { actionRpc, setupRpc, stateRpc } from "../shared/rpc";
 import { foundrySettings } from "../shared/settings";
-import { BeforeUninstall } from "./uninstall";
-import { plural } from "./kit";
+import { ActionRow, BeforeUninstall, leading } from "./uninstall";
+import { plural, Themed, useColors } from "./kit";
 
 type Finding = { level: "ok" | "info" | "warn" | "error"; code: string; message: string; fix?: string };
 const MARK: Record<Finding["level"], string> = { ok: "OK", info: "Note", warn: "Check", error: "Fix" };
+const MARK_ICON: Record<Finding["level"], string> = { ok: "Check", info: "Info", warn: "Eye", error: "TriangleAlert" };
 
-export function FoundrySettingsScreen(_: PluginSurfaceProps) {
+// Themed so the kit's buttons and icons take the app's colours.
+export function FoundrySettingsScreen(props: PluginSurfaceProps) {
+  return (
+    <Themed theme={props.theme}>
+      <Settings />
+    </Themed>
+  );
+}
+
+function Settings() {
+  const c = useColors();
   const setup = useRpc(setupRpc);
   const action = useRpc(actionRpc);
   const state = useRpc(stateRpc);
@@ -36,12 +47,15 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
           <SettingsRow
             key={f.code}
             label={`${MARK[f.level]} · ${f.message}`}
+            {...leading(<Icon name={MARK_ICON[f.level]} size={16} color={{ ok: c.statusSuccess, info: c.foregroundMuted, warn: c.statusWarning, error: c.statusDanger }[f.level]} />)}
             hint={f.fix ?? (f.code === "PROFILE_MISSING" ? "To add the missing profiles, open Foundry in the sidebar and finish creating agent profiles. Until then no Foundry agent can start." : undefined)}
           />
         ))}
-        <SettingsAction
-          label={check.isFetching ? "Checking…" : !check.data ? "Not checked yet" : findings.some((f) => f.level === "warn" || f.level === "error") ? plural(findings.filter((f) => f.level === "warn" || f.level === "error").length, "thing") + " to fix" : "✓ Ready to run work"}
+        <ActionRow
+          label={check.isFetching ? "Checking…" : !check.data ? "Not checked yet" : findings.some((f) => f.level === "warn" || f.level === "error") ? plural(findings.filter((f) => f.level === "warn" || f.level === "error").length, "thing") + " to fix" : "Ready to run work"}
+          lead={check.data && !check.isFetching && !findings.some((f) => f.level === "warn" || f.level === "error") ? <Icon name="CircleCheck" size={16} color={c.statusSuccess} /> : undefined}
           actionLabel="Check again"
+          icon="RefreshCw"
           onPress={() => void qc.invalidateQueries({ queryKey: ["foundry-setup"] })}
         />
       </SettingsSection>
@@ -58,10 +72,11 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
             initialValue={String(st.values.retries)}
             onChangeText={(t) => setDraft((d) => ({ ...d, retries: Number(t) }))}
           />
-          <SettingsAction
+          <ActionRow
             label="Advanced"
             hint="Fix rounds, the live question window, the longest turn and the first retry delay."
             actionLabel={advanced ? "Hide" : "Show"}
+            icon={advanced ? "ChevronUp" : "ChevronDown"}
             onPress={() => setAdvanced(!advanced)}
           />
           {advanced ? (
@@ -92,9 +107,10 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
           />
           </>
           ) : null}
-          <SettingsAction
+          <ActionRow
             label={st.saveError ?? "Applies to new attempts. Running ones keep their settings."}
             actionLabel={st.saving ? "Saving" : "Save"}
+            kind="primary"
             disabled={st.saving}
             onPress={() => void st.save({ ...st.values, ...draft } as never, st.revision).then((ok) => ok && setDraft({}))}
           />
@@ -114,15 +130,17 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
             initialValue={String(st.values.stallHours ?? 24)}
             onChangeText={(t) => setDraft((d) => ({ ...d, stallHours: Number(t) }))}
           />
-          <SettingsAction
+          <ActionRow
             label={st.saveError ?? (digest ? digest : "Save applies from the next check, within a minute.")}
             actionLabel={st.saving ? "Saving" : "Save"}
+            kind="primary"
             disabled={st.saving}
             onPress={() => void st.save({ ...st.values, ...draft } as never, st.revision).then((ok) => ok && setDraft({}))}
           />
-          <SettingsAction
+          <ActionRow
             label="Send today's digest now, whatever the time."
             actionLabel="Send now"
+            icon="Send"
             onPress={() =>
               void (action({ action: "digest.send", args: {} }) as Promise<any>)
                 .then((r) => setDigest(r?.error ? `${r.error.code}: ${r.error.message}` : r.waiting ? `Sent: ${plural(r.waiting, "thing")} waiting on you.` : "Sent: nothing waits on you."))
@@ -133,7 +151,7 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
       ) : null}
       {dev.data ? (
         <SettingsSection title="Development">
-          <SettingsAction
+          <ActionRow
             label={
               reset === "idle"
                 ? "Reset Foundry to a fresh install: archive its workspaces, remove the profiles Foundry made, back up and empty its data, reload."
@@ -146,6 +164,9 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
                       : reset
             }
             actionLabel={typeof reset === "object" ? "Really reset" : "Reset Foundry"}
+            icon="RotateCcw"
+            kind={typeof reset === "object" ? "danger" : undefined}
+            lead={typeof reset === "object" ? <Icon name="TriangleAlert" size={16} color={c.statusDanger} /> : undefined}
             disabled={reset === "running" || reset === "planning"}
             onPress={() => {
               if (typeof reset !== "object") {
