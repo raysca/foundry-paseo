@@ -69,7 +69,7 @@ function Pm({ target, open, setOpen }: { target: Target; open: boolean; setOpen:
         onPress={() => setOpen(true)}
         style={{ position: "absolute", right: 20, bottom: 20, width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: c.accent, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}
       >
-        <Icon name="message-square" size={24} color={c.accentForeground} />
+        <Icon name="MessageSquare" size={24} color={c.accentForeground} />
         {cards ? (
           <View style={{ position: "absolute", top: -2, right: -2, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: "center", justifyContent: "center", backgroundColor: c.statusDanger, borderWidth: 2, borderColor: c.surface0 }}>
             <Text style={{ color: "#fff", fontSize: 11, fontWeight: "700" }}>{cards}</Text>

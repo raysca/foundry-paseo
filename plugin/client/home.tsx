@@ -67,7 +67,7 @@ function Home({ projectKey }: { projectKey?: string }) {
   const filtered = status !== "active" || specOnly;
   const close = () => setForm(null);
   const settingsCard = <SettingsCard project={project} />;
-  const filterBtn = <Btn label="" icon="list-filter" a11yLabel={filters ? "Hide the feature filters" : "Filter features"} kind={filtered ? "secondary" : "text"} onPress={() => setFilters(!filters)} />;
+  const filterBtn = <Btn label="" icon="ListFilter" a11yLabel={filters ? "Hide the feature filters" : "Filter features"} kind={filtered ? "secondary" : "text"} onPress={() => setFilters(!filters)} />;
   const filterRow = filters ? (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, ...(phone ? {} : { paddingHorizontal: 16, paddingTop: 8 }) }}>
       <View style={{ width: 150, flexDirection: "row" }}>
@@ -86,20 +86,20 @@ function Home({ projectKey }: { projectKey?: string }) {
           <T bold size={phone ? 24 : 26} style={{ letterSpacing: -0.5 }}>{project.name}</T>
           <KeyPill k={project.key} />
           <View accessibilityLabel={`Base branch ${project.base_ref}`} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Icon name="git-branch" size={12} color={c.foregroundMuted} />
+            <Icon name="GitBranch" size={12} color={c.foregroundMuted} />
             <T mono muted size={12}>{project.base_ref}</T>
           </View>
         </View>
-        <Btn label="" icon="repeat" a11yLabel="Loops" kind={phone ? "text" : "secondary"} onPress={() => go(SCREEN.loops, { project: project.key })} />
-        <Btn label="" icon="settings" a11yLabel={settings ? "Hide project settings" : "Project settings"} kind={phone && !settings ? "text" : "secondary"} onPress={() => setSettings(!settings)} />
-        {!empty && !phone ? <Btn label="Quick task" icon="plus" a11yLabel="New quick task" onPress={() => setForm("quick")} /> : null}
-        {!empty && !phone ? <Btn label="New feature" icon="plus" kind="primary" onPress={() => setForm("feature")} /> : null}
+        <Btn label="" icon="Repeat" a11yLabel="Loops" kind={phone ? "text" : "secondary"} onPress={() => go(SCREEN.loops, { project: project.key })} />
+        <Btn label="" icon="Settings" a11yLabel={settings ? "Hide project settings" : "Project settings"} kind={phone && !settings ? "text" : "secondary"} onPress={() => setSettings(!settings)} />
+        {!empty && !phone ? <Btn label="Quick task" icon="Plus" a11yLabel="New quick task" onPress={() => setForm("quick")} /> : null}
+        {!empty && !phone ? <Btn label="New feature" icon="Plus" kind="primary" onPress={() => setForm("feature")} /> : null}
       </View>
       {/* Paseo owns the scroll, so on a phone the two create buttons sit under the title rather than pinned to the bottom. */}
       {phone && !empty ? (
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <View style={{ flex: 1 }}><Btn label="Quick task" icon="plus" a11yLabel="New quick task" onPress={() => setForm("quick")} /></View>
-          <View style={{ flex: 1 }}><Btn label="New feature" icon="plus" kind="primary" onPress={() => setForm("feature")} /></View>
+          <View style={{ flex: 1 }}><Btn label="Quick task" icon="Plus" a11yLabel="New quick task" onPress={() => setForm("quick")} /></View>
+          <View style={{ flex: 1 }}><Btn label="New feature" icon="Plus" kind="primary" onPress={() => setForm("feature")} /></View>
         </View>
       ) : null}
       {settings && phone ? settingsCard : null}
@@ -199,7 +199,7 @@ function Fold({ open, n, onPress, row }: { open: boolean; n: number; onPress: ()
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onPress} style={{ minHeight: 44, paddingHorizontal: row ? 16 : 0, justifyContent: "center", ...(row ? { borderTopWidth: 1, borderColor: c.border } : {}) }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Icon name={open ? "chevron-down" : "chevron-right"} size={14} color={c.foregroundMuted} />
+        <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />
         <Text style={{ color: c.foregroundMuted, fontSize: 13, fontWeight: "500" }}>Paused or cancelled · {n}</Text>
       </View>
     </Pressable>
@@ -219,17 +219,17 @@ function StartHere({ project, onNew, onSettings }: { project: any; onNew: (f: Fo
   return (
     <View style={{ alignItems: "center", gap: 14, paddingVertical: 56, paddingHorizontal: 24, borderWidth: 1, borderStyle: "dashed", borderColor: c.border, borderRadius: 14 }}>
       <View style={{ width: 64, height: 64, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: tint(c.accent, "26") }}>
-        <Icon name="sparkles" size={30} color={c.accent} />
+        <Icon name="Sparkles" size={30} color={c.accent} />
       </View>
       <T bold size={20} style={{ textAlign: "center" }}>Nothing is being built here yet</T>
       <T muted style={{ textAlign: "center", maxWidth: 420 }}>Describe a feature and the planner writes the spec and tasks. A quick task skips the spec.</T>
       <Row wrap>
-        <Btn label="Quick task" icon="plus" a11yLabel="New quick task" onPress={() => onNew("quick")} />
-        <Btn label="New feature" icon="plus" kind="primary" onPress={() => onNew("feature")} />
+        <Btn label="Quick task" icon="Plus" a11yLabel="New quick task" onPress={() => onNew("quick")} />
+        <Btn label="New feature" icon="Plus" kind="primary" onPress={() => onNew("feature")} />
       </Row>
       <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 16, marginTop: 4 }}>
-        {chip(pr ? "git-pull-request" : "git-merge", pr ? "Ships as a GitHub pull request" : `Merges into ${project.base_ref} locally`, <T muted size={12}>{pr ? "Pull request" : `Merge into ${project.base_ref}`}</T>)}
-        {chip("repeat", `Default loop ${project.default_loop ?? "backend"}`, <T mono muted size={12}>{project.default_loop ?? "backend"}</T>)}
+        {chip(pr ? "GitPullRequest" : "GitMerge", pr ? "Ships as a GitHub pull request" : `Merges into ${project.base_ref} locally`, <T muted size={12}>{pr ? "Pull request" : `Merge into ${project.base_ref}`}</T>)}
+        {chip("Repeat", `Default loop ${project.default_loop ?? "backend"}`, <T mono muted size={12}>{project.default_loop ?? "backend"}</T>)}
         <Text accessibilityRole="link" onPress={onSettings} style={{ color: c.accent, fontSize: 12 }}>Change</Text>
       </View>
     </View>
@@ -259,22 +259,22 @@ function Waiting({ s, project, rows, phone }: { s: any; project: any; rows: any[
     const order = rank(i.key, null);
     if (i.status === "In_Review") {
       items.push({ order, node: (
-        <WaitRow key={i.key} phone={phone} icon="eye" color={c.accent} kind="Ready for your review" title={i.title} detail={detail()} onOpen={open(i.key)}>
+        <WaitRow key={i.key} phone={phone} icon="Eye" color={c.accent} kind="Ready for your review" title={i.title} detail={detail()} onOpen={open(i.key)}>
           <Btn label="Review" kind="primary" onPress={open(i.key)} />
         </WaitRow>
       ) });
     } else if (i.status === "Awaiting_Human") {
       items.push({ order, node: (
-        <WaitRow key={i.key} phone={phone} icon="message-circle-question" color={c.statusWarning} kind="Has a question for you" title={i.title} detail={detail()} onOpen={open(i.key)}>
+        <WaitRow key={i.key} phone={phone} icon="MessageCircleQuestion" color={c.statusWarning} kind="Has a question for you" title={i.title} detail={detail()} onOpen={open(i.key)}>
           <Btn label="Answer" kind="primary" onPress={open(i.key)} />
         </WaitRow>
       ) });
     } else if (i.origin === "discovered" && i.status === "Backlog") {
       const meta = [i.key, i.found_in ? `found in ${i.found_in}` : "found by an agent", i.waits_on?.length ? `waits on ${i.waits_on.join(", ")}` : null].filter(Boolean).join(" · ");
       items.push({ order, node: (
-        <WaitRow key={i.key} phone={phone} icon="sparkles" color={c.foregroundMuted} kind="Discovered: start it or drop it" title={i.title} onOpen={open(i.key)} detail={meta}>
-          {!i.waits_on?.length ? <Btn label="" icon="play" a11yLabel="Start it" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} /> : null}
-          <ConfirmBtn label="" icon="x" a11yLabel="Drop" kind="text" question={`Drop ${i.key}? It is cancelled and can't be started again.`} confirmLabel="Yes, drop it" disabled={act.pending} onConfirm={() => act.run("issue.cancel", { key: i.key })} />
+        <WaitRow key={i.key} phone={phone} icon="Sparkles" color={c.foregroundMuted} kind="Discovered: start it or drop it" title={i.title} onOpen={open(i.key)} detail={meta}>
+          {!i.waits_on?.length ? <Btn label="" icon="Play" a11yLabel="Start it" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} /> : null}
+          <ConfirmBtn label="" icon="X" a11yLabel="Drop" kind="text" question={`Drop ${i.key}? It is cancelled and can't be started again.`} confirmLabel="Yes, drop it" disabled={act.pending} onConfirm={() => act.run("issue.cancel", { key: i.key })} />
         </WaitRow>
       ) });
     }
@@ -284,11 +284,11 @@ function Waiting({ s, project, rows, phone }: { s: any; project: any; rows: any[
     if (r.status !== "active" || r.waiting_on_you <= r.progress.split.in_review + r.progress.split.waiting) continue;
     const doc = r.phase?.state === "awaiting_you" ? r.phase.doc : null;
     const what = r.planning_error ? "Planning failed" : doc ? `${doc}.md` : r.stage === "clarify" ? "Clarify questions" : (r.delivery_label ?? "Waiting on you");
-    const icon = r.planning_error ? "triangle-alert" : doc ? "file-text" : r.stage === "clarify" ? "message-circle-question" : "circle-dot";
+    const icon = r.planning_error ? "TriangleAlert" : doc ? "FileText" : r.stage === "clarify" ? "MessageCircleQuestion" : "CircleDot";
     const openF = () => go(SCREEN.feature, { id: String(r.id) });
     items.push({ order: rank(null, r.id), node: (
       <WaitRow key={`f${r.id}`} phone={phone} icon={icon} color={r.planning_error ? c.statusDanger : c.statusWarning} kind={what} title={r.title} detail={what + unblocks(null, r.id)} onOpen={openF}>
-        <Btn label="" icon="chevron-right" a11yLabel={doc ? `Read the ${doc === "tasks" ? "task list" : doc}` : "Open"} onPress={openF} />
+        <Btn label="" icon="ChevronRight" a11yLabel={doc ? `Read the ${doc === "tasks" ? "task list" : doc}` : "Open"} onPress={openF} />
       </WaitRow>
     ) });
   }
@@ -319,7 +319,7 @@ function WaitRow({ title, detail, kind, icon, color, onOpen, phone, children }: 
       <Pressable accessibilityRole="button" accessibilityHint={kind} onPress={onOpen} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 8, paddingHorizontal: 12, borderTopWidth: 1, borderColor: c.border }}>
         {tile}
         <View style={{ flex: 1, minWidth: 0 }}>{text}</View>
-        <Icon name="chevron-right" size={16} color={c.foregroundMuted} />
+        <Icon name="ChevronRight" size={16} color={c.foregroundMuted} />
       </Pressable>
     );
   return (
@@ -374,11 +374,11 @@ function FeatureRow({ r, phone }: { r: any; phone?: boolean }) {
         {r.planning_error ? <Badge label="planning failed" tone="danger" /> : null}
         {r.status !== "active" ? <Badge label={r.status} /> : null}
         {r.spec_changed ? (
-          <View accessibilityLabel="Spec changed"><Icon name="file-diff" size={14} color={c.statusWarning} /></View>
+          <View accessibilityLabel="Spec changed"><Icon name="FileDiff" size={14} color={c.statusWarning} /></View>
         ) : null}
         {r.waiting_on_you ? (
           <View accessibilityLabel={`${r.waiting_on_you} waiting on you`} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Icon name="user" size={13} color={c.statusWarning} />
+            <Icon name="User" size={13} color={c.statusWarning} />
             <Text style={{ color: c.statusWarning, fontSize: 12 }}>{r.waiting_on_you}</Text>
           </View>
         ) : null}
@@ -412,7 +412,7 @@ function Setup({ setup }: { setup: any }) {
   const missing = bad.some((f: any) => f.code === "PROFILE_MISSING");
   return (
     // Foundry's home shows the welcome guide's agents step while a profile is missing (BUGS UX3).
-    <Banner tone="danger" icon={missing ? "user-round-x" : "triangle-alert"} title={missing ? "Agents aren't set up" : "Setup needs attention"} detail={missing ? "no agent can start" : "Settings → Foundry checks again"} action={missing ? <Btn label="Set up" a11yLabel="Set up Foundry's agents" onPress={() => go(SCREEN.home)} /> : undefined}>
+    <Banner tone="danger" icon={missing ? "UserRoundX" : "TriangleAlert"} title={missing ? "Agents aren't set up" : "Setup needs attention"} detail={missing ? "no agent can start" : "Settings → Foundry checks again"} action={missing ? <Btn label="Set up" a11yLabel="Set up Foundry's agents" onPress={() => go(SCREEN.home)} /> : undefined}>
       <SetupFindings setup={setup} />
     </Banner>
   );
@@ -1008,12 +1008,12 @@ function WhatsNew({ ob }: { ob: any }) {
         </Card>
       ) : notes ? (
         <View accessibilityRole="summary" style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: phone ? 4 : 6, paddingLeft: 12, paddingRight: 4, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
-          <KindTile icon="sparkles" color={c.accent} size={30} />
+          <KindTile icon="Sparkles" color={c.accent} size={30} />
           <Text style={{ flex: 1, fontSize: 13, color: c.foreground }}>
             Foundry was updated.{" "}
             <Text accessibilityRole="link" onPress={() => setOpen(true)} style={{ color: c.accent }}>{phone ? "What's new" : "See what's new"}</Text>
           </Text>
-          <Btn label="" icon="x" a11yLabel="Dismiss" kind="text" onPress={dismiss} />
+          <Btn label="" icon="X" a11yLabel="Dismiss" kind="text" onPress={dismiss} />
         </View>
       ) : null}
     </>
@@ -1198,7 +1198,7 @@ function BadLoops({ project }: { project: any }) {
   const bad = useLoops(project.id).data?.invalid ?? [];
   if (!bad.length) return null;
   return (
-    <Banner tone="warning" icon="triangle-alert" title={bad.length === 1 ? "A loop file can't be used" : `${bad.length} loop files can't be used`} action={<Btn label="Open Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />}>
+    <Banner tone="warning" icon="TriangleAlert" title={bad.length === 1 ? "A loop file can't be used" : `${bad.length} loop files can't be used`} action={<Btn label="Open Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />}>
       {bad.map((x) => (
         <T key={x.name} muted size={12}>
           <T mono size={12}>.foundry/loops/{x.name}.yaml</T>: {x.errors.join(" ")}
@@ -1227,24 +1227,24 @@ function NoChecks({ project }: { project: any }) {
     return (
       <Banner
         tone="info"
-        icon="loader-circle"
+        icon="LoaderCircle"
         title="Adding checks"
         detail={<><T mono size={12}>{d.task.key}</T> is adding {names || "check scripts"} ({d.task.status.replace("_", " ")})</>}
-        action={<Btn label="" icon="chevron-right" a11yLabel={`Open ${d.task.key}`} kind="text" onPress={() => go(SCREEN.issue, { key: d.task.key })} />}
+        action={<Btn label="" icon="ChevronRight" a11yLabel={`Open ${d.task.key}`} kind="text" onPress={() => go(SCREEN.issue, { key: d.task.key })} />}
       />
     );
   }
   return (
     <Banner
       tone="warning"
-      icon="triangle-alert"
+      icon="TriangleAlert"
       title="No checks run here"
       detail={d.suggested?.length ? <>suggested {d.suggested.map((x: any, n: number) => <T key={n} mono size={12}>{n ? ", " : ""}{x.command}</T>)}</> : <>add check scripts to <T mono size={12}>paseo.json</T></>}
       action={
         d.suggested?.length ? (
           <Btn
             label={act.busy("project.add_checks") ? "Creating…" : "Add checks"}
-            icon="plus"
+            icon="Plus"
             a11yLabel="Create a task to add them"
             disabled={act.pending}
             onPress={async () => {
@@ -1263,7 +1263,7 @@ function Halted({ halted }: { halted: boolean }) {
   const act = useAct();
   if (!halted) return null;
   return (
-    <Banner tone="danger" icon="square" title="Foundry is stopped" detail="nothing starts, is supervised or followed until you resume" action={<Btn label="Resume" icon="play" a11yLabel="Resume Foundry" kind="danger" disabled={act.pending} onPress={() => void act.run("foundry.resume", {})} />} />
+    <Banner tone="danger" icon="Square" title="Foundry is stopped" detail="nothing starts, is supervised or followed until you resume" action={<Btn label="Resume" icon="Play" a11yLabel="Resume Foundry" kind="danger" disabled={act.pending} onPress={() => void act.run("foundry.resume", {})} />} />
   );
 }
 
@@ -1272,7 +1272,7 @@ function AutostartPaused({ paused }: { paused: { at: string; why: string } | nul
   const act = useAct();
   if (!paused) return null;
   return (
-    <Banner tone="warning" icon="pause" title="Auto-start paused" detail={`${paused.why}; running tasks carry on`} action={<Btn label="Resume" icon="play" a11yLabel="Resume auto-start" disabled={act.pending} onPress={() => void act.run("autostart.resume", {})} />} />
+    <Banner tone="warning" icon="Pause" title="Auto-start paused" detail={`${paused.why}; running tasks carry on`} action={<Btn label="Resume" icon="Play" a11yLabel="Resume auto-start" disabled={act.pending} onPress={() => void act.run("autostart.resume", {})} />} />
   );
 }
 
@@ -1288,18 +1288,18 @@ function QuickTasks({ s, project, onNew }: { s: any; project: any; onNew: () => 
   const open = (key: string) => () => go(SCREEN.issue, { key });
   // The one thing to do with each, as an icon at the end of its row.
   const action = (i: any) => {
-    if (i.status === "In_Review") return <Btn label="" icon="eye" a11yLabel={`Review ${i.key}`} kind="text" onPress={open(i.key)} />;
-    if (i.status === "Awaiting_Human") return <Btn label="" icon="message-circle-question" a11yLabel={`Answer ${i.key}`} kind="text" onPress={open(i.key)} />;
-    if (i.status === "Backlog" && !i.waits_on?.length) return <Btn label="" icon="play" a11yLabel={`Start ${i.key}`} kind="text" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} />;
+    if (i.status === "In_Review") return <Btn label="" icon="Eye" a11yLabel={`Review ${i.key}`} kind="text" onPress={open(i.key)} />;
+    if (i.status === "Awaiting_Human") return <Btn label="" icon="MessageCircleQuestion" a11yLabel={`Answer ${i.key}`} kind="text" onPress={open(i.key)} />;
+    if (i.status === "Backlog" && !i.waits_on?.length) return <Btn label="" icon="Play" a11yLabel={`Start ${i.key}`} kind="text" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} />;
     if ((s.ships ?? []).some((x: any) => x.key === `ship:issue:${i.key}`))
-      return <View accessibilityLabel="PR open" style={{ width: 36, alignItems: "center" }}><Icon name="git-pull-request" size={15} color={c.foregroundMuted} /></View>;
+      return <View accessibilityLabel="PR open" style={{ width: 36, alignItems: "center" }}><Icon name="GitPullRequest" size={15} color={c.foregroundMuted} /></View>;
     return null;
   };
   return (
     <View accessibilityRole="summary" style={{ backgroundColor: c.surface1, borderColor: c.border, borderWidth: 1, borderRadius: 12, overflow: "hidden" }}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingVertical: 6, paddingLeft: 14, paddingRight: 6 }}>
         <Text accessibilityRole="header" style={{ flex: 1, color: c.foreground, fontSize: 15, fontWeight: "600" }}>Quick tasks</Text>
-        <Btn label="" icon="plus" a11yLabel="New quick task" kind="text" onPress={onNew} />
+        <Btn label="" icon="Plus" a11yLabel="New quick task" kind="text" onPress={onNew} />
       </View>
       {!quick.length ? (
         <View style={{ paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1, borderColor: c.border }}>
@@ -1328,7 +1328,7 @@ function StatusMark({ status }: { status: string }) {
   if (status === "Done")
     return (
       <View accessibilityLabel={label} style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: c.statusSuccess, alignItems: "center", justifyContent: "center" }}>
-        <Icon name="check" size={10} color={c.surface0} />
+        <Icon name="Check" size={10} color={c.surface0} />
       </View>
     );
   if (status === "Backlog") return <View accessibilityLabel={label} style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: c.foregroundMuted, borderStyle: "dashed" }} />;

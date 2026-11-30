@@ -281,7 +281,7 @@ export function Badge({ label, tone = "muted" }: { label: string; tone?: Tone })
 }
 
 type BtnKind = "primary" | "secondary" | "danger" | "dangerText" | "text";
-/** A button. With an `icon` (a Lucide name) and an empty label it is a square icon button: give it an a11yLabel. */
+/** A button. With an `icon` (a Lucide export name, such as "Plus": Paseo looks it up by that) and an empty label it is a square icon button: give it an a11yLabel. */
 export function Btn({ label, onPress, kind = "secondary", disabled, a11yLabel, icon }: { label: string; onPress: () => void; kind?: BtnKind; disabled?: boolean; a11yLabel?: string; icon?: string }) {
   const c = useColors();
   // dangerText: a plain button in the danger colour, for a destructive step that asks before it acts.
