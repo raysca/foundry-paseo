@@ -554,3 +554,31 @@ export function SupervisionBadges({ issue, attempt }: { issue: any; attempt?: an
   }
   return out.length ? <>{out}</> : null;
 }
+
+/** A rounded square with an icon in a tinted colour: what kind of thing a row is. */
+export function KindTile({ icon, color, size = 28 }: { icon: string; color: string; size?: number }) {
+  return (
+    <View style={{ width: size, height: size, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: tint(color, "26") }}>
+      <Icon name={icon} size={16} color={color} />
+    </View>
+  );
+}
+
+/** A task's status as a small mark: a dashed ring not started, a half-filled ring under way, a check done. */
+export function StatusMark({ status }: { status: string }) {
+  const c = useColors();
+  const label = status.replace("_", " ");
+  if (status === "Done")
+    return (
+      <View accessibilityLabel={label} style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: c.statusSuccess, alignItems: "center", justifyContent: "center" }}>
+        <Icon name="Check" size={10} color={c.surface0} />
+      </View>
+    );
+  if (status === "Backlog") return <View accessibilityLabel={label} style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: c.foregroundMuted, borderStyle: "dashed" }} />;
+  const color = { success: c.statusSuccess, warning: c.statusWarning, danger: c.statusDanger, info: c.accent, muted: c.foregroundMuted }[STATUS_TONE[status] ?? "muted"];
+  return (
+    <View accessibilityLabel={label} style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: color, overflow: "hidden" }}>
+      <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: "50%", backgroundColor: color }} />
+    </View>
+  );
+}

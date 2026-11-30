@@ -2,13 +2,13 @@
 // its change set, the feature's tasks, then Verify and Ship.
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
-import { Loading, Markdown, useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, Loading, Markdown, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { actionRpc } from "../shared/rpc";
 import { PmTarget, Screen } from "./pm";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { type Answer, AnswerInput, answerText, phaseText, queryError, Badge, Btn, ConfirmBtn, Failed, Card, Choice, DiffLines, Empty, Field, go, LoopPick, Page, parseJson, Progress, Row, SCREEN, Section, short, STATUS_TONE, T, useAct, when, plural, useColors, useFoundry, usable, type State, SupervisionBadges } from "./kit";
+import { type Answer, AnswerInput, answerText, phaseText, queryError, Badge, Btn, ConfirmBtn, Failed, Card, Choice, DiffLines, Empty, Field, go, LoopPick, Page, parseJson, Progress, Row, SCREEN, Section, short, STATUS_TONE, T, useAct, when, plural, useColors, useFoundry, usable, type State, SupervisionBadges, StatusMark, KindTile, tint } from "./kit";
 import { FeatureMilestone } from "./roadmap";
 
 export function FeatureScreen(props: PluginScreenProps) {
@@ -89,11 +89,12 @@ function NextForYou({ s, f }: { s: State; f: any }) {
   return (
     <Card style={{ borderColor: c.accent }}>
       <Row wrap>
-        <T bold style={{ flexGrow: 1, flexShrink: 1 }}>
-          {i.key} {review ? "is ready for your review" : "has a question for you"}
-          {mine.length > 1 ? <T muted size={13}>{` · ${mine.length - 1} more below`}</T> : null}
-        </T>
-        <Btn label={review ? `Review ${i.key}` : `Answer ${i.key}`} kind="primary" onPress={() => go(SCREEN.issue, { key: i.key })} />
+        <KindTile icon={review ? "Eye" : "MessageCircleQuestion"} color={review ? c.accent : c.statusWarning} size={32} />
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 200 }}>
+          <T bold>{i.title}</T>
+          <T mono muted size={12}>{i.key}{mine.length > 1 ? ` · ${mine.length - 1} more below` : ""}</T>
+        </View>
+        <Btn label={review ? "Review" : "Answer"} icon={review ? "Eye" : "MessageCircleQuestion"} a11yLabel={review ? `Review ${i.key}` : `Answer ${i.key}`} kind="primary" onPress={() => go(SCREEN.issue, { key: i.key })} />
       </Row>
     </Card>
   );
@@ -105,20 +106,20 @@ const GRILL_NAME: Record<string, string> = { none: "None", light: "One round", n
 function YourRequest({ f, view }: { f: any; view: string }) {
   const c = useColors();
   if (!f.idea) return null;
-  const facts: [string, string][] = [
-    ["Flow", f.flow === "quick" ? "Quick" : "Standard"],
-    ["Questions", GRILL_NAME[f.grill ?? "light"] ?? "One round"],
-    ...(view === "clarify" && f.stage === "clarify" ? [["Next", "The project manager writes spec.md"] as [string, string]] : []),
+  const facts: [string, string, string][] = [
+    ["Flow", "Workflow", f.flow === "quick" ? "Quick" : "Standard"],
+    ["Questions", "MessageCircleQuestion", GRILL_NAME[f.grill ?? "light"] ?? "One round"],
+    ...(view === "clarify" && f.stage === "clarify" ? [["Next", "ArrowRight", "The project manager writes spec.md"] as [string, string, string]] : []),
   ];
   return (
     <Section title="Your request">
       <Card style={{ gap: 10 }}>
         <T size={13}>{f.idea}</T>
-        <View style={{ gap: 4, borderTopWidth: 1, borderColor: c.border, paddingTop: 10 }}>
-          {facts.map(([k, v]) => (
-            <View key={k} style={{ flexDirection: "row", gap: 8 }}>
-              <T muted size={13} style={{ flex: 1 }}>{k}</T>
-              <T size={13}>{v}</T>
+        <View style={{ gap: 6, borderTopWidth: 1, borderColor: c.border, paddingTop: 10 }}>
+          {facts.map(([k, icon, v]) => (
+            <View key={k} accessibilityLabel={`${k}: ${v}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Icon name={icon} size={14} color={c.foregroundMuted} />
+              <T size={13} style={{ flex: 1 }}>{v}</T>
             </View>
           ))}
         </View>
@@ -151,29 +152,34 @@ function BuildSummary({ row }: { row: any }) {
   const c = useColors();
   if (!row?.progress.total) return null;
   const sp = row.progress.split;
+  // Each count after the mark its tasks wear in the list below.
   const legend: [string, number, string][] = [
-    ["Done", sp.done, c.statusSuccess],
-    ["In review", sp.in_review, c.accent],
-    ["In progress", sp.in_progress, c.accent],
-    ["Waiting on you", sp.waiting, c.statusWarning],
-    ["Failed or blocked", sp.failed_or_blocked, c.statusDanger],
-    ["Not started", sp.not_started, c.foregroundMuted],
+    ["Done", sp.done, "Done"],
+    ["In review", sp.in_review, "In_Review"],
+    ["In progress", sp.in_progress, "In_Progress"],
+    ["Waiting on you", sp.waiting, "Awaiting_Human"],
+    ["Failed or blocked", sp.failed_or_blocked, "Failed"],
+    ["Not started", sp.not_started, "Backlog"],
   ];
   return (
     <Card style={{ gap: 8 }}>
       <Row wrap>
         <T bold size={22}>{row.progress.percent ?? 0}%</T>
-        <T muted size={13}>
-          {row.progress.done} of {row.progress.total} tasks done{row.coverage.total ? ` · ${row.coverage.covered} of ${row.coverage.total} requirements covered` : ""}
-        </T>
+        <T muted size={13} style={{ flexGrow: 1 }}>{row.progress.done}/{row.progress.total} tasks</T>
+        {row.coverage.total ? (
+          <View accessibilityLabel={`${row.coverage.covered} of ${row.coverage.total} requirements covered`} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+            <Icon name="ShieldCheck" size={14} color={c.foregroundMuted} />
+            <T muted size={13}>{row.coverage.covered}/{row.coverage.total}</T>
+          </View>
+        ) : null}
       </Row>
       <Progress split={sp} total={row.progress.total} />
       <Row wrap gap={14}>
-        {legend.filter(([, n]) => n).map(([label, n, color]) => (
-          <Row key={label} gap={6}>
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
-            <T muted size={12}>{label} {n}</T>
-          </Row>
+        {legend.filter(([, n]) => n).map(([label, n, status]) => (
+          <View key={label} accessibilityLabel={`${label} ${n}`} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+            <StatusMark status={status} />
+            <T muted size={12}>{n}</T>
+          </View>
         ))}
       </Row>
     </Card>
@@ -208,9 +214,12 @@ function Stages({ stage, gaps, view, onPick }: { stage: string; gaps: number; vi
             style={{ flex: 1, minWidth: 0, gap: 6 }}
           >
             <View style={{ height: 4, borderRadius: 2, backgroundColor: failing ? c.statusDanger : now && stage !== "done" ? c.accent : done ? c.statusSuccess : c.border, opacity: done && !now ? 0.45 : 1 }} />
-            <Text numberOfLines={1} style={{ fontSize: 12, color: open ? c.foreground : c.foregroundMuted, fontWeight: open ? "600" : "400", textDecorationLine: open && !now ? "underline" : "none" }}>
-              {failing ? `${STAGE_NAME[st]} · ${plural(gaps, "gap")}` : STAGE_NAME[st]}
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 }}>
+              {failing ? <Icon name="TriangleAlert" size={12} color={c.statusDanger} /> : done && !now ? <Icon name="Check" size={12} color={c.statusSuccess} /> : null}
+              <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: open ? c.foreground : c.foregroundMuted, fontWeight: open ? "600" : "400", textDecorationLine: open && !now ? "underline" : "none" }}>
+                {failing ? `${STAGE_NAME[st]} · ${plural(gaps, "gap")}` : STAGE_NAME[st]}
+              </Text>
+            </View>
           </Pressable>
         );
       })}
@@ -264,17 +273,22 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
             {f.spec_change_open ? <Badge label="spec changed" tone="warning" /> : null}
             {f.status !== "active" ? <Badge label={f.status} tone="warning" /> : null}
           </Row>
+          {f.branch ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 2 }}>
+              <Meta icon="GitBranch" label="Branch">{f.branch}</Meta>
+              {f.head_sha ? <Meta icon="GitCommitHorizontal" label="Head">{short(f.head_sha)}</Meta> : null}
+            </View>
+          ) : null}
         </View>
-        <Row wrap>
-          {f.status === "paused" ? <Btn label="Resume" kind="primary" onPress={() => void act.run("feature.resume", { id: f.id })} /> : null}
-          {canCancel ? <Btn label={more ? "×" : "⋯"} a11yLabel={more ? "Close feature actions" : "More feature actions"} onPress={() => setMore(!more)} /> : null}
+        <Row wrap gap={6}>
+          {f.status === "paused" ? <Btn label="Resume" icon="Play" kind="primary" onPress={() => void act.run("feature.resume", { id: f.id })} /> : null}
+          {f.status === "active" && canCancel ? <Btn label="" icon="Pause" a11yLabel="Pause new tasks" onPress={() => void act.run("feature.pause", { id: f.id })} /> : null}
+          {canCancel ? <Btn label="" icon={more ? "X" : "Ellipsis"} kind="text" a11yLabel={more ? "Close feature actions" : "More feature actions"} onPress={() => setMore(!more)} /> : null}
         </Row>
       </View>
       {more && canCancel ? (
         <Row wrap>
-          {f.status === "active" ? <Btn label="Pause new tasks" onPress={() => { setMore(false); void act.run("feature.pause", { id: f.id }); }} /> : null}
-          <Btn label="Cancel feature" kind="danger" onPress={() => setCancelling(true)} />
-          <T muted size={12} mono>{f.branch} · {short(f.head_sha)}</T>
+          <Btn label="Cancel feature" icon="Ban" kind="danger" onPress={() => setCancelling(true)} />
         </Row>
       ) : null}
       <FeatureMilestone s={s} f={f} />
@@ -306,6 +320,17 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
   );
 }
 
+/** A mono value after a small icon: the branch, a commit. */
+function Meta({ icon, label, children }: { icon: string; label: string; children: ReactNode }) {
+  const c = useColors();
+  return (
+    <View accessibilityLabel={`${label} ${String(children)}`} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+      <Icon name={icon} size={12} color={c.foregroundMuted} />
+      <T mono muted size={12}>{children}</T>
+    </View>
+  );
+}
+
 function SpecChange({ s, f }: { s: State; f: any }) {
   const act = useAct();
   if (!f.spec_change_open) return null;
@@ -316,13 +341,14 @@ function SpecChange({ s, f }: { s: State; f: any }) {
     <Card>
       <Row><Badge label="spec changed" tone="warning" /><T bold>A spec change is open</T></Row>
       <T size={13}>The plan and task list are stale and new tasks don't start until the change is settled. {step}</T>
-      <Row><Btn label="Discard the change" onPress={() => void act.run("feature.discard_change", { id: f.id })} /></Row>
+      <Row><Btn label="Discard the change" icon="Undo2" onPress={() => void act.run("feature.discard_change", { id: f.id })} /></Row>
     </Card>
   );
 }
 
 function Questions({ s, f }: { s: State; f: any }) {
   const act = useAct();
+  const c = useColors();
   const open = s.questions.filter((x) => x.feature_id === f.id && !x.issue_key);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   if (!open.length) return null;
@@ -332,9 +358,10 @@ function Questions({ s, f }: { s: State; f: any }) {
   const tally = [`${answered} answered`, ...(defaulted ? [`${defaulted} take${defaulted === 1 ? "s" : ""} the recommendation`] : [])].join(" · ");
   return (
     <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 10, rowGap: 2 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 2 }}>
+        <KindTile icon="MessageCircleQuestion" color={c.statusWarning} />
         <T bold size={17}>The project manager has {plural(open.length, "question")}</T>
-        <T muted size={13}>Answer what you can. Blank answers take the recommendation.</T>
+        <T muted size={13}>Blank takes the recommendation</T>
       </View>
       {open.map((x, n) => {
         const k = keyOf(x);
@@ -342,7 +369,9 @@ function Questions({ s, f }: { s: State; f: any }) {
         return (
           <Card key={x.id} style={{ gap: 10, padding: 16 }}>
             <View style={{ flexDirection: "row", gap: 10 }}>
-              <T muted mono size={12} style={{ marginTop: 2 }}>{n + 1}</T>
+              <View style={{ width: 20, height: 20, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: c.surface2 }}>
+                <T muted mono size={11}>{n + 1}</T>
+              </View>
               <View style={{ flex: 1 }}><Markdown>{x.text}</Markdown></View>
             </View>
             <AnswerInput choices={choices} value={answers[k]} onChange={(v) => setAnswers((a) => ({ ...a, [k]: v }))} placeholder={x.recommended ? `Leave blank for the recommendation: ${x.recommended}` : "Your answer"} />
@@ -353,6 +382,7 @@ function Questions({ s, f }: { s: State; f: any }) {
         <T muted size={12} style={{ flex: 1 }}>{tally}</T>
         <Btn
           label="Send answers"
+          icon="Send"
           kind="primary"
           disabled={act.pending}
           onPress={async () => {
@@ -366,11 +396,13 @@ function Questions({ s, f }: { s: State; f: any }) {
 
 /** The open stage's document, or what is happening to it while there is none yet. */
 function StageDoc({ s, f, kind, phase }: { s: State; f: any; kind: DocKind; phase: any }) {
+  const c = useColors();
   const d = s.docs.find((x) => x.feature_id === f.id && x.kind === kind && x.head_sha);
   if (d)
     return (
       <View style={{ gap: 10 }}>
         <Row>
+          <Icon name="FileText" size={17} color={c.foregroundMuted} />
           <T bold size={17}>{kind === "tasks" && hasProposal(s, f) ? "Proposed tasks" : `${kind}.md`}</T>
           <Badge label={d.status.replace("_", " ")} tone={d.status === "approved" ? "success" : d.status === "in_review" ? "warning" : "muted"} />
         </Row>
@@ -525,25 +557,26 @@ function DocView({ s, f, kind, body }: { s: State; f: any; kind: DocKind; body?:
       ) : null}
       {mode === "read" ? (
         <Row wrap>
-          {d.status === "in_review" && (!quick || kind === "tasks") ? <Btn label={approveLabel} kind="primary" disabled={!canApprove || !data || act.pending} onPress={() => void approve()} /> : null}
+          {d.status === "in_review" && (!quick || kind === "tasks") ? <Btn label={approveLabel} icon="Check" kind="primary" disabled={!canApprove || !data || act.pending} onPress={() => void approve()} /> : null}
           {d.status === "in_review" && canApprove && (saved.length || pmOpen.length) ? (
             <T muted size={12}>
               ⚠ {[saved.length ? `${saved.length} comment${saved.length === 1 ? "" : "s"} not sent yet` : "", pmOpen.length ? `${pmOpen.length} from the project manager not resolved` : ""].filter(Boolean).join(", ")}. Approving leaves them open.
             </T>
           ) : null}
           {d.status === "in_review" && quick && kind !== "tasks" ? <T muted size={12}>Quick flow: you approve the spec, plan and tasks together on tasks.md.</T> : null}
-          {d.status === "in_review" ? <Btn label="Request a revision" onPress={() => setMode("revise")} /> : null}
-          {data && saved.length ? <Btn label={`Comment on lines (${saved.length} not sent yet)`} onPress={() => setMode("comment")} /> : null}
-          <Btn label={more ? "×" : "⋯"} a11yLabel={more ? "Fewer document actions" : "More document actions"} onPress={() => setMore(!more)} />
+          {d.status === "in_review" ? <Btn label="Revise" icon="RotateCcw" a11yLabel="Request a revision" onPress={() => setMode("revise")} /> : null}
+          {data && saved.length ? <Btn label={`${saved.length} not sent yet`} icon="MessageSquarePlus" a11yLabel={`Comment on lines (${saved.length} not sent yet)`} onPress={() => setMode("comment")} /> : null}
+          <Btn label="" icon={more ? "X" : "Ellipsis"} kind="text" a11yLabel={more ? "Fewer document actions" : "More document actions"} onPress={() => setMore(!more)} />
         </Row>
       ) : null}
       {mode === "read" && more ? (
         <Row wrap>
-          {data && !saved.length ? <Btn label="Comment on lines" onPress={() => setMode("comment")} /> : null}
-          <Btn label="Revisions" onPress={() => setMode("history")} />
+          {data && !saved.length ? <Btn label="Comment on lines" icon="MessageSquarePlus" onPress={() => setMode("comment")} /> : null}
+          <Btn label="Revisions" icon="History" onPress={() => setMode("history")} />
           {data && f.status !== "cancelled" && (kind === "spec" || (kind === "plan" && ["plan", "tasks"].includes(f.stage))) ? (
             <Btn
               label="Edit"
+              icon="Pencil"
               // Not while the project manager is writing this feature's docs: wait for its revision.
               disabled={busy}
               onPress={() => {
@@ -559,7 +592,7 @@ function DocView({ s, f, kind, body }: { s: State; f: any; kind: DocKind; body?:
       {mode === "comment" || mode === "history" ? (
         <Row>
           {mode === "comment" && saved.length && d.status === "in_review" ? <Btn label="Send them as a revision request" kind="primary" onPress={() => setMode("revise")} /> : null}
-          <Btn label="Back to the doc" onPress={() => setMode("read")} />
+          <Btn label="Back to the doc" icon="ArrowLeft" onPress={() => setMode("read")} />
         </Row>
       ) : null}
       {busy && d.status === "in_review" ? <T muted size={12}>The project manager is still working; approval opens when its turn ends.</T> : null}
@@ -630,8 +663,8 @@ function CommentRow({ c }: { c: any }) {
       <Row wrap>
         <Badge label={`${who}${state}`} tone={c.status === "resolved" ? "muted" : c.author === "pm" ? "info" : c.status === "saved" ? "warning" : "muted"} />
         <View style={{ flexShrink: 1, flexGrow: 1, flexBasis: 200, opacity: c.status === "resolved" ? 0.6 : 1 }}><Markdown>{c.body}</Markdown></View>
-        {c.author === "you" && c.status === "saved" ? <Btn label="Delete" onPress={() => void act.run("feature.delete_comment", { comment: c.id })} /> : null}
-        {c.status === "sent" ? <Btn label="Resolve" onPress={() => void act.run("feature.resolve_comment", { comment: c.id })} /> : null}
+        {c.author === "you" && c.status === "saved" ? <Btn label="" icon="Trash2" kind="text" a11yLabel="Delete" onPress={() => void act.run("feature.delete_comment", { comment: c.id })} /> : null}
+        {c.status === "sent" ? <Btn label="" icon="Check" kind="text" a11yLabel="Resolve" onPress={() => void act.run("feature.resolve_comment", { comment: c.id })} /> : null}
       </Row>
     </View>
   );
@@ -717,7 +750,12 @@ function Requirements({ s, f }: { s: State; f: any }) {
               </Row>
               <Row wrap gap={6}>
                 {covering.length
-                  ? covering.map((i) => <Badge key={i.key} label={`${i.key} ${i.status.replace("_", " ")}`} tone={STATUS_TONE[i.status]} />)
+                  ? covering.map((i) => (
+                      <View key={i.key} accessibilityLabel={`${i.key} ${i.status.replace("_", " ")}`} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                        <StatusMark status={i.status} />
+                        <T mono muted size={12}>{i.key}</T>
+                      </View>
+                    ))
                   : proposed.length
                     ? <T muted size={12}>{planned ? `${planned} proposed task${planned === 1 ? "" : "s"}` : "No task covers it"}</T>
                     : null}
@@ -736,6 +774,7 @@ const hasProposal = (s: State, f: any) => s.proposals.some((x) => x.feature_id =
 
 function Proposal({ s, f, embedded }: { s: State; f: any; embedded?: boolean }) {
   const act = useAct();
+  const c = useColors();
   const p = s.proposals.find((x) => x.feature_id === f.id && x.status === "proposed");
   if (!p) return null;
   const tasks = parseJson<any[]>(p.tasks, []);
@@ -757,15 +796,18 @@ function Proposal({ s, f, embedded }: { s: State; f: any; embedded?: boolean }) 
           {sl && slices.length > 1 ? (
             <Card>
               <Row wrap>
-                <Badge label={`Slice ${sl.n} of ${slices.length}`} tone="info" />
-                <T bold>{sl.title}</T>
-                <T muted size={12}>{sl.n === 1 ? "merges first" : `merges after slice ${sl.n - 1}`}</T>
+                <Icon name="Layers" size={15} color={c.foregroundMuted} />
+                <T bold style={{ flexGrow: 1 }}>{sl.title}</T>
+                <View accessibilityLabel={sl.n === 1 ? "Merges first" : `Merges after slice ${sl.n - 1}`} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <Icon name="GitPullRequest" size={13} color={c.foregroundMuted} />
+                  <T muted size={12}>{sl.n} of {slices.length}</T>
+                </View>
               </Row>
               {sl.goal ? <T muted size={13}>{sl.goal}</T> : null}
               {editable ? (
                 <Row wrap>
-                  {sl.n > 1 ? <Btn label="Move earlier" onPress={() => void act.run("feature.edit_slices", { id: f.id, op: { kind: "move_slice", from: sl.n, to: sl.n - 1 } })} /> : null}
-                  {sl.n > 1 ? <Btn label={`Merge into slice ${sl.n - 1}`} onPress={() => void act.run("feature.edit_slices", { id: f.id, op: { kind: "merge", from: sl.n, into: sl.n - 1 } })} /> : null}
+                  {sl.n > 1 ? <Btn label="" icon="ArrowUp" kind="text" a11yLabel="Move earlier" onPress={() => void act.run("feature.edit_slices", { id: f.id, op: { kind: "move_slice", from: sl.n, to: sl.n - 1 } })} /> : null}
+                  {sl.n > 1 ? <Btn label="" icon="GitMerge" kind="text" a11yLabel={`Merge into slice ${sl.n - 1}`} onPress={() => void act.run("feature.edit_slices", { id: f.id, op: { kind: "merge", from: sl.n, into: sl.n - 1 } })} /> : null}
                 </Row>
               ) : null}
             </Card>
@@ -789,13 +831,13 @@ function Proposal({ s, f, embedded }: { s: State; f: any; embedded?: boolean }) 
               {isCut ? <Badge label="cut" tone="warning" /> : null}
             </Row>
             {t.description ? <Markdown>{t.description}</Markdown> : null}
-            <T muted size={12}>
-              {(t.requirement_refs ?? []).length ? `Covers ${(t.requirement_refs ?? []).join(", ")}` : ""}
-              {(t.depends_on ?? []).length ? ` · after ${(t.depends_on ?? []).map((d: any) => d.ref).join(", ")}` : ""}
-            </T>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 12 }}>
+              {(t.requirement_refs ?? []).length ? <Meta icon="ShieldCheck" label="Covers">{(t.requirement_refs ?? []).join(", ")}</Meta> : null}
+              {(t.depends_on ?? []).length ? <Meta icon="ArrowRight" label="After">{(t.depends_on ?? []).map((d: any) => d.ref).join(", ")}</Meta> : null}
+            </View>
             {editable ? (
               <Row wrap>
-                <Btn label={isCut ? "Put back" : "Cut"} onPress={() => void act.run("feature.cut_task", { id: f.id, ref: t.ref, cut: !isCut })} />
+                <Btn label="" icon={isCut ? "Undo2" : "Scissors"} kind="text" a11yLabel={isCut ? "Put back" : "Cut"} onPress={() => void act.run("feature.cut_task", { id: f.id, ref: t.ref, cut: !isCut })} />
                 <LoopPick projectId={f.project_id} value={t.loop} onChange={(loop) => void act.run("feature.edit_slices", { id: f.id, op: { kind: "set_loop", ref: t.ref, loop } })} />
                 {[...slices.map((x) => x.n), slices.length + 1]
                   .filter((n) => n !== (t.slice ?? 1))
@@ -831,24 +873,30 @@ function Tasks({ s, f }: { s: State; f: any }) {
             {sl ? (
               <View style={{ ...line, backgroundColor: c.surface2 }}>
                 <Row wrap>
-                  <T muted size={12}>Slice {sl.n}</T>
-                  <T bold size={13}>{sl.title}</T>
-                  <Badge label={SLICE_STATUS[sl.status] ?? sl.status} tone={sl.status === "shipped" ? "success" : sl.status === "planned" ? "muted" : "info"} />
-                  <T muted size={12}>{list.filter((i) => i.status === "Done").length} of {list.length} done</T>
+                  <View accessibilityLabel={`Slice ${sl.n}, ${SLICE_STATUS[sl.status] ?? sl.status}`}>
+                    <Icon name={sl.status === "shipped" ? "GitMerge" : "Layers"} size={14} color={sl.status === "shipped" ? c.statusSuccess : sl.status === "planned" ? c.foregroundMuted : c.accent} />
+                  </View>
+                  <T bold size={13} style={{ flexGrow: 1, flexShrink: 1 }}>{sl.title}</T>
+                  <T muted size={12}>{list.filter((i) => i.status === "Done").length}/{list.length}</T>
                 </Row>
               </View>
             ) : null}
             {list.map((i) => (
-              <Pressable key={i.key} onPress={() => go(SCREEN.issue, { key: i.key })} style={line}>
+              <Pressable key={i.key} accessibilityRole="link" onPress={() => go(SCREEN.issue, { key: i.key })} style={line}>
                 <Row wrap>
-                  <T mono muted size={12}>{i.key}</T>
-                  <T size={13}>{i.title}</T>
-                  <Badge label={i.status.replace("_", " ")} tone={STATUS_TONE[i.status]} />
+                  <StatusMark status={i.status} />
+                  <T mono muted size={12} style={{ width: 52 }}>{i.key}</T>
+                  <T size={13} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 160 }}>{i.title}</T>
                   {i.flag ? <Badge label={i.flag} tone="warning" /> : null}
-                  {i.status === "In_Review" ? <T size={12} style={{ color: c.accent }}>Review it</T> : null}
                   <SupervisionBadges issue={i} attempt={s.attempts.find((a: any) => a.issue_key === i.key)} />
+                  {i.status === "In_Review" ? <Icon name="Eye" size={16} color={c.accent} /> : null}
                 </Row>
-                {i.reason ? <T muted size={12}>{i.reason}</T> : null}
+                {i.reason ? (
+                  <View style={{ flexDirection: "row", gap: 6, paddingLeft: 24 }}>
+                    <Icon name="TriangleAlert" size={12} color={i.status === "Failed" ? c.statusDanger : c.foregroundMuted} />
+                    <T muted size={12} style={{ flex: 1 }}>{i.reason}</T>
+                  </View>
+                ) : null}
               </Pressable>
             ))}
           </View>
@@ -864,6 +912,7 @@ function Tasks({ s, f }: { s: State; f: any }) {
  */
 function MergeOrder({ s, f }: { s: State; f: any }) {
   const act = useAct();
+  const c = useColors();
   const slices = (s.slices ?? []).filter((x: any) => x.feature_id === f.id);
   if (slices.length < 2) return null;
   const front = slices.find((x: any) => x.status !== "shipped" && x.status !== "cancelled");
@@ -884,13 +933,13 @@ function MergeOrder({ s, f }: { s: State; f: any }) {
         return (
           <Card key={sl.id}>
             <Row wrap>
-              <T bold>{sl.n}.</T>
-              <T bold>{sl.title}</T>
+              <Icon name={sl.status === "shipped" ? "GitMerge" : "Layers"} size={15} color={sl.status === "shipped" ? c.statusSuccess : c.foregroundMuted} />
+              <T bold>{sl.n}. {sl.title}</T>
               <Badge label={SLICE_STATUS[sl.status] ?? sl.status} tone={sl.status === "shipped" ? "success" : sl.status === "planned" ? "muted" : "info"} />
               {isFront ? <Badge label="front" tone="info" /> : null}
               {hold && hold.value !== "INTEGRATION_MOVED" ? <Badge label={hold.value === "MERGE_CONFLICT" ? "held: conflicts with the slice before" : `held: ${hold.value}`} tone="warning" /> : null}
               {v ? <Badge label={v.status === "running" ? "Verify running" : v.status === "passed" ? "verified" : `Verify: ${v.failure}`} tone={v.status === "passed" ? "success" : v.status === "failed" ? "warning" : "info"} /> : null}
-              {ship?.pr ? <Btn label={`PR #${ship.pr.number}`} onPress={() => void openExternalUrl(ship.pr.url)} /> : ship ? <Badge label={`local merge prepared at ${short(ship.sha)}`} tone="muted" /> : null}
+              {ship?.pr ? <Btn label={`#${ship.pr.number}`} icon="GitPullRequest" a11yLabel={`PR #${ship.pr.number}`} onPress={() => void openExternalUrl(ship.pr.url)} /> : ship ? <Badge label={`local merge prepared at ${short(ship.sha)}`} tone="muted" /> : null}
             </Row>
             <T muted size={12}>
               {list.filter((i) => i.status === "Done").length} of {list.length} tasks done
@@ -902,8 +951,8 @@ function MergeOrder({ s, f }: { s: State; f: any }) {
             {active && !isFront && !f.spec_change_open ? (
               <Row wrap>
                 {sl.status === "verify" && v?.status === "failed" ? <ConfirmBtn label="Ship with the gaps" kind="secondary" question={`Move slice ${sl.n} on to Ship although Verify failed? The gaps are recorded with it.`} confirmLabel="Yes, ship with the gaps" disabled={act.pending} onConfirm={() => act.run("feature.ship_with_gaps", args)} /> : null}
-                {(sl.status === "verify" || (sl.status === "ship" && !ship?.pr)) && v?.status !== "running" ? <Btn label="Run Verify again" onPress={() => void act.run("feature.verify", { ...args, force: true })} /> : null}
-                {sl.status === "ship" && !ship ? <Btn label="Prepare its ship" kind="primary" disabled={act.pending} onPress={() => void act.run("feature.prepare_ship", args)} /> : null}
+                {(sl.status === "verify" || (sl.status === "ship" && !ship?.pr)) && v?.status !== "running" ? <Btn label="" icon="RotateCcw" a11yLabel="Run Verify again" onPress={() => void act.run("feature.verify", { ...args, force: true })} /> : null}
+                {sl.status === "ship" && !ship ? <Btn label="Prepare its ship" icon="Rocket" kind="primary" disabled={act.pending} onPress={() => void act.run("feature.prepare_ship", args)} /> : null}
                 {sl.status === "ship" && ship ? <T muted size={12}>Ships once slice {front?.n} has merged.</T> : null}
               </Row>
             ) : null}
@@ -937,15 +986,16 @@ function VerifyCard({ s, f }: { s: State; f: any }) {
   const failed = v?.status === "failed";
   const title = !v ? "Verify hasn't run yet" : v.status === "running" ? "Verify is running" : failed ? (gaps ? `Verify found ${plural(gaps, "gap")}` : "Verify failed") : "Verify passed";
   const label = (text: string) => <Text style={{ color: c.foregroundMuted, fontSize: 11, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase", paddingHorizontal: 16, paddingVertical: 8, borderTopWidth: 1, borderColor: c.border }}>{text}</Text>;
-  const mark = (ok: boolean) => <Text style={{ color: ok ? c.statusSuccess : c.statusDanger, fontSize: 13, width: 14 }}>{ok ? "✓" : "✕"}</Text>;
+  const mark = (ok: boolean) => <View accessibilityLabel={ok ? "passed" : "not met"} style={{ paddingTop: 2 }}><StatusMark status={ok ? "Done" : "Failed"} /></View>;
   const line = (bad: boolean) => ({ flexDirection: "row" as const, gap: 10, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderColor: c.border, backgroundColor: bad ? c.surface2 : "transparent" });
   const canAct = !f.spec_change_open;
   return (
     <View style={{ gap: 12 }}>
       <View style={{ borderWidth: 1, borderRadius: 12, borderColor: failed ? c.statusDanger : c.border, backgroundColor: c.surface1, overflow: "hidden" }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, padding: 14, paddingHorizontal: 16 }}>
+          <KindTile icon="ShieldCheck" color={failed ? c.statusDanger : v?.status === "passed" ? c.statusSuccess : c.foregroundMuted} />
           <T bold size={16} style={{ flexGrow: 1 }}>{title}</T>
-          {v?.head_sha ? <T mono muted size={12}>on {short(v.head_sha)}</T> : null}
+          {v?.head_sha ? <Meta icon="GitCommitHorizontal" label="On">{short(v.head_sha)}</Meta> : null}
           {v ? <Badge label={v.status} tone={v.status === "passed" ? "success" : v.status === "running" ? "info" : "danger"} /> : null}
           {v?.failure ? <Badge label={v.failure} tone="danger" /> : null}
         </View>
@@ -969,10 +1019,10 @@ function VerifyCard({ s, f }: { s: State; f: any }) {
         ))}
         {canAct && v && v.status !== "running" && (f.stage === "verify" || (f.stage === "ship" && !ship?.pr)) ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 14, paddingHorizontal: 16, borderTopWidth: 1, borderColor: c.border }}>
-            {f.stage === "verify" && failed ? <Btn label={gaps === 1 ? "Turn the gap into a task" : "Turn a gap into a task"} kind="primary" onPress={() => setForm({ title: "", description: "", refs: reqs.filter((r) => !r.passed).map((r) => r.requirement_ref).join(", ") })} /> : null}
-            <Btn label="Run Verify again" onPress={() => void act.run("feature.verify", { id: f.id, ...slice, force: true })} />
+            {f.stage === "verify" && failed ? <Btn label={gaps === 1 ? "Task for the gap" : "Task for a gap"} icon="Plus" a11yLabel={gaps === 1 ? "Turn the gap into a task" : "Turn a gap into a task"} kind="primary" onPress={() => setForm({ title: "", description: "", refs: reqs.filter((r) => !r.passed).map((r) => r.requirement_ref).join(", ") })} /> : null}
+            <Btn label="" icon="RotateCcw" a11yLabel="Run Verify again" onPress={() => void act.run("feature.verify", { id: f.id, ...slice, force: true })} />
             <View style={{ flexGrow: 1 }} />
-            {f.stage === "verify" && failed ? <ConfirmBtn label={gaps === 1 ? "Ship with the gap" : "Ship with the gaps"} kind="secondary" question={`Move ${f.title} on to Ship although Verify failed? The gaps are recorded with it.`} confirmLabel="Yes, ship with the gaps" disabled={act.pending} onConfirm={() => act.run("feature.ship_with_gaps", { id: f.id, ...slice })} /> : null}
+            {f.stage === "verify" && failed ? <ConfirmBtn label={gaps === 1 ? "Ship with the gap" : "Ship with the gaps"} icon="Rocket" kind="secondary" question={`Move ${f.title} on to Ship although Verify failed? The gaps are recorded with it.`} confirmLabel="Yes, ship with the gaps" disabled={act.pending} onConfirm={() => act.run("feature.ship_with_gaps", { id: f.id, ...slice })} /> : null}
           </View>
         ) : null}
       </View>
@@ -1024,7 +1074,10 @@ function ShipCard({ s, f }: { s: State; f: any }) {
     return (
       <Card style={{ padding: 16, gap: 8 }}>
         {heading("Ship")}
-        <T bold size={16}>This feature is done</T>
+        <Row>
+          <StatusMark status="Done" />
+          <T bold size={16}>This feature is done</T>
+        </Row>
         <T muted size={13}>{prEvent?.kind === "pr_merged" ? "Shipped: the PR was merged on GitHub." : `Shipped into ${base}.`} Editing the spec reopens it on a new branch.</T>
       </Card>
     );
@@ -1036,24 +1089,28 @@ function ShipCard({ s, f }: { s: State; f: any }) {
           <>
             <T bold size={16}>Ready to merge into {base}</T>
             <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface0 }}>
+              <Icon name="GitBranch" size={13} color={c.foregroundMuted} />
               <T mono size={12}>{f.branch}</T>
               <T mono muted size={12}>@ {short(ship.sha)}</T>
               <T muted size={12}>→</T>
               <T mono size={12}>{base}</T>
             </View>
             <T muted size={13}>Foundry merges in its own workspace. Nothing is pushed; push {base} yourself when you're ready.</T>
-            {checkedOut ? null : <Btn label={`Ship ${short(ship.sha)}`} kind="primary" disabled={act.pending} onPress={() => void accept(false)} />}
+            {checkedOut ? null : <Btn label={`Ship ${short(ship.sha)}`} icon="Rocket" kind="primary" disabled={act.pending} onPress={() => void accept(false)} />}
           </>
         ) : ship?.pr ? (
           <>
             <T bold size={16}>Pull request #{ship.pr.number} is open</T>
             <T muted size={13}>From {f.branch} at {short(ship.sha)}. Merge it on GitHub; Foundry checks every 5 minutes and moves the feature to Done when it merges. New commits on the branch send it back to Verify.</T>
-            <Btn label={`Open PR #${ship.pr.number}`} kind="primary" onPress={() => void openExternalUrl(ship.pr.url)} />
-            <Btn label="Check the PR now" disabled={act.pending} onPress={() => void act.run("feature.refresh_pr", { id: f.id })} />
+            <Btn label={`Open PR #${ship.pr.number}`} icon="GitPullRequest" kind="primary" onPress={() => void openExternalUrl(ship.pr.url)} />
+            <Btn label="Check the PR now" icon="RefreshCw" disabled={act.pending} onPress={() => void act.run("feature.refresh_pr", { id: f.id })} />
           </>
         ) : (
           <>
-            <T size={13}>{pr ? `As a GitHub pull request into ${base}` : `By a local merge into ${base}`}</T>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Icon name={pr ? "GitPullRequest" : "GitMerge"} size={16} color={c.foregroundMuted} />
+              <T size={13}>{pr ? `As a GitHub pull request into ${base}` : `By a local merge into ${base}`}</T>
+            </View>
             {f.stage === "ship" && prEvent?.kind === "pr_closed" ? <T size={13} style={{ color: c.statusWarning }}>⚠ The PR was closed without merging. Prepare the ship again to open a new one.</T> : null}
             <T muted size={13}>
               {f.stage === "ship"
@@ -1064,7 +1121,7 @@ function ShipCard({ s, f }: { s: State; f: any }) {
                   ? "When Verify passes, Prepare the ship opens the PR. You merge it on GitHub; Foundry notices within 5 minutes."
                   : "When Verify passes, Prepare the ship readies a merge into the base branch. Nothing is pushed."}
             </T>
-            <Btn label="Prepare the ship" kind="primary" disabled={f.stage !== "ship" || !!f.spec_change_open || act.pending} onPress={() => void act.run("feature.prepare_ship", { id: f.id, ...slice })} />
+            <Btn label="Prepare the ship" icon="Rocket" kind="primary" disabled={f.stage !== "ship" || !!f.spec_change_open || act.pending} onPress={() => void act.run("feature.prepare_ship", { id: f.id, ...slice })} />
           </>
         )}
       </Card>

@@ -153,8 +153,9 @@ export function checkSetup(facts: HostFacts): Finding[] {
       out.push({
         level: "warn",
         code: "PROVIDER_NOT_FOUNDRY",
-        message: `Profile "${used.id}" runs on "${providerId}", which Foundry can't wrap (Paseo lets a provider extend only its built-in harnesses), so its agents get Paseo's own tools such as create_agent and respond_to_permission.`,
-        fix: `Pick a built-in harness (claude, codex, opencode, ...) for "${used.id}", or turn Paseo's tools off for every "${providerId}" agent with providers.${providerId}.paseoTools.disabledTools in Paseo's config.`,
+        // Paseo lets a provider extend only its built-in harnesses, so Foundry can't hide Paseo's tools here.
+        message: `"${used.id}" runs on "${providerId}", so its agents can use Paseo's own tools (create_agent, respond_to_permission).`,
+        fix: `Switch "${used.id}" to claude, codex or opencode in Paseo's settings, or set providers.${providerId}.paseoTools.disabledTools in Paseo's config.`,
       });
     }
   }

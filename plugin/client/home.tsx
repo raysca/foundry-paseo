@@ -6,7 +6,7 @@ import { Icon, Loading, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
-import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, LoopPick, Page, Pick, plural, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, tint, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
+import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, LoopPick, Page, Pick, plural, Progress, Row, SCREEN, Section, STATUS_TONE, StatusMark, KindTile, SupervisionBadges, T, tint, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
 import { actionRpc } from "../shared/rpc";
 import { PROFILE_ROLES } from "../shared/roles";
 import { PmTarget, Screen } from "./pm";
@@ -170,15 +170,6 @@ function Cnt({ n, tone }: { n: number; tone?: "warning" }) {
   const c = useColors();
   const color = tone === "warning" ? c.statusWarning : c.foregroundMuted;
   return <Text style={{ fontSize: 11, lineHeight: 16, paddingHorizontal: 6, borderRadius: 99, overflow: "hidden", backgroundColor: tone ? tint(color, "26") : c.surface2, color }}>{n}</Text>;
-}
-
-/** A rounded square with an icon in a tinted colour: what kind of thing a row is. */
-function KindTile({ icon, color, size = 28 }: { icon: string; color: string; size?: number }) {
-  return (
-    <View style={{ width: size, height: size, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: tint(color, "26") }}>
-      <Icon name={icon} size={16} color={color} />
-    </View>
-  );
 }
 
 function Check({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
@@ -390,29 +381,51 @@ function FeatureRow({ r, phone }: { r: any; phone?: boolean }) {
   );
 }
 
-/** What the setup check found to fix, other than missing profiles (the welcome guide sets those up). */
+/** What the setup check found to fix, other than missing profiles (the welcome guide sets those up):
+ * one line each, its fix folded behind "How to fix". */
 function SetupFindings({ setup }: { setup: any }) {
   const bad = (setup?.findings ?? []).filter((f: any) => (f.level === "error" || f.level === "warn") && f.code !== "PROFILE_MISSING");
+  return <>{bad.map((f: any) => <FindingRow key={f.code + f.message} f={f} />)}</>;
+}
+
+function FindingRow({ f }: { f: any }) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
   return (
-    <>
-      {bad.map((f: any) => (
-        <Text key={f.code} style={{ fontSize: 13 }}>
-          {f.message}
-          {f.fix ? ` ${f.fix}` : ""}
-        </Text>
-      ))}
-    </>
+    <View style={{ gap: 4 }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+        <View style={{ paddingTop: 2 }}>
+          <Icon name={f.level === "error" ? "CircleX" : "TriangleAlert"} size={14} color={f.level === "error" ? c.statusDanger : c.statusWarning} />
+        </View>
+        <Text style={{ flex: 1, fontSize: 13, color: c.foreground }}>{f.message}</Text>
+        {f.fix ? (
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Text style={{ color: c.accent, fontSize: 12 }}>How to fix</Text>
+            <Icon name={open ? "ChevronUp" : "ChevronDown"} size={12} color={c.accent} />
+          </Pressable>
+        ) : null}
+      </View>
+      {open && f.fix ? <Text selectable style={{ marginLeft: 22, fontSize: 12, color: c.foregroundMuted }}>{f.fix}</Text> : null}
+    </View>
   );
 }
 
-/** The one setup card, on every screen that needs it (BUGS UX11). Missing profiles open the agents step. */
+/** The one setup card, on every screen that needs it (BUGS UX11). Missing profiles open the agents step.
+ * Red when something stops work; amber when it only warns. */
 function Setup({ setup }: { setup: any }) {
   const bad = (setup?.findings ?? []).filter((f: any) => f.level === "error" || f.level === "warn");
   if (!bad.length) return null;
   const missing = bad.some((f: any) => f.code === "PROFILE_MISSING");
+  const error = bad.some((f: any) => f.level === "error");
   return (
     // Foundry's home shows the welcome guide's agents step while a profile is missing (BUGS UX3).
-    <Banner tone="danger" icon={missing ? "UserRoundX" : "TriangleAlert"} title={missing ? "Agents aren't set up" : "Setup needs attention"} detail={missing ? "no agent can start" : "Settings → Foundry checks again"} action={missing ? <Btn label="Set up" a11yLabel="Set up Foundry's agents" onPress={() => go(SCREEN.home)} /> : undefined}>
+    <Banner
+      tone={error ? "danger" : "warning"}
+      icon={missing ? "UserRoundX" : "TriangleAlert"}
+      title={missing ? "Agents aren't set up" : error ? "Setup needs attention" : bad.length === 1 ? "A setup warning" : `${bad.length} setup warnings`}
+      detail={missing ? "no agent can start" : "Settings → Foundry checks again"}
+      action={missing ? <Btn label="Set up" a11yLabel="Set up Foundry's agents" onPress={() => go(SCREEN.home)} /> : undefined}
+    >
       <SetupFindings setup={setup} />
     </Banner>
   );
@@ -1317,25 +1330,6 @@ function QuickTasks({ s, project, onNew }: { s: any; project: any; onNew: () => 
           {action(i)}
         </Pressable>
       ))}
-    </View>
-  );
-}
-
-/** A task's status as a small mark: a dashed ring not started, a half-filled ring under way, a check done. */
-function StatusMark({ status }: { status: string }) {
-  const c = useColors();
-  const label = status.replace("_", " ");
-  if (status === "Done")
-    return (
-      <View accessibilityLabel={label} style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: c.statusSuccess, alignItems: "center", justifyContent: "center" }}>
-        <Icon name="Check" size={10} color={c.surface0} />
-      </View>
-    );
-  if (status === "Backlog") return <View accessibilityLabel={label} style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: c.foregroundMuted, borderStyle: "dashed" }} />;
-  const color = { success: c.statusSuccess, warning: c.statusWarning, danger: c.statusDanger, info: c.accent, muted: c.foregroundMuted }[STATUS_TONE[status] ?? "muted"];
-  return (
-    <View accessibilityLabel={label} style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: color, overflow: "hidden" }}>
-      <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: "50%", backgroundColor: color }} />
     </View>
   );
 }
