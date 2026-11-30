@@ -26,14 +26,14 @@ also posts failed and flagged tasks to an **Updates** thread, where the PM propo
 The chat fills the screen: the messages scroll, and the composer stays at the bottom.
 
 1. Breadcrumb `Foundry › Project › Project manager`.
-2. On a desktop the heading **Project manager** with, when cards wait, a warning badge "2 cards wait for
-   you" at its right. On a phone and in the popup there is no heading (the popup's own bar says
+2. On a desktop the heading **Project manager** with, when cards wait, a warning badge with a clock, "2 cards wait for
+   you", at its right. On a phone and in the popup there is no heading (the popup's own bar says
    "Project manager" over the project's name), only the badge.
-3. **Threads:** on a desktop a 200 px column on the left ("THREADS", one row per thread: Main, Updates,
-   then any you started in mono; the open one highlighted; an accent count of cards waiting in it),
-   then **+ New thread**. On a phone and in the popup the threads are a scrolling row of round pills
-   (the open one filled) with a round **+** ("New thread") at its end. Either opens a "new thread"
-   field with **Start thread** and **Cancel**, and an inline error for a bad name ("Use lower case
+3. **Threads:** on a desktop a 200 px column on the left ("THREADS", one row per thread, each with its icon: Main
+   (message), Updates (bell), then any you started in mono (hash); the open one highlighted; an accent count of cards waiting in it),
+   then **New thread** (plus icon). On a phone and in the popup the threads are a scrolling row of round pills
+   (the open one filled) with a round plus button ("New thread") at its end. Either opens a "new thread"
+   field with **Start thread** and **Cancel**, and an inline error with a warning icon for a bad name ("Use lower case
    letters, digits and dashes…", or "updates" is reserved).
 4. The open thread, to the right of a dividing line (below on a phone):
    - In Updates, above a line: "Foundry posts failed and flagged tasks here, and the project manager
@@ -47,38 +47,40 @@ The chat fills the screen: the messages scroll, and the composer stays at the bo
      your projects (`SHT-3`) show as mono chips. A proposal shows as its **action card** alone (its
      reason is on the card). Foundry's "Card 3 applied." and "Card 3 declined; nothing changed." are not
      shown, since the card says it; a failure or a partial start ("could not start SHT-4") is.
-   - **Updates posts:** one per task. A badge (**Done** success, **Failed** danger, **Flagged**
+   - **Updates posts:** one per task. A badge with its icon (**Done** success, **Failed** danger, **Flagged**
      warning), the task key as a chip that opens the task, its title, and one line on what happened
      ("Check unittest failed after 1 fix round.", or the reviewer's reason). A failed post has a red
      border and a red tint. The full report under it goes to the project manager, not to you.
-   - **Busy line:** "The project manager is replying… since 14:05", or a warning card "The project
-     manager is waiting for a permission" ("Open its agent in Paseo to allow or deny it").
-   - **Retry** (primary) when the PM didn't answer the last message.
-   - **Composer** (not in Updates): an "About <feature>, SHT-3" chip with × to drop the context when
+   - **Busy line:** a spinner icon and "The project manager is replying… since 14:05", or a warning
+     card with a lock, "The project manager is waiting for a permission" ("Open its agent in Paseo to allow or deny it").
+   - **Retry** (primary, refresh icon) when the PM didn't answer the last message; Foundry's note that it
+     didn't answer has a red warning icon.
+   - **Composer** (not in Updates): an "About <feature>, SHT-3" chip with an × icon to drop the context when
      opened with one, then a borderless multiline field and the send button. Desktop: a card, the field
-     "Ask about progress, or ask it to reprioritise, retry or cancel a task" with **Send** (primary)
+     "Ask about progress, or ask it to reprioritise, retry or cancel a task" with **Send** (primary, send icon)
      beside it. Phone and popup: a bar along the bottom, the field "Ask about progress or a task" and a
-     square ↑ button ("Send").
+     square send-icon button ("Send").
 
 It opens at the newest message and follows new messages.
 
 ## Action card
 
-- While proposed: "Proposed change" (or "Proposed changes") with a warning badge "waiting for you"
+- While proposed: "Proposed change" (or "Proposed changes") with a warning badge (clock) "waiting for you"
   ("waiting" on a phone).
-- One row per action, numbered when there are several: "Set SHT-3 to priority 1", "Retry SHT-4",
+- One row per action, numbered when there are several, with a tinted kind tile (priority: up arrow,
+  retry: refresh, cancel: ×, start a feature: sparkles, milestone: flag, move: arrows): "Set SHT-3 to priority 1", "Retry SHT-4",
   "Cancel SHT-5" (the key a chip that opens the task), with its reason under it. Planning proposals
   (M3.6) read "Start a feature: CSV export (in Beta)", "New milestone Beta, due 2027-01-15", "Change
   Beta: target date 2027-01-10", "Move csv-export to Launch" or "Take csv-export out of its milestone";
   a feature draft shows its idea, and a milestone its goal, as markdown under a thin rule. They always
   wait for your yes, even with no warnings.
-- The card's reason, then warnings as "⚠" rows in the warning colour (e.g. what else is affected).
-- A footer on a darker band: **No** and the yes button, right-aligned on a desktop, side by side 1 : 1.6
+- The card's reason, then warnings as warning-triangle rows in the warning colour (e.g. what else is affected).
+- A footer on a darker band: **No** (× icon) and the yes button (check, or refresh for a retry), right-aligned on a desktop, side by side 1 : 1.6
   on a phone. The yes reads "Yes, retry", "Yes, cancel it", "Yes, apply", "Yes, start it", "Yes, create it", "Yes,
   change it" or "Yes, move it" for one action, "Yes, apply
   both" for two, "Yes, apply all N" for more. In Updates, a card about one task also offers **Open
-  SHT-4**.
-- Once decided it shrinks to one dimmed line: the change (or "N changes") and a badge "applied · by
+  SHT-4** (external-link icon).
+- Once decided it shrinks to one dimmed line: the kind tile and change (or "N changes") and a badge (check, ×, or warning) "applied · by
   you", "applied · by the project manager", "declined · by you" or "couldn't be applied". A card
   that created a feature also offers **Open <slug>**.
 
@@ -87,8 +89,8 @@ It opens at the newest message and follows new messages.
 | State | Shows |
 |-------|-------|
 | Loading / blocked | See [README](README.md#states-every-screen-shares) |
-| No project | "Add a project first." |
-| Empty thread | "No messages in this thread yet." |
+| No project | Folder icon, "Add a project first." |
+| Empty thread | Message icon, "No messages in this thread yet." |
 | PM replying | Busy line |
 | PM waiting on permission | Warning card |
 | PM didn't answer | Last message is a Foundry note; **Retry** |
