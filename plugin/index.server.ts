@@ -86,6 +86,7 @@ export default function contribute(server: PluginServerContext) {
       maxRetries: settings.retries,
       retryBackoffMs: settings.retryBackoffSeconds * 1000,
     }),
+    digest: () => ({ digestTime: settings.digestTime, stallHours: settings.stallHours }),
   });
   let started = false;
   const attach = (p: PaseoApi, via: string) => {
@@ -156,6 +157,8 @@ export default function contribute(server: PluginServerContext) {
         cards: store.all("SELECT * FROM cards ORDER BY id DESC LIMIT 100"),
         // Each project's milestones with the forecast and its basis (M3.6).
         roadmaps: store.projects().map((p) => foundry.milestones.roadmap(p.id)),
+        // Waiting on you across projects, most unblocking first (M3.6).
+        waiting: foundry.waiting(),
         pm_threads: (() => {
           const waiting = foundry.pm.waitingThreads();
           return store
@@ -480,6 +483,8 @@ export default function contribute(server: PluginServerContext) {
           return foundry.milestones.reorder(pid(), ((args.order ?? []) as unknown[]).map(Number));
         case "feature.set_milestone":
           return foundry.milestones.assign(Number(args.id), args.milestone == null || args.milestone === "" ? null : Number(args.milestone));
+        case "digest.send":
+          return foundry.digest.send();
         case "card.accept":
           return foundry.pm.accept(Number(args.id));
         case "card.reject":

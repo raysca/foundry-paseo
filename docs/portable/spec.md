@@ -258,6 +258,12 @@ This two-phase pattern MUST work on every host: it is what lets an agent wait fo
   card's other actions commit. A card may name a milestone an earlier action of the same card creates.
   A new target date before the milestone's forecast is a warning with the forecast's basis. When the PM
   spots a risk to a date on its own it says so and changes nothing.
+- **Waiting on you** spans projects: each item (task review, question, sign-off, discovered work, a
+  feature's doc in review, Clarify questions, failed planning, Verify or Ship, a card) carries how many
+  unfinished tasks it unblocks (transitive dependents, or a feature's tasks left with estimates), and the
+  list is ordered by that, then oldest first. A **daily digest** at a set local time posts the list to each
+  project's Main thread as a note the PM isn't asked about, with one push; a **stall nudge** pushes an item
+  once after it has waited a set number of hours.
 - No tool exists for approving docs, accepting reviews, merging or shipping. The PM periodically triages
   new failures and discovered work into chat posts: one post per task in the Updates thread, carrying
   the task, a status (Failed, Flagged or Done) and a one-line summary for the developer, with the full

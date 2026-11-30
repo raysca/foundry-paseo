@@ -27,6 +27,7 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
   // A healthy check is one line; only what needs a look is listed.
   const findings = (check.data?.findings ?? []).filter((f) => f.level !== "ok");
   const [advanced, setAdvanced] = useState(false);
+  const [digest, setDigest] = useState<string | null>(null);
   return (
     <View>
       <SettingsSection title="Setup check" info="Plugin settings. Agents, providers and notifications stay in Paseo's own settings.">
@@ -96,6 +97,37 @@ export function FoundrySettingsScreen(_: PluginSurfaceProps) {
             actionLabel={st.saving ? "Saving" : "Save"}
             disabled={st.saving}
             onPress={() => void st.save({ ...st.values, ...draft } as never, st.revision).then((ok) => ok && setDraft({}))}
+          />
+        </SettingsSection>
+      ) : null}
+      {st.status === "ready" ? (
+        <SettingsSection title="Daily digest" info="What waits on you across projects, most unblocking first, as a note in each project manager chat and one push.">
+          <SettingsInput
+            label="Send it at"
+            hint="Local time, HH:MM (24-hour). Empty = no digest."
+            initialValue={String(st.values.digestTime ?? "")}
+            onChangeText={(t) => setDraft((d) => ({ ...d, digestTime: t.trim() }))}
+          />
+          <SettingsInput
+            label="Nudge when something has waited"
+            hint="Hours, once per item. 0 = never."
+            initialValue={String(st.values.stallHours ?? 24)}
+            onChangeText={(t) => setDraft((d) => ({ ...d, stallHours: Number(t) }))}
+          />
+          <SettingsAction
+            label={st.saveError ?? (digest ? digest : "Save applies from the next check, within a minute.")}
+            actionLabel={st.saving ? "Saving" : "Save"}
+            disabled={st.saving}
+            onPress={() => void st.save({ ...st.values, ...draft } as never, st.revision).then((ok) => ok && setDraft({}))}
+          />
+          <SettingsAction
+            label="Send today's digest now, whatever the time."
+            actionLabel="Send now"
+            onPress={() =>
+              void (action({ action: "digest.send", args: {} }) as Promise<any>)
+                .then((r) => setDigest(r?.error ? `${r.error.code}: ${r.error.message}` : r.waiting ? `Sent: ${plural(r.waiting, "thing")} waiting on you.` : "Sent: nothing waits on you."))
+                .catch((e) => setDigest(String(e?.message ?? e)))
+            }
           />
         </SettingsSection>
       ) : null}

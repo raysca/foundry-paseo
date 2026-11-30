@@ -13,6 +13,8 @@ export const CHANGES: Change[] = [
     notes: [
       "Milestones: group a project's features into milestones with a goal and a target date, on the project page. Pick one when you create a feature, or change it on the feature's page.",
       "Ask the project manager to start a feature, add a milestone, change a date or move a feature to another milestone: it drafts the change on a Yes/No card, and nothing changes until you say yes. Yes on a feature draft creates it and starts Clarify. When it sees a date at risk on its own, it says so and changes nothing.",
+      "Waiting on you across projects, on Foundry's home: everything that needs you, the item that unblocks the most work first. Each project's list uses the same order and says what each item unblocks.",
+      "Daily digest: at 08:30 local time (change it, or turn it off, in Settings → Foundry) the project manager chat gets the list of what waits on you, the last day's done tasks and each milestone's forecast, with one push. Something that has waited 24 hours gets one nudge.",
       "Roadmap forecast: each milestone shows the tasks left and when they're forecast to finish, from how many tasks reached Done in the last 14 days, with the arithmetic in words and how many days late it is when it's past its date. The project manager reads the same roadmap.",
     ],
   },

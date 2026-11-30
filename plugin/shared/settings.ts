@@ -25,6 +25,10 @@ export const foundrySettings = defineSettings({
     retries: z.number().int().min(0).max(5).default(2),
     /** The first retry's delay; each later retry waits twice as long. */
     retryBackoffSeconds: z.number().int().min(5).max(3600).default(60),
+    /** The daily digest of what waits on you, at this local time (HH:MM, 24-hour); empty turns it off. */
+    digestTime: z.string().regex(/^(|([01]?\d|2[0-3]):[0-5]\d)$/).default("08:30"),
+    /** Push a nudge once something has waited on you this many hours. 0 turns nudges off. */
+    stallHours: z.number().int().min(0).max(720).default(24),
   }),
 });
 export type FoundrySettings = z.infer<(typeof foundrySettings)["schema"]>;

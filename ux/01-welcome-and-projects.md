@@ -61,10 +61,16 @@ Layout:
 1. Breadcrumb "Foundry" and heading **Projects**.
 2. **What's new** card after an update (release notes as bullets, gates with **Got it**, **Dismiss**).
 3. **Setup needs attention** card if the setup check finds problems (see [02](02-project-home.md#setup-needs-attention)).
-4. **Using Foundry**: cards for projects Foundry already works in.
-5. The other Paseo git projects: folded under **▸ Other Paseo projects (n)** once any project uses
+4. **Waiting on you (n)** across projects (M3.6), hidden when nothing waits: "Most unblocking first:
+   answering the top one lets the most work move.", then one card of rows, each tappable (opens the task,
+   the feature, or the project manager thread with the card): project key (mono, when more than one
+   project has items), task key (mono), title (bold), a kind badge (review, question, sign-off,
+   discovered, doc, clarify, planning failed in danger, verify / ship, card), a muted line with what it
+   needs and "waiting 3 h", and at the right a warning badge "unblocks 3 tasks" when it unblocks any.
+5. **Using Foundry**: cards for projects Foundry already works in.
+6. The other Paseo git projects: folded under **▸ Other Paseo projects (n)** once any project uses
    Foundry, or shown open as **Not used yet** before that.
-6. **Other Foundry projects**: Foundry projects whose repo is no longer a Paseo project, so they stay
+7. **Other Foundry projects**: Foundry projects whose repo is no longer a Paseo project, so they stay
    reachable. Each card shows the name, key badge and "Not a Paseo project any more".
 
 Cards are at least 300 px wide and wrap into a grid (one column on a phone).
