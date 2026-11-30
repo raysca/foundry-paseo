@@ -280,11 +280,13 @@ export function Badge({ label, tone = "muted" }: { label: string; tone?: Tone })
   );
 }
 
-export function Btn({ label, onPress, kind = "secondary", disabled, a11yLabel }: { label: string; onPress: () => void; kind?: "primary" | "secondary" | "danger" | "dangerText"; disabled?: boolean; a11yLabel?: string }) {
+type BtnKind = "primary" | "secondary" | "danger" | "dangerText" | "text";
+export function Btn({ label, onPress, kind = "secondary", disabled, a11yLabel }: { label: string; onPress: () => void; kind?: BtnKind; disabled?: boolean; a11yLabel?: string }) {
   const c = useColors();
   // dangerText: a plain button in the danger colour, for a destructive step that asks before it acts.
-  const bg = kind === "primary" ? c.accent : kind === "danger" ? c.statusDanger : c.surface2;
-  const fg = kind === "secondary" ? c.foreground : kind === "dangerText" ? c.statusDanger : c.accentForeground;
+  // text: a quiet plain button beside a stronger one (Drop next to Start it).
+  const bg = kind === "primary" ? c.accent : kind === "danger" ? c.statusDanger : kind === "text" ? "transparent" : c.surface2;
+  const fg = kind === "secondary" ? c.foreground : kind === "dangerText" ? c.statusDanger : kind === "text" ? c.foregroundMuted : c.accentForeground;
   return (
     <Pressable
       accessibilityRole="button"
@@ -304,7 +306,7 @@ export function Btn({ label, onPress, kind = "secondary", disabled, a11yLabel }:
  * A button for something you can't take back: the first tap asks, in place, with what it does; only
  * the second does it (BUGS UI6).
  */
-export function ConfirmBtn({ label, question, confirmLabel, kind = "danger", disabled, onConfirm, a11yLabel }: { label: string; question: string; confirmLabel: string; kind?: "primary" | "secondary" | "danger"; disabled?: boolean; onConfirm: () => void | Promise<unknown>; a11yLabel?: string }) {
+export function ConfirmBtn({ label, question, confirmLabel, kind = "danger", disabled, onConfirm, a11yLabel }: { label: string; question: string; confirmLabel: string; kind?: BtnKind; disabled?: boolean; onConfirm: () => void | Promise<unknown>; a11yLabel?: string }) {
   const [asking, setAsking] = useState(false);
   if (!asking) return <Btn label={label} kind={kind} disabled={disabled} a11yLabel={a11yLabel} onPress={() => setAsking(true)} />;
   return (
@@ -375,12 +377,12 @@ export function Choice<V extends string>({ value, options, onChange }: { value: 
  * One pick from a longer list, as a field that opens its options in place. Use it where Choice's toggles
  * would wrap into several lines (a harness's models). `label` names it for screen readers.
  */
-export function Pick<V extends string>({ label, value, options, onChange, placeholder = "Choose" }: { label: string; value: V | undefined; options: { value: V; label: string }[]; onChange: (v: V) => void; placeholder?: string }) {
+export function Pick<V extends string>({ label, value, options, onChange, placeholder = "Choose", width }: { label: string; value: V | undefined; options: { value: V; label: string }[]; onChange: (v: V) => void; placeholder?: string; width?: number }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === value);
   return (
-    <View style={{ gap: 4, flexGrow: 1, flexBasis: 160, minWidth: 0 }}>
+    <View style={{ gap: 4, minWidth: 0, ...(width ? { width } : { flexGrow: 1, flexBasis: 160 }) }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${current?.label ?? placeholder}`}
