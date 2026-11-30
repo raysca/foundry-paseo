@@ -377,12 +377,12 @@ export function Choice<V extends string>({ value, options, onChange }: { value: 
  * One pick from a longer list, as a field that opens its options in place. Use it where Choice's toggles
  * would wrap into several lines (a harness's models). `label` names it for screen readers.
  */
-export function Pick<V extends string>({ label, value, options, onChange, placeholder = "Choose" }: { label: string; value: V | undefined; options: { value: V; label: string }[]; onChange: (v: V) => void; placeholder?: string }) {
+export function Pick<V extends string>({ label, value, options, onChange, placeholder = "Choose", width }: { label: string; value: V | undefined; options: { value: V; label: string }[]; onChange: (v: V) => void; placeholder?: string; width?: number }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === value);
   return (
-    <View style={{ gap: 4, flexGrow: 1, flexBasis: 160, minWidth: 0 }}>
+    <View style={{ gap: 4, minWidth: 0, ...(width ? { width } : { flexGrow: 1, flexBasis: 160 }) }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${current?.label ?? placeholder}`}

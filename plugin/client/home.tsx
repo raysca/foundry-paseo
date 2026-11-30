@@ -158,9 +158,7 @@ function Home({ projectKey }: { projectKey?: string }) {
                     ))}
                   </View>
                   <Check label="Spec changed only" on={specOnly} onPress={() => setSpecOnly(!specOnly)} />
-                  <View style={{ width: 160, flexDirection: "row" }}>
-                    <Pick label="Status" value={status} onChange={setStatus} options={STATUSES} />
-                  </View>
+                  <Pick label="Status" value={status} onChange={setStatus} options={STATUSES} width={130} />
                 </View>
                 <View style={{ marginTop: 6 }}>
                   {list.length ? list.map((r) => <FeatureRow key={r.id} r={r} />) : <View style={{ padding: 16, borderTopWidth: 1, borderColor: c.border }}><T muted size={13}>{tab === "completed" ? "Nothing shipped yet." : "None."}</T></View>}
