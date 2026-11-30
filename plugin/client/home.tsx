@@ -625,7 +625,7 @@ function Projects({ hostId }: { hostId: string }) {
   const match = useRootMatch(groups.map((g) => g.key), q.data);
   const [created, setCreated] = useState<Created[] | null>(null);
   const phone = useWindowDimensions().width < 600;
-  if (!q.data) return q.error ? <Page><T>Foundry isn't reachable: {String(q.error)}</T></Page> : <Loading />;
+  if (!q.data) return q.error ? <Page><Blocked><T>Foundry isn't reachable: {String(q.error)}</T></Blocked></Page> : <Loading />;
   const s = q.data;
   if (s.deleted) return <DataDeleted home={s.deleted} />;
   if (s.safe_mode) return <SafeMode info={s.safe_mode} />;
@@ -711,7 +711,7 @@ function Welcome({ s, onCreated, phone }: { s: State; onCreated: (c: Created[]) 
 
 type Harness = { id: string; label: string; status: string; models: { id: string; label: string; isDefault?: boolean }[] };
 /** What the confirmation lists: a role and, when it was just created, what it runs on. */
-type Created = { name: string; id: string; runs?: string };
+type Created = { name: string; id: string; role: string; runs?: string };
 
 /** The agent profiles card: header, then the body the state calls for. */
 function ProfilesCard({ phone, badge = true, children, action }: { phone: boolean; badge?: boolean; children: React.ReactNode; action?: React.ReactNode }) {
@@ -781,7 +781,7 @@ function AgentProfiles({ setup, onCreated, phone }: { setup: any; onCreated: (c:
     return (
       <ProfilesCard phone={phone}>
         <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 14, padding: 18, margin: phone ? 14 : 0, marginVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: c.statusDanger, backgroundColor: tint(c.statusDanger, "14") }}>
-          <Text style={{ color: c.statusDanger, fontSize: 18 }}>ⓘ</Text>
+          <Icon name="CircleAlert" size={18} color={c.statusDanger} />
           <View style={{ flex: 1, gap: 10 }}>
             <T bold>Couldn't read Paseo's agents</T>
             <View style={{ padding: 8, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface0 }}>
@@ -789,14 +789,17 @@ function AgentProfiles({ setup, onCreated, phone }: { setup: any; onCreated: (c:
             </View>
             <T size={13}>Foundry asks Paseo which agent harnesses are installed. Check that Paseo is running, then try again. Nothing was created.</T>
             <Row>
-              <Btn label="Try again" kind="primary" onPress={() => void h.refetch()} />
+              <Btn label="Try again" icon="RefreshCw" kind="primary" onPress={() => void h.refetch()} />
             </Row>
           </View>
         </View>
         <View style={{ opacity: 0.45 }} importantForAccessibility="no-hide-descendants">
           {PROFILE_ROLES.map((r) => (
             <RoleRow key={r.id} phone={phone}>
-              <T bold>{r.name}</T>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                <RoleTile role={r.role} />
+                <T bold>{r.name}</T>
+              </View>
             </RoleRow>
           ))}
         </View>
@@ -807,10 +810,10 @@ function AgentProfiles({ setup, onCreated, phone }: { setup: any; onCreated: (c:
     return (
       <ProfilesCard phone={phone}>
         <View style={{ alignItems: "center", gap: 12, paddingVertical: 36, paddingHorizontal: 24, margin: phone ? 14 : 0, marginTop: 8, borderRadius: 10, borderWidth: 1, borderStyle: "dashed", borderColor: c.statusWarning, backgroundColor: tint(c.statusWarning, "10") }}>
-          <Text style={{ color: c.statusWarning, fontSize: 28, fontFamily: "monospace" }}>{">_"}</Text>
+          <Icon name="SquareTerminal" size={40} color={c.statusWarning} />
           <T bold size={16} style={{ textAlign: "center" }}>No agent harness is ready in Paseo</T>
           <T size={13} style={{ textAlign: "center", maxWidth: 520 }}>Foundry's agents run through a harness that Paseo manages, such as Claude Code, Codex or OpenCode. Install one and sign in to it in Paseo, then refresh here.</T>
-          <Btn label="Refresh" kind="primary" onPress={() => void h.refetch()} />
+          <Btn label="Refresh" icon="RefreshCw" kind="primary" onPress={() => void h.refetch()} />
         </View>
       </ProfilesCard>
     );
@@ -835,12 +838,15 @@ function AgentProfiles({ setup, onCreated, phone }: { setup: any; onCreated: (c:
     if (res === null) return;
     onCreated(PROFILE_ROLES.map((r) => {
       const c = choices.find((x) => x.r.id === r.id);
-      return { name: r.name, id: r.id, runs: c ? `${c.harness.label} · ${c.model!.label}` : undefined };
+      return { name: r.name, id: r.id, role: r.role, runs: c ? `${c.harness.label} · ${c.model!.label}` : undefined };
     }));
   };
   const copy = roles.length > 1 && first;
   const note = noModel.length ? (
-    <T size={12} style={{ color: c.statusDanger, textAlign: phone ? "center" : "left" }}>Pick a model for {noModel.map((r) => r.name).join(", ")} to continue.</T>
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: phone ? "center" : "flex-start", gap: 6 }}>
+      <Icon name="TriangleAlert" size={14} color={c.statusDanger} />
+      <T size={12} style={{ color: c.statusDanger, flexShrink: 1 }}>Pick a model for {noModel.map((r) => r.name).join(", ")} to continue.</T>
+    </View>
   ) : (
     <T muted size={12} style={{ textAlign: phone ? "center" : "left" }}>
       {`Creates ${roles.length === PROFILE_ROLES.length ? "the four profiles" : plural(roles.length, "missing profile")} in Paseo, with a foundry-<harness> provider that hides Paseo's own agent tools from them. Profiles you already have are never changed. Change a model later in Paseo's settings.`}
@@ -848,7 +854,7 @@ function AgentProfiles({ setup, onCreated, phone }: { setup: any; onCreated: (c:
   );
   return (
     <>
-      <ProfilesCard phone={phone} action={phone && copy ? <Pressable accessibilityRole="button" onPress={copyAll} style={{ minHeight: 36, justifyContent: "center" }}><Text style={{ color: c.accent, fontSize: 13, fontWeight: "500" }}>{`Copy ${first.name} to all`}</Text></Pressable> : null}>
+      <ProfilesCard phone={phone} action={phone && copy ? <Pressable accessibilityRole="button" onPress={copyAll} style={{ minHeight: 36, flexDirection: "row", alignItems: "center", gap: 6 }}><Icon name="Copy" size={14} color={c.accent} /><Text style={{ color: c.accent, fontSize: 13, fontWeight: "500" }}>{`Copy ${first.name} to all`}</Text></Pressable> : null}>
         {columns}
         {PROFILE_ROLES.map((r, i) => {
           if (!missing.has(r.id))
@@ -856,7 +862,7 @@ function AgentProfiles({ setup, onCreated, phone }: { setup: any; onCreated: (c:
               <RoleRow key={r.id} phone={phone}>
                 <RoleHead r={r} phone={phone} />
                 <View style={{ flex: 2, flexBasis: 280, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-                  <Text style={{ color: c.statusSuccess, fontSize: 14 }}>✓</Text>
+                  <Icon name="Check" size={14} color={c.statusSuccess} />
                   <T size={13} style={{ flexGrow: 1 }}>
                     Already set up as <T mono size={12}>{r.id}</T>
                   </T>
@@ -883,7 +889,10 @@ function AgentProfiles({ setup, onCreated, phone }: { setup: any; onCreated: (c:
                       onChange={(v) => setPicked((o) => ({ ...o, [r.id]: { harness: harness.id, model: v } }))}
                     />
                   ) : (
-                    <T size={12} style={{ color: c.statusDanger }}>Paseo lists no models for {harness.label}. Pick another harness, or add a model to {harness.label} in Paseo.</T>
+                    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
+                      <Icon name="TriangleAlert" size={14} color={c.statusDanger} />
+                      <T size={12} style={{ color: c.statusDanger, flex: 1 }}>Paseo lists no models for {harness.label}. Pick another harness, or add a model to {harness.label} in Paseo.</T>
+                    </View>
                   )}
                 </View>
               </View>
@@ -892,7 +901,8 @@ function AgentProfiles({ setup, onCreated, phone }: { setup: any; onCreated: (c:
         })}
         {copy && !phone ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, paddingTop: 12, paddingBottom: 4, borderTopWidth: 1, borderColor: c.border }}>
-            <T muted size={13} style={{ flexGrow: 1 }}>⧉  Want one setup everywhere?</T>
+            <Icon name="Copy" size={16} color={c.foregroundMuted} />
+            <T muted size={13} style={{ flexGrow: 1 }}>Want one setup everywhere?</T>
             <Btn label={`Copy ${first.name}'s choice to all roles`} onPress={copyAll} />
           </View>
         ) : null}
@@ -900,30 +910,47 @@ function AgentProfiles({ setup, onCreated, phone }: { setup: any; onCreated: (c:
       {phone ? (
         <View style={{ gap: 8, paddingTop: 4 }}>
           {note}
-          <Btn label={act.pending ? "Creating profiles…" : "Create agent profiles"} kind="primary" disabled={!!noModel.length || act.pending} onPress={() => void create()} />
+          <Btn label={act.pending ? "Creating profiles…" : "Create agent profiles"} icon="Plus" kind="primary" disabled={!!noModel.length || act.pending} onPress={() => void create()} />
         </View>
       ) : (
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 16 }}>
           <View style={{ flex: 1, flexBasis: 280 }}>{note}</View>
-          <Btn label={act.pending ? "Creating profiles…" : "Create agent profiles"} kind="primary" disabled={!!noModel.length || act.pending} onPress={() => void create()} />
+          <Btn label={act.pending ? "Creating profiles…" : "Create agent profiles"} icon="Plus" kind="primary" disabled={!!noModel.length || act.pending} onPress={() => void create()} />
         </View>
       )}
     </>
   );
 }
 
+// The theme has no blue, so the Reviewer's (and the update notice's) blue is the design's own.
+const BLUE = "#6aa7ff";
+
+/** Each role's tinted icon tile, the same wherever the roles are listed. */
+function RoleTile({ role }: { role: string }) {
+  const c = useColors();
+  const [icon, color] =
+    ({ builder: ["Code", c.accent], reviewer: ["Eye", BLUE], planner: ["FileText", c.statusWarning], pm: ["MessageSquare", c.statusSuccess] } as Record<string, [string, string]>)[role] ?? ["UserRound", c.foregroundMuted];
+  return <KindTile icon={icon} color={color} />;
+}
+
 function RoleHead({ r, phone }: { r: (typeof PROFILE_ROLES)[number]; phone: boolean }) {
   if (phone)
     return (
-      <T bold size={15}>
-        {r.name} <T muted size={12}>{r.brief}</T>
-      </T>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <RoleTile role={r.role} />
+        <T bold size={15} style={{ flex: 1 }}>
+          {r.name} <T muted size={12}>{r.brief}</T>
+        </T>
+      </View>
     );
   return (
-    <View style={{ width: 250, gap: 1 }}>
-      <T bold size={14}>{r.name}</T>
-      <T muted size={12}>{r.does}</T>
-      <T muted size={11} mono>{r.id}</T>
+    <View style={{ width: 250, flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+      <RoleTile role={r.role} />
+      <View style={{ flex: 1, gap: 1 }}>
+        <T bold size={14}>{r.name}</T>
+        <T muted size={12}>{r.does}</T>
+        <T muted size={11} mono>{r.id}</T>
+      </View>
     </View>
   );
 }
@@ -938,7 +965,7 @@ function ProfilesCreated({ created, onDone, phone }: { created: Created[]; onDon
   const c = useColors();
   const check = (size: number) => (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.statusSuccess, alignItems: "center", justifyContent: "center" }}>
-      <Text style={{ color: c.surface0, fontSize: size / 2, fontWeight: "700" }}>✓</Text>
+      <Icon name="Check" size={size / 2} color={c.surface0} />
     </View>
   );
   return (
@@ -953,16 +980,19 @@ function ProfilesCreated({ created, onDone, phone }: { created: Created[]; onDon
         </View>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
           {created.map((r) => (
-            <View key={r.id} style={{ flexBasis: 280, flexGrow: 1, gap: 2, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2 }}>
-              <T bold>{r.name}</T>
-              <T size={13}>{r.runs ?? "Already set up"}</T>
-              <T muted size={11} mono>{r.id}</T>
+            <View key={r.id} style={{ flexBasis: 280, flexGrow: 1, flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2 }}>
+              <RoleTile role={r.role} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <T bold>{r.name}</T>
+                <T size={13}>{r.runs ?? "Already set up"}</T>
+                <T muted size={11} mono>{r.id}</T>
+              </View>
             </View>
           ))}
         </View>
         <View style={{ flexDirection: phone ? "column" : "row", alignItems: phone ? "stretch" : "center", gap: 12, paddingTop: 12, borderTopWidth: 1, borderColor: c.border }}>
           <T muted size={13} style={{ flex: phone ? undefined : 1, textAlign: phone ? "center" : "left" }}>{phone ? "Foundry is ready. Open any Paseo project next." : "Foundry is ready. Open any Paseo project to plan and build features in it."}</T>
-          <Btn label="Go to projects" kind="primary" onPress={onDone} />
+          <Btn label="Go to projects" icon="ArrowRight" kind="primary" onPress={onDone} />
         </View>
       </Card>
     </Page>
@@ -1021,7 +1051,7 @@ function WhatsNew({ ob }: { ob: any }) {
         </Card>
       ) : notes ? (
         <View accessibilityRole="summary" style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: phone ? 4 : 6, paddingLeft: 12, paddingRight: 4, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
-          <KindTile icon="Sparkles" color={c.accent} size={30} />
+          <KindTile icon="Sparkles" color={BLUE} size={30} />
           <Text style={{ flex: 1, fontSize: 13, color: c.foreground }}>
             Foundry was updated.{" "}
             <Text accessibilityRole="link" onPress={() => setOpen(true)} style={{ color: c.accent }}>{phone ? "What's new" : "See what's new"}</Text>
@@ -1033,13 +1063,24 @@ function WhatsNew({ ob }: { ob: any }) {
   );
 }
 
+/** A state that stops this screen: a warning tile beside what happened. */
+function Blocked({ children }: { children: React.ReactNode }) {
+  const c = useColors();
+  return (
+    <Card style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+      <KindTile icon="TriangleAlert" color={c.statusWarning} />
+      <View style={{ flex: 1, gap: 6 }}>{children}</View>
+    </Card>
+  );
+}
+
 function DataDeleted({ home }: { home: string }) {
   return (
     <Page crumbs={[{ label: "Foundry" }]}>
-      <Card>
+      <Blocked>
         <T bold>Foundry's data was deleted.</T>
         <T size={13}>{home} is gone. Uninstall Foundry in Paseo's plugin settings, or reload it there to start fresh.</T>
-      </Card>
+      </Blocked>
     </Page>
   );
 }
@@ -1048,7 +1089,7 @@ function DataDeleted({ home }: { home: string }) {
 function SafeMode({ info }: { info: any }) {
   return (
     <Page crumbs={[{ label: "Foundry" }]}>
-      <Card>
+      <Blocked>
         <Badge label="safe mode" tone="danger" />
         <T bold>Foundry couldn't open its data, so it changed nothing and is paused.</T>
         <T size={13}>{info.message}</T>
@@ -1061,7 +1102,7 @@ function SafeMode({ info }: { info: any }) {
               ? "Part of the upgrade was applied, so the previous Foundry version won't open this data as it is. To go back to that version, restore the copy named above (the message says how). Or report the message above."
               : "Reinstall the previous Foundry version to keep working, or report the message above."}
         </T>
-      </Card>
+      </Blocked>
     </Page>
   );
 }
@@ -1160,7 +1201,7 @@ function Counts({ inProgress, pending, done }: { inProgress: number; pending: nu
     <View accessibilityRole="text" accessibilityLabel={label} style={{ flexDirection: "row", gap: 14 }}>
       {item(inProgress, <View style={{ ...ring, borderColor: c.accent, overflow: "hidden" }}><View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: "50%", backgroundColor: c.accent }} /></View>)}
       {item(pending, <View style={{ ...ring, borderColor: c.foregroundMuted, borderStyle: "dashed" }} />)}
-      {item(done, <View style={{ width: 13, height: 13, borderRadius: 7, backgroundColor: c.statusSuccess, alignItems: "center", justifyContent: "center" }}><Text style={{ color: c.surface0, fontSize: 9, fontWeight: "700", lineHeight: 11 }}>✓</Text></View>)}
+      {item(done, <View style={{ width: 13, height: 13, borderRadius: 7, backgroundColor: c.statusSuccess, alignItems: "center", justifyContent: "center" }}><Icon name="Check" size={9} color={c.surface0} /></View>)}
     </View>
   );
 }
@@ -1199,7 +1240,7 @@ function Orphans({ s, hostId, phone }: { s: State; hostId: string; phone: boolea
             </Row>
             <T muted size={12}>Not a Paseo project</T>
           </View>
-          {phone ? <Text style={{ color: c.foregroundMuted, fontSize: 18 }}>›</Text> : null}
+          {phone ? <Icon name="ChevronRight" size={16} color={c.foregroundMuted} /> : null}
         </Card>
       ))}
     </Group>

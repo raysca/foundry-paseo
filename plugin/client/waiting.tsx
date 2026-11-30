@@ -1,7 +1,7 @@
 // Waiting on you across projects (M3.6) on Foundry's home: every item that needs you, most unblocking
 // first, then oldest. Tapping one opens it (the task, the feature or the project manager's card).
 import { Pressable, View } from "react-native";
-import { Badge, Card, epoch, go, plural, Row, SCREEN, Section, T, useColors, type State } from "./kit";
+import { Badge, Card, epoch, go, KindTile, plural, Row, SCREEN, Section, T, useColors, type State } from "./kit";
 
 const KIND_LABEL: Record<string, string> = {
   review: "review",
@@ -14,6 +14,23 @@ const KIND_LABEL: Record<string, string> = {
   delivery: "verify / ship",
   card: "card",
 };
+
+/** Each kind's icon and colour, as on the project home's Waiting on you. */
+function kindTile(kind: string, c: ReturnType<typeof useColors>) {
+  const m: Record<string, [string, string]> = {
+    review: ["Eye", c.accent],
+    question: ["MessageCircleQuestion", c.statusWarning],
+    signoff: ["ShieldCheck", c.statusWarning],
+    discovered: ["Sparkles", c.foregroundMuted],
+    doc: ["FileText", c.statusWarning],
+    clarify: ["MessageCircleQuestion", c.statusWarning],
+    planning_failed: ["TriangleAlert", c.statusDanger],
+    delivery: ["Rocket", c.accent],
+    card: ["Layers", c.accent],
+  };
+  const [icon, color] = m[kind] ?? ["CircleDot", c.foregroundMuted];
+  return { icon, color };
+}
 
 /** How long it has waited, roughly: "3 h", "2 d". */
 export function waited(since: string, now = Date.now()) {
@@ -45,6 +62,7 @@ export function WaitingEverywhere({ s }: { s: State }) {
             onPress={() => openItem(i)}
             style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, padding: 12, borderTopWidth: 1, borderColor: c.border, marginTop: -1 }}
           >
+            <KindTile {...kindTile(i.kind, c)} />
             <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 0, gap: 2 }}>
               <Row wrap>
                 {many ? <T mono muted size={12}>{i.project_key}</T> : null}
