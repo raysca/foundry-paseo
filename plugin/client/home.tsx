@@ -137,7 +137,7 @@ function Home({ projectKey }: { projectKey?: string }) {
               <View style={{ gap: 10 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                   <T bold size={15} style={{ flex: 1 }}>Features</T>
-                  <View style={{ width: 150 }}>
+                  <View style={{ width: 150, flexDirection: "row" }}>
                     <Pick label="Status" value={status} onChange={setStatus} options={STATUSES} />
                   </View>
                 </View>
@@ -158,7 +158,7 @@ function Home({ projectKey }: { projectKey?: string }) {
                     ))}
                   </View>
                   <Check label="Spec changed only" on={specOnly} onPress={() => setSpecOnly(!specOnly)} />
-                  <View style={{ width: 140 }}>
+                  <View style={{ width: 140, flexDirection: "row" }}>
                     <Pick label="Status" value={status} onChange={setStatus} options={STATUSES} />
                   </View>
                 </View>
@@ -468,10 +468,10 @@ const Legend = ({ text, note }: { text: string; note?: string }) => {
 };
 
 /** A radio card: a title and, when it needs one, a line on what it means. */
-function OptionCard({ on, title, note, onPress }: { on: boolean; title: string; note?: string; onPress: () => void }) {
+function OptionCard({ on, title, note, onPress, inRow }: { on: boolean; title: string; note?: string; onPress: () => void; inRow?: boolean }) {
   const c = useColors();
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={onPress} style={{ flexGrow: 1, flexBasis: 200, flexDirection: "row", gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? c.surface2 : "transparent" }}>
+    <Pressable accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={onPress} style={{ ...(inRow ? { flexGrow: 1, flexBasis: 200 } : {}), flexDirection: "row", gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? c.surface2 : "transparent" }}>
       <View style={{ width: 16, height: 16, marginTop: 2, borderRadius: 8, borderWidth: on ? 5 : 1.5, borderColor: on ? c.accent : c.foregroundMuted }} />
       <View style={{ flex: 1 }}>
         <T size={13} style={{ fontWeight: "500" }}>{title}</T>
@@ -556,8 +556,8 @@ function NewFeature({ projectKey, onClose }: { projectKey: string; onClose: () =
       <View accessibilityRole="radiogroup" style={{ gap: 8 }}>
         <Legend text="Flow" />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          <OptionCard on={flow === "standard"} title="Standard" note="Approve the spec, plan and task list one by one" onPress={() => setFlow("standard")} />
-          <OptionCard on={flow === "quick"} title="Quick" note="One approval for all three" onPress={() => setFlow("quick")} />
+          <OptionCard on={flow === "standard"} title="Standard" note="Approve the spec, plan and task list one by one" onPress={() => setFlow("standard")} inRow />
+          <OptionCard on={flow === "quick"} title="Quick" note="One approval for all three" onPress={() => setFlow("quick")} inRow />
         </View>
       </View>
       <View style={{ gap: 8 }}>
