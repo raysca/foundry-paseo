@@ -9,6 +9,7 @@ import { actionRpc } from "../shared/rpc";
 import { PmTarget, Screen } from "./pm";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { type Answer, AnswerInput, answerText, phaseText, queryError, Badge, Btn, ConfirmBtn, Failed, Card, Choice, DiffLines, Empty, Field, go, LoopPick, Page, parseJson, Progress, Row, SCREEN, Section, short, STATUS_TONE, T, useAct, when, plural, useColors, useFoundry, usable, type State, SupervisionBadges } from "./kit";
+import { FeatureMilestone } from "./roadmap";
 
 export function FeatureScreen(props: PluginScreenProps) {
   return (
@@ -276,6 +277,7 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
           <T muted size={12} mono>{f.branch} · {short(f.head_sha)}</T>
         </Row>
       ) : null}
+      <FeatureMilestone s={s} f={f} />
       {f.planning_error ? (
         <Card tone="danger">
           <T>{f.planning_error}</T>

@@ -10,6 +10,7 @@ import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, Loop
 import { actionRpc } from "../shared/rpc";
 import { PROFILE_ROLES } from "../shared/roles";
 import { PmTarget, Screen } from "./pm";
+import { dayLabel, Roadmap } from "./roadmap";
 
 export function HomeScreen(props: PluginScreenProps) {
   return (
@@ -90,6 +91,7 @@ function Home({ projectKey }: { projectKey?: string }) {
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
           <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 460, minWidth: 0, gap: 24 }}>
             <Waiting s={s} project={project} rows={rows} />
+            <Roadmap s={s} project={project} />
             <Section title="Features">
               <Choice value={tab} onChange={setBucket} options={BUCKETS.map(([b, name]) => ({ value: b, label: `${name} ${count(b)}` }))} />
               {list.length ? list.map((r) => <FeatureCard key={r.id} r={r} />) : <Empty text={tab === "completed" ? "Nothing shipped yet." : "None."} />}
@@ -351,8 +353,12 @@ function NewFeature({ projectKey, onClose }: { projectKey: string; onClose: () =
   const [idea, setIdea] = useState("");
   const [grill, setGrill] = useState<"none" | "light" | "normal">("light");
   const [flow, setFlow] = useState<"standard" | "quick">("standard");
+  const [milestone, setMilestone] = useState("");
+  const st = useFoundry().data as any;
+  const pid = st?.projects?.find((p: any) => p.key === projectKey)?.id;
+  const milestones = ((st?.roadmaps ?? []) as any[]).find((r) => r.project_id === pid)?.milestones ?? [];
   const create = async () => {
-    const r = await act.run("feature.create", { project: projectKey, idea, grill, flow });
+    const r = await act.run("feature.create", { project: projectKey, idea, grill, flow, ...(milestone ? { milestone: Number(milestone) } : {}) });
     if (r?.id) {
       onClose();
       go(SCREEN.feature, { id: String(r.id) });
@@ -377,6 +383,17 @@ function NewFeature({ projectKey, onClose }: { projectKey: string; onClose: () =
         <Legend text="Clarify questions" />
         <Choice value={grill} onChange={setGrill} options={[{ value: "none", label: "None" }, { value: "light", label: "One round" }, { value: "normal", label: phone ? "Two rounds" : "Up to two rounds" }]} />
       </View>
+      {milestones.length ? (
+        <View style={{ gap: 8 }}>
+          <Legend text="Milestone" />
+          <Pick
+            label="Milestone"
+            value={milestone}
+            onChange={setMilestone}
+            options={[{ value: "", label: "No milestone" }, ...milestones.map((m: any) => ({ value: String(m.id), label: m.target_date ? `${m.name} · due ${dayLabel(m.target_date)}` : m.name }))]}
+          />
+        </View>
+      ) : null}
     </>
   );
   return (

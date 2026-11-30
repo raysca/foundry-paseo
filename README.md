@@ -70,6 +70,21 @@ Open **Loops** on the project page to manage a project's loops.
 - **Replay.** A task's review page draws the attempt on its loop's canvas (steps done, the one it's on
   or stopped at) above a timeline of its runs and gate verdicts.
 
+## Milestones and the roadmap
+
+Milestones live on the project page, under Waiting on you. A milestone has a name, a goal, an optional
+target date and its features; you create, edit, order and fill them there (or pick one when you create a
+feature, or on the feature's page), and the project manager proposes the same changes as cards.
+
+- **Forecast.** Arithmetic only: the tasks that reached Done in the last 14 days give a rate per day, and
+  each milestone's forecast is the tasks left in it and in every milestone before it, over that rate. A
+  feature with no task list yet counts as the project's average tasks per planned feature (5 with none to
+  go by). Every forecast shows its basis in words, and a milestone past its target date says how many days.
+- **No throughput, no forecast.** With no task done in the last 14 days, the roadmap says so instead of
+  guessing.
+- Deleting a milestone keeps its features, in no milestone. The project manager reads the roadmap with
+  `get_roadmap`.
+
 ## Use Foundry from your phone
 
 Foundry has no remote access of its own: it uses Paseo's. Paseo's app for iOS and Android shows

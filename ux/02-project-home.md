@@ -39,6 +39,9 @@ Banner cards appear only when they apply. Under them the page splits in two colu
 4. **Main column:**
    - **Waiting on you (n):** one card of rows, each with what it is and its action (see below). Hidden
      when nothing waits.
+   - **Milestones:** one card per milestone in order (see below), **New milestone** at the right of
+     the heading, and under them the throughput basis ("14 tasks reached Done in the last 14 days: 1 a
+     day…"). With none yet, one line on what milestones are for.
    - **Features:** stage tabs "Pending 1 · In progress 2 · Completed 4" (opens on the first stage with
      something in it, In progress first), then the active feature cards of that stage. Under them a
      collapsed **▸ Paused or cancelled (n)** that expands in place.
@@ -58,6 +61,17 @@ One row per thing, each: key (mono) when it is a task, title (bold), a muted lin
 | Discovered work (badge "discovered") | "Found in SHT-2. Start it or drop it." (or what it waits on) | Tap the title to open it; **Start it**, **Drop** (confirms in place: "Drop SHT-7? It is cancelled and can't be started again." → **Yes, drop it**) |
 | A feature's doc in review | "spec.md is in review" | **Read the spec** / plan / task list → [feature](03-feature.md) |
 | Clarify questions, Verify or Ship waiting, planning failed | "Clarify questions for you", "Ready to ship", "Verify: 1 check failed", "Planning failed" | **Open** → feature |
+
+## Milestone card
+
+- **Name** (bold) with a badge: "done" (success), "N days late" (danger), "on track" (success), "forecast
+  6 Dec" (info, no target date) or "no forecast yet"; then "due 20 Dec" (muted) when it has a date.
+- The goal, then "5 tasks left (4 estimated) · forecast 6 Dec" and the basis in words (muted, 12 px).
+- Its features, one row each (tap opens the [feature](03-feature.md)): title, then "build · 3 of 6 left",
+  "spec · ~4 tasks (no task list yet)" or a "shipped" badge.
+- **Add a feature…** (a pick of the features in no milestone), **Edit** (name, goal, target date
+  YYYY-MM-DD, **Save**, **Delete** which confirms in place: "Delete Beta? Its features stay, in no
+  milestone."), and **↑ / ↓** to reorder.
 
 ## Feature card
 

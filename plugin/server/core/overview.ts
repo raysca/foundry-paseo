@@ -29,6 +29,8 @@ export interface FeatureRow {
   planning_error: string | null;
   /** What the feature is doing right now, for the feature page and the home card (BUGS UX12). */
   phase: FeaturePhase;
+  /** The milestone it's planned in (M3.6), if any. */
+  milestone_id: number | null;
   updated_at: string;
 }
 
@@ -112,6 +114,7 @@ export function featureRow(store: Store, f: Feature): FeatureRow {
     planning_error: f.planning_error,
     phase: featurePhase(store, f, waitingOnYou),
     slices: sliceInfo(store, f.id),
+    milestone_id: f.milestone_id ?? null,
     updated_at: f.updated_at,
   };
 }

@@ -9,6 +9,13 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    version: "0.7.0",
+    notes: [
+      "Milestones: group a project's features into milestones with a goal and a target date, on the project page. Pick one when you create a feature, or change it on the feature's page.",
+      "Roadmap forecast: each milestone shows the tasks left and when they're forecast to finish, from how many tasks reached Done in the last 14 days, with the arithmetic in words and how many days late it is when it's past its date. The project manager reads the same roadmap.",
+    ],
+  },
+  {
     version: "0.6.1",
     notes: [
       "Phone pushes name the task (its key and title) and say what it needs from you, and tapping one opens that task, feature or project manager thread in Foundry. A task that comes back to a sign-off or a review gets a new push instead of one Paseo drops as a repeat.",

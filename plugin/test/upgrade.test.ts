@@ -24,6 +24,8 @@ function atVersion(path: string, k: number) {
            INSERT INTO events(actor,kind,project_id) VALUES('you','project_created',1);`);
   // Chat from before, once the schema has it: it counts as read after the upgrade (schema 19).
   if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='chat'").get()) db.exec("INSERT INTO chat(project_id,thread,role,text) VALUES(1,'main','pm','Hello')");
+  // From schema 19 on, the install had read it (chat_reads records that).
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='chat_reads'").get()) db.exec("INSERT INTO chat_reads(project_id,thread,read_id) SELECT project_id, thread, MAX(id) FROM chat GROUP BY project_id, thread");
   // A shipped feature's head, once the schema records one.
   if ((db.prepare("SELECT COUNT(*) n FROM pragma_table_info('features') WHERE name='head_sha'").get() as { n: number }).n) db.exec("UPDATE features SET head_sha='abc123'");
   db.close();
@@ -66,6 +68,9 @@ for (let k = 1; k < SCHEMA_VERSION; k++) {
     }
     // Schema 19: chat you had before the upgrade is read; nothing shows as unread on the sidebar.
     assert.deepEqual(s.unreadChat(), []);
+    // Schema 20: no milestones yet; a feature from before is in none.
+    assert.equal(s.get<{ n: number }>("SELECT COUNT(*) n FROM milestones")!.n, 0);
+    assert.equal(s.feature(1)!.milestone_id, null);
     s.close();
     const b = backups(d);
     assert.equal(b.length, 1);

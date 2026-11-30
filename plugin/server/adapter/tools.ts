@@ -187,6 +187,13 @@ export function buildTools(f: Foundry): ToolSet {
     });
   const pmTools = [
     pmRead("get_project_overview", "Project overview", "Features with stage, progress, coverage and what waits on the developer; issue counts by status.", {}, (id) => f.pm.overview(id)),
+    pmRead(
+      "get_roadmap",
+      "Roadmap",
+      "Milestones in order with goal, target date, features, tasks left and an arithmetic forecast from recent throughput, each with its basis in words; plus features in no milestone.",
+      {},
+      (id) => f.pm.roadmap(id),
+    ),
     pmRead("get_board", "Board", "Every issue of the project: key, title, status, reason, flag, priority, feature.", {}, (id) => f.pm.board(id)),
     pmRead("get_feature", "Feature", "One feature by slug or id: docs, requirements and tasks.", { feature: z.string() }, (id, i) => f.pm.feature(id, i.feature)),
     pmRead("get_issue", "Issue", "One issue by key: details, dependencies, last attempt and recent events.", { issue: z.string() }, (id, i) => f.pm.issue(id, i.issue)),
