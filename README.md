@@ -90,6 +90,21 @@ feature, or on the feature's page), and the project manager proposes the same ch
   features and changing milestones or dates are never applied by the project manager on its own; when it
   sees a date at risk it says so, with the forecast's basis, and changes nothing.
 
+## Waiting on you and the daily digest
+
+- **Waiting on you, across projects.** Foundry's home lists everything that needs you in every project
+  (reviews, questions, sign-offs, discovered work, docs in review, Clarify questions, failed planning,
+  Verify or Ship, cards), ordered by how much downstream work each one unblocks (unfinished tasks that
+  depend on it, or a feature's tasks left), then oldest first. A project's own list uses the same order.
+- **Daily digest.** At a set local time (Settings → Foundry → Daily digest, 08:30 by default; empty turns
+  it off) Foundry posts that list to each project's Main thread with the last day's done count and each
+  milestone's forecast, and sends one push. If the daemon was off at that time, the digest goes when it's
+  back the same day. **Send now** sends it at once.
+- **Stall nudges.** Something that has waited 24 hours (configurable, 0 turns it off) gets one push and a
+  note in its project's chat. Items that had already stalled before nudges started aren't pushed in a burst;
+  the digest lists them.
+- Digest posts and nudges are notes for you: the project manager isn't asked about them.
+
 ## Use Foundry from your phone
 
 Foundry has no remote access of its own: it uses Paseo's. Paseo's app for iOS and Android shows
@@ -160,6 +175,8 @@ bash e2e/quicktasks.sh            # quick tasks: one ships as its own PR; discov
 bash e2e/flows.sh                 # M3 exit test: a task list on frontend and bugfix with one loop changed before approving,
                                   # a page check with its screenshot, a repro, a project loop whose silent builder is
                                   # retried, and a quick task shipped as its own PR
+bash e2e/lead.sh                  # M3.6 exit test: the daily digest at its local time, ranked by what each item unblocks;
+                                  # the roadmap answer, and a feature draft and a move as Yes/No cards
 bash e2e/exit.sh                  # M1 exit test: loop 1 with a spec edit during Build, through Verify and Ship
 bash e2e/ui.sh                    # the same scenario clicked through Foundry's screens in Paseo's web app (needs Playwright)
 bash e2e/designer-ui.sh           # the loop designer's screens: library, canvas, an edit published with a task moved

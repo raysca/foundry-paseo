@@ -170,6 +170,31 @@ async function script(s: Session, text: string): Promise<string> {
       const board = JSON.parse(await call(s, "get_board", {})) as { key: string; status: string }[];
       return `Where we are: ${board.map((i) => `${i.key} is ${i.status}`).join("; ")}.`;
     }
+    // M3.6: the roadmap, a feature draft and a move between milestones, as the lead does them.
+    const left = /What's left for (.+?)\?/.exec(text);
+    if (left) {
+      const r = JSON.parse(await call(s, "get_roadmap", {})) as { milestones: { name: string; tasks_left: number; forecast_date: string | null; basis: string; features: { title: string; tasks_left: number }[] }[] };
+      const m = r.milestones.find((x) => x.name.toLowerCase() === left[1]!.trim().toLowerCase());
+      if (!m) return `There's no milestone called ${left[1]}.`;
+      return `${m.name}: ${m.features.map((f) => `${f.title} (${f.tasks_left} left)`).join(", ")}. ${m.tasks_left} tasks left, forecast ${m.forecast_date ?? "none yet"}. Basis: ${m.basis}`;
+    }
+    const start = /Start a feature for (.+?)(?: in (\S+))?$/m.exec(text);
+    if (start) {
+      await call(s, "propose_actions", {
+        reason: `You asked for ${start[1]}.`,
+        actions: [{ action: "create_feature", title: start[1], idea: `${start[1]}.\n\nAs the developer asked in the chat.`, ...(start[2] ? { milestone: start[2] } : {}) }],
+      });
+      return `I drafted ${start[1]} on a card: say yes to start it.`;
+    }
+    const move = /move (\S+) to the next milestone/i.exec(text);
+    if (move) {
+      const r = JSON.parse(await call(s, "get_roadmap", {})) as { milestones: { name: string; features: { slug: string }[] }[] };
+      const at = r.milestones.findIndex((m) => m.features.some((f) => f.slug === move[1]));
+      const next = r.milestones[at + 1];
+      if (!next) return `${move[1]} is in the last milestone.`;
+      await call(s, "propose_actions", { reason: `You asked to move ${move[1]} to ${next.name}.`, actions: [{ action: "move_feature", feature: move[1], milestone: next.name }] });
+      return `I proposed moving ${move[1]} to ${next.name}.`;
+    }
     const cancel = /Cancel (\S+-\d+)/.exec(text);
     if (cancel) {
       await call(s, "propose_actions", { reason: `You asked to cancel ${cancel[1]}.`, actions: [{ action: "cancel", issue: cancel[1] }] });

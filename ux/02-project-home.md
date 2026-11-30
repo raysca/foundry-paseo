@@ -37,8 +37,9 @@ Banner cards appear only when they apply. Under them the page splits in two colu
      (In Progress)" with **Open it**.
    - **What's new** card after an update (release notes, gates to acknowledge, **Dismiss**).
 4. **Main column:**
-   - **Waiting on you (n):** one card of rows, each with what it is and its action (see below). Hidden
-     when nothing waits.
+   - **Waiting on you (n):** one card of rows, each with what it is and its action (see below), the one
+     that unblocks the most work first; a row that unblocks tasks ends its line with "· unblocks 3
+     tasks". Hidden when nothing waits.
    - **Milestones:** one card per milestone in order (see below), **New milestone** at the right of
      the heading, and under them the throughput basis ("14 tasks reached Done in the last 14 days: 1 a
      day…"). With none yet, one line on what milestones are for.

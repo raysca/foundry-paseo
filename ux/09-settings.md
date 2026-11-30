@@ -50,6 +50,20 @@ Advanced, when shown:
 Then "Applies to new attempts. Running ones keep their settings." (or the save error) with **Save**
 ("Saving").
 
+### Daily digest
+
+Info: "What waits on you across projects, most unblocking first, as a note in each project manager chat
+and one push."
+
+| Row | Hint |
+| --- | --- |
+| Send it at | Local time, HH:MM (24-hour). Empty = no digest. |
+| Nudge when something has waited | Hours, once per item. 0 = never. |
+
+Then "Save applies from the next check, within a minute." with **Save**, and "Send today's digest now,
+whatever the time." with **Send now** (the row then says "Sent: 3 things waiting on you." or "Sent:
+nothing waits on you.").
+
 ### Development (developers only)
 
 Under Task loop. **Reset Foundry**: first press reads what a reset would remove ("Reading what a reset

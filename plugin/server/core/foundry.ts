@@ -19,6 +19,7 @@ import { ProjectManager } from "./pm";
 import { QuickTasks } from "./quick";
 import { LoopEditor } from "./loopeditor";
 import { Milestones } from "./roadmap";
+import { Digest, waitingOnYou, type DigestSettings } from "./waiting";
 
 export interface FoundryConfig {
   /** Where Foundry keeps its own files (store). Worktrees are Paseo's. */
@@ -29,6 +30,8 @@ export interface FoundryConfig {
   tickMs?: number;
   /** How often open Ship PRs are checked on GitHub (default 5 minutes). */
   prPollMs?: number;
+  /** The daily digest's local time and the stall nudge threshold, read on every check (default: off). */
+  digest?: () => DigestSettings;
 }
 
 
@@ -47,8 +50,11 @@ export class Foundry {
   readonly loops: LoopEditor;
   /** Milestones and the roadmap forecast (M3.6). */
   readonly milestones: Milestones;
+  /** The daily digest and stall nudges (M3.6). */
+  readonly digest: Digest;
   private lastTriage = 0;
   private lastPrCheck = 0;
+  private lastDigestCheck = 0;
   private timer: NodeJS.Timeout | null = null;
 
   constructor(
@@ -117,6 +123,7 @@ export class Foundry {
     this.quick = new QuickTasks(store, host, this.locks, this.tasks);
     this.loops = new LoopEditor(store, this.locks, this.tasks.versions);
     this.milestones = new Milestones(store);
+    this.digest = new Digest(store, host, this.milestones, () => cfg.digest?.() ?? { digestTime: "", stallHours: 0 });
     this.pm.quick = this.quick;
     this.pm.milestones = this.milestones;
     this.pm.planning = this.planning;
@@ -168,6 +175,15 @@ export class Foundry {
       this.lastTriage = Date.now();
       await this.pm.triage();
     }
+    if (Date.now() - this.lastDigestCheck >= 60_000) {
+      this.lastDigestCheck = Date.now();
+      await this.digest.tick();
+    }
+  }
+
+  /** Everything waiting on you, across projects (or in one), most unblocking first. */
+  waiting(projectId?: number) {
+    return waitingOnYou(this.store, this.milestones, projectId);
   }
 
   /** Accept a task; the last accepted task of a feature ends its Build. */

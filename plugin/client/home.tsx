@@ -11,6 +11,7 @@ import { actionRpc } from "../shared/rpc";
 import { PROFILE_ROLES } from "../shared/roles";
 import { PmTarget, Screen } from "./pm";
 import { dayLabel, Roadmap } from "./roadmap";
+import { WaitingEverywhere } from "./waiting";
 
 export function HomeScreen(props: PluginScreenProps) {
   return (
@@ -133,29 +134,40 @@ function Waiting({ s, project, rows }: { s: any; project: any; rows: any[] }) {
   const act = useAct();
   const issues = (s.issues as any[]).filter((i) => i.project_id === project.id);
   const featureTitle = (id: number | null) => rows.find((r) => r.id === id)?.title;
-  const items: React.ReactNode[] = [];
+  // Most unblocking first, as the server orders them (M3.6); each row says what answering it unblocks.
+  const server = (((s as any).waiting as any[] | undefined) ?? []).filter((w) => w.project_id === project.id);
+  const rank = (key: string | null, featureId: number | null) => {
+    const n = server.findIndex((w) => (key ? w.key === key : w.feature_id === featureId && !w.key && !w.card_id));
+    return n < 0 ? server.length : n;
+  };
+  const unblocks = (key: string | null, featureId: number | null) => {
+    const w = server.find((x) => (key ? x.key === key : x.feature_id === featureId && !x.key && !x.card_id));
+    return w?.unblocks ? ` · unblocks ${plural(w.unblocks, "task")}` : "";
+  };
+  const items: { order: number; node: React.ReactNode }[] = [];
   for (const i of issues) {
-    const detail = (what: string) => [what, featureTitle(i.feature_id)].filter(Boolean).join(" · ");
+    const detail = (what: string) => [what, featureTitle(i.feature_id)].filter(Boolean).join(" · ") + unblocks(i.key, null);
+    const order = rank(i.key, null);
     if (i.status === "In_Review") {
-      items.push(
+      items.push({ order, node: (
         <WaitRow key={i.key} k={i.key} title={i.title} detail={detail("Ready for your review")}>
           <Btn label="Review" kind="primary" onPress={() => go(SCREEN.issue, { key: i.key })} />
-        </WaitRow>,
-      );
+        </WaitRow>
+      ) });
     } else if (i.status === "Awaiting_Human") {
-      items.push(
+      items.push({ order, node: (
         <WaitRow key={i.key} k={i.key} title={i.title} detail={detail("Has a question for you")}>
           <Btn label="Answer" kind="primary" onPress={() => go(SCREEN.issue, { key: i.key })} />
-        </WaitRow>,
-      );
+        </WaitRow>
+      ) });
     } else if (i.origin === "discovered" && i.status === "Backlog") {
       const waits = i.waits_on?.length ? ` It can start once ${i.waits_on.join(", ")} ${i.waits_on.length === 1 ? "is" : "are"} done.` : " Start it or drop it.";
-      items.push(
+      items.push({ order, node: (
         <WaitRow key={i.key} k={i.key} title={i.title} badge="discovered" onOpen={() => go(SCREEN.issue, { key: i.key })} detail={`${i.found_in ? `Found in ${i.found_in}.` : "Found by an agent."}${waits}`}>
           {!i.waits_on?.length ? <Btn label="Start it" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} /> : null}
           <ConfirmBtn label="Drop" kind="secondary" question={`Drop ${i.key}? It is cancelled and can't be started again.`} confirmLabel="Yes, drop it" disabled={act.pending} onConfirm={() => act.run("issue.cancel", { key: i.key })} />
-        </WaitRow>,
-      );
+        </WaitRow>
+      ) });
     }
   }
   // What a feature waits on beyond its tasks (counted above): a doc to review, questions, verify or ship.
@@ -163,16 +175,16 @@ function Waiting({ s, project, rows }: { s: any; project: any; rows: any[] }) {
     if (r.status !== "active" || r.waiting_on_you <= r.progress.split.in_review + r.progress.split.waiting) continue;
     const doc = r.phase?.state === "awaiting_you" ? r.phase.doc : null;
     const what = r.planning_error ? "Planning failed" : doc ? `${doc}.md is in review` : r.stage === "clarify" ? "Clarify questions for you" : (r.delivery_label ?? "Waiting on you");
-    items.push(
-      <WaitRow key={`f${r.id}`} title={r.title} detail={what}>
+    items.push({ order: rank(null, r.id), node: (
+      <WaitRow key={`f${r.id}`} title={r.title} detail={what + unblocks(null, r.id)}>
         <Btn label={doc ? `Read the ${doc === "tasks" ? "task list" : doc}` : "Open"} kind="primary" onPress={() => go(SCREEN.feature, { id: String(r.id) })} />
-      </WaitRow>,
-    );
+      </WaitRow>
+    ) });
   }
   if (!items.length) return null;
   return (
     <Section title={`Waiting on you (${items.length})`}>
-      <Card style={{ padding: 0, gap: 0 }}>{items}</Card>
+      <Card style={{ padding: 0, gap: 0 }}>{items.sort((a, b) => a.order - b.order).map((x) => x.node)}</Card>
     </Section>
   );
 }
@@ -498,6 +510,7 @@ function Projects({ hostId }: { hostId: string }) {
       <T bold size={22}>Projects</T>
       <WhatsNew ob={s.onboarding} />
       <Setup setup={s.setup} />
+      <WaitingEverywhere s={s} />
       {groups.length ? null : (
         <Card>
           <T>Paseo has no git projects yet.</T>
