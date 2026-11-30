@@ -5,11 +5,12 @@
 import { PmTarget, Screen } from "./pm";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { AppState, Linking, Modal, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { actionRpc } from "../shared/rpc";
-import { backEdges, KIND_ICON, KIND_LABEL, kindTone, LoopCanvas, stepSummary, type Step } from "./canvas";
+import { backEdges, KindIcon, KIND_LABEL, LoopCanvas, stepSummary, type Step } from "./canvas";
 import { Editor } from "./editor";
 import { useColors, plural, when, Badge, Btn, Card, Choice, DiffLines, Empty, Failed, Field, go, Page, Row, SCREEN, T, tint, useAct, useFoundry, usable, type ActError } from "./kit";
 
@@ -48,6 +49,7 @@ export function useLoopQuery<T>(action: string, args: Record<string, unknown>, e
  */
 export function useBaseWrite() {
   const act = useAct();
+  const c = useColors();
   const qc = useQueryClient();
   const [ask, setAsk] = useState<{ path: string; retry: () => Promise<void> } | null>(null);
   const run = async (name: string, args: Record<string, unknown>, done?: (r: any) => void, refused?: (e: ActError) => boolean) => {
@@ -66,11 +68,11 @@ export function useBaseWrite() {
   };
   const confirm = ask ? (
     <Card tone="warning">
-      <T bold>Base is checked out at {ask.path}</T>
+      <IconLine icon="GitBranch" color={c.statusWarning} size={14}><T bold>Base is checked out at {ask.path}</T></IconLine>
       <T muted size={13}>Foundry will commit the loop change there. That checkout has no uncommitted changes (Foundry refuses when it has).</T>
       <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
         <Btn label="Cancel" onPress={() => setAsk(null)} />
-        <Btn label="Commit there" kind="primary" onPress={() => void ask.retry()} />
+        <Btn label="Commit there" icon="GitCommitHorizontal" kind="primary" onPress={() => void ask.retry()} />
       </View>
     </Card>
   ) : null;
@@ -120,7 +122,7 @@ function Library({ projectKey }: { projectKey: string }) {
               <Row>
                 <T mono bold style={{ flexGrow: 1, flexShrink: 1 }}>{d.name}</T>
                 <Badge label={d.status === "publishing" ? (d.pr ? `waiting on PR #${d.pr.number}` : "publishing") : phone ? "draft" : "draft, not published"} tone={d.status === "publishing" ? "info" : "warning"} />
-                {phone ? null : <T muted>›</T>}
+                {phone ? null : <Icon name="ChevronRight" size={16} color={c.foregroundMuted} />}
               </Row>
             </Card>
           ))}
@@ -136,14 +138,14 @@ function Library({ projectKey }: { projectKey: string }) {
       <View>
         <View style={{ flexDirection: "row", alignItems: "center", minHeight: 52, paddingHorizontal: 4, borderBottomWidth: 1, borderColor: c.border }}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Back to ${project.name}`} onPress={() => go(SCREEN.home, { project: project.key })} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ color: c.foreground, fontSize: 22 }}>‹</Text>
+            <Icon name="ChevronLeft" size={20} color={c.foreground} />
           </Pressable>
           <View style={{ flex: 1 }}>
             <T bold>Loops</T>
             <T muted size={12}>{project.name}</T>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="New loop" onPress={() => setAdding(true)} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ color: c.foreground, fontSize: 22 }}>+</Text>
+            <Icon name="Plus" size={20} color={c.foreground} />
           </Pressable>
         </View>
         <View style={{ paddingVertical: 12, paddingHorizontal: 16, gap: 12 }}>{body}</View>
@@ -156,7 +158,7 @@ function Library({ projectKey }: { projectKey: string }) {
           <T bold size={26}>Loops</T>
           <T muted size={13} style={{ maxWidth: 720 }}>The steps a task runs through. Tasks keep the version they were planned with; publishing makes a new version and you choose which waiting tasks move. Built-ins are read only: duplicate one to make your own.</T>
         </View>
-        {!adding ? <Btn label="New loop" kind="primary" onPress={() => setAdding(true)} /> : null}
+        {!adding ? <Btn label="New loop" icon="Plus" kind="primary" onPress={() => setAdding(true)} /> : null}
       </View>
       {body}
     </Page>
@@ -182,6 +184,7 @@ function StepFlow({ steps }: { steps: { kind: string; name: string }[] }) {
         <View key={st.name} style={{ flexDirection: "row", alignItems: "center" }}>
           {n ? <View style={{ width: 14, height: 1, backgroundColor: c.border }} /> : null}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 }}>
+            <KindIcon kind={st.kind} />
             <T size={12}>{n + 1}. {st.name}</T>
             <T muted size={11}>{KIND_LABEL[st.kind] ?? st.kind}</T>
           </View>
@@ -241,13 +244,13 @@ function LoopCard({ projectKey, project, l, isDefault, all, phone }: { projectKe
         {l.draft ? <Badge label={l.draft.status === "publishing" ? (l.draft.pr ? `waiting on PR #${l.draft.pr.number}` : "publishing") : "draft pending"} tone="warning" /> : null}
         {phone ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`Actions for ${l.name}`} onPress={() => setMore(true)} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ color: c.foreground, fontSize: 18 }}>⋯</Text>
+            <Icon name="Ellipsis" size={18} color={c.foreground} />
           </Pressable>
         ) : null}
       </View>
       <View style={{ gap: 8, paddingRight: phone ? 10 : 0 }}>
         {l.steps.length ? <StepFlow steps={l.steps} /> : null}
-        {l.invalid ? <T size={12} style={{ color: c.statusWarning }}>⚠ {l.invalid.join(" ")}</T> : null}
+        {l.invalid ? <IconLine icon="TriangleAlert" color={c.statusWarning}><T size={12} style={{ color: c.statusWarning }}>{l.invalid.join(" ")}</T></IconLine> : null}
         {l.deleted ? (
           <T muted size={12}>
             Removed from {project.base_ref}.{" "}
@@ -261,12 +264,14 @@ function LoopCard({ projectKey, project, l, isDefault, all, phone }: { projectKe
           <T muted size={12} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 180 }}>
             {[onIt(l, true), published(l)].filter(Boolean).join(" · ")}
           </T>
-          {l.invalid && own ? <Btn label="Open in the editor" onPress={edit} /> : <Btn label="Open" onPress={open} />}
-          {l.deleted ? <Btn label="Restore the file" disabled={w.pending} onPress={() => void w.run("loop.restore", { project: projectKey, name: l.name })} /> : null}
-          {l.latest ? <Btn label="Duplicate" onPress={() => setMode(mode === "duplicate" ? null : "duplicate")} /> : null}
+          {l.invalid && own ? <Btn label="Open in the editor" icon="Pencil" onPress={edit} /> : <Btn label="Open" onPress={open} />}
+          {l.deleted ? <Btn label="Restore the file" icon="Undo2" disabled={w.pending} onPress={() => void w.run("loop.restore", { project: projectKey, name: l.name })} /> : null}
+          {l.latest ? <Btn label="Duplicate" icon="Copy" onPress={() => setMode(mode === "duplicate" ? null : "duplicate")} /> : null}
           {canDefault || canArchive || canDelete ? (
             <Btn
-              label={more ? "×" : "⋯"}
+              label=""
+              icon={more ? "X" : "Ellipsis"}
+              kind="text"
               a11yLabel={more ? `Close actions for ${l.name}` : `More actions for ${l.name}: ${[canDefault ? "make default" : "", canArchive ? (l.archived ? "unarchive" : "archive") : "", canDelete ? "delete" : ""].filter(Boolean).join(", ")}`}
               onPress={() => setMore(!more)}
             />
@@ -275,9 +280,9 @@ function LoopCard({ projectKey, project, l, isDefault, all, phone }: { projectKe
       ) : null}
       {!phone && more ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
-          {canDefault ? <Btn label="Make default" disabled={act.pending} onPress={makeDefault} /> : null}
-          {canArchive ? <Btn label={l.archived ? "Unarchive" : "Archive"} disabled={w.pending} onPress={archive} /> : null}
-          {canDelete ? <Btn label="Delete…" kind="danger" onPress={askDelete} /> : null}
+          {canDefault ? <Btn label="Make default" icon="Check" disabled={act.pending} onPress={makeDefault} /> : null}
+          {canArchive ? <Btn label={l.archived ? "Unarchive" : "Archive"} icon={l.archived ? "ArchiveRestore" : "Archive"} disabled={w.pending} onPress={archive} /> : null}
+          {canDelete ? <Btn label="Delete…" icon="Trash2" kind="danger" onPress={askDelete} /> : null}
         </View>
       ) : null}
       {phone && more ? (
@@ -286,12 +291,12 @@ function LoopCard({ projectKey, project, l, isDefault, all, phone }: { projectKe
           note={[l.latest ? `v${l.latest.n}` : "", isDefault ? "project default" : "", onIt(l, false)].filter(Boolean).join(" · ")}
           onClose={() => setMore(false)}
           items={[
-            l.invalid && own ? { label: "Open in the editor", onPress: edit } : { label: "Open", onPress: open },
-            ...(l.deleted ? [{ label: "Restore the file", onPress: () => void w.run("loop.restore", { project: projectKey, name: l.name }) }] : []),
-            ...(l.latest ? [{ label: "Duplicate", onPress: () => setMode("duplicate") }] : []),
-            { label: "Make default", onPress: makeDefault, disabled: !canDefault, note: isDefault ? "already default" : undefined },
-            ...(canArchive ? [{ label: l.archived ? "Unarchive" : "Archive", onPress: archive }] : []),
-            ...(canDelete ? [{ label: "Delete…", onPress: askDelete, danger: true }] : []),
+            l.invalid && own ? { label: "Open in the editor", icon: "Pencil", onPress: edit } : { label: "Open", icon: "FileText", onPress: open },
+            ...(l.deleted ? [{ label: "Restore the file", icon: "Undo2", onPress: () => void w.run("loop.restore", { project: projectKey, name: l.name }) }] : []),
+            ...(l.latest ? [{ label: "Duplicate", icon: "Copy", onPress: () => setMode("duplicate") }] : []),
+            { label: "Make default", icon: "Check", onPress: makeDefault, disabled: !canDefault, note: isDefault ? "already default" : undefined },
+            ...(canArchive ? [{ label: l.archived ? "Unarchive" : "Archive", icon: l.archived ? "ArchiveRestore" : "Archive", onPress: archive }] : []),
+            ...(canDelete ? [{ label: "Delete…", icon: "Trash2", onPress: askDelete, danger: true }] : []),
           ]}
         />
       ) : null}
@@ -299,12 +304,14 @@ function LoopCard({ projectKey, project, l, isDefault, all, phone }: { projectKe
       {mode === "duplicate" ? <Duplicate projectKey={projectKey} from={l.name} names={all.map((x) => x.name)} onDone={() => setMode(null)} /> : null}
       {mode === "delete" && !inUse ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: c.statusDanger, backgroundColor: tint(c.statusDanger, "14") }}>
-          <Text style={{ flexGrow: 1, flexShrink: 1, flexBasis: 240, fontSize: 13, color: c.foregroundMuted }}>
+          <Icon name="Trash2" size={16} color={c.statusDanger} />
+          <Text style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, fontSize: 13, color: c.foregroundMuted }}>
             <Text style={{ fontWeight: "700", color: c.foreground }}>Delete {l.name}?</Text> Its file is removed from {project.base_ref}. Its versions stay in Foundry, so tasks that ran on it keep their history.
           </Text>
           <Btn label="Cancel" onPress={() => setMode(null)} />
           <Btn
             label="Delete"
+            icon="Trash2"
             kind="danger"
             disabled={w.pending}
             onPress={() =>
@@ -322,6 +329,7 @@ function LoopCard({ projectKey, project, l, isDefault, all, phone }: { projectKe
       {mode === "delete" && inUse ? (
         <View style={{ gap: 10, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: c.statusWarning, backgroundColor: tint(c.statusWarning, "14") }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Icon name="TriangleAlert" size={16} color={c.statusWarning} />
             <Text style={{ flex: 1, fontSize: 15, fontWeight: "600", color: c.foreground }}>
               <Text style={{ fontFamily: "monospace" }}>{l.name}</Text> is still in use
             </Text>
@@ -340,10 +348,11 @@ function LoopCard({ projectKey, project, l, isDefault, all, phone }: { projectKe
           ) : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
             <Btn label="Cancel" onPress={() => setMode(null)} />
-            {!l.archived ? <Btn label="Archive instead" disabled={w.pending} onPress={() => void w.run("loop.archive", { project: projectKey, name: l.name }, () => setMode(null))} /> : null}
+            {!l.archived ? <Btn label="Archive instead" icon="Archive" disabled={w.pending} onPress={() => void w.run("loop.archive", { project: projectKey, name: l.name }, () => setMode(null))} /> : null}
             {inUse.upcoming.length && !inUse.proposals.length ? (
               <Btn
                 label={inUse.running.length ? `Move ${inUse.upcoming.length}` : `Move ${inUse.upcoming.length} and delete`}
+                icon="ArrowRight"
                 kind="primary"
                 disabled={w.pending || act.pending}
                 onPress={async () => {
@@ -363,7 +372,7 @@ function LoopCard({ projectKey, project, l, isDefault, all, phone }: { projectKe
 }
 
 /** A phone's bottom sheet of actions for one thing. */
-export function Sheet({ title, note, items, onClose }: { title: string; note?: string; items: { label: string; onPress: () => void; disabled?: boolean; note?: string; danger?: boolean }[]; onClose: () => void }) {
+export function Sheet({ title, note, items, onClose }: { title: string; note?: string; items: { label: string; icon?: string; onPress: () => void; disabled?: boolean; note?: string; danger?: boolean }[]; onClose: () => void }) {
   const c = useColors();
   return (
     <Modal transparent visible animationType="slide" onRequestClose={onClose}>
@@ -381,8 +390,9 @@ export function Sheet({ title, note, items, onClose }: { title: string; note?: s
             accessibilityState={{ disabled: !!x.disabled }}
             disabled={x.disabled}
             onPress={() => (onClose(), x.onPress())}
-            style={{ flexDirection: "row", alignItems: "center", minHeight: 52, paddingHorizontal: 16, borderTopWidth: 1, borderColor: c.border }}
+            style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 16, borderTopWidth: 1, borderColor: c.border }}
           >
+            {x.icon ? <Icon name={x.icon} size={18} color={x.disabled ? c.foregroundMuted : x.danger ? c.statusDanger : c.foreground} /> : null}
             <Text style={{ flex: 1, fontSize: 15, color: x.disabled ? c.foregroundMuted : x.danger ? c.statusDanger : c.foreground }}>{x.label}</Text>
             {x.note ? <T muted size={12}>{x.note}</T> : null}
           </Pressable>
@@ -417,6 +427,7 @@ function Duplicate({ projectKey, from, names, onDone, pickFrom }: { projectKey: 
       <Btn label="Cancel" onPress={onDone} />
       <Btn
         label="Create draft"
+        icon="Plus"
         kind="primary"
         disabled={!!bad || act.pending}
         onPress={async () => {
@@ -554,13 +565,13 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
       {g.read_only ? (
         <Card style={{ borderRadius: 12, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
           <T size={13} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220 }}>Built-in loops are read only. Duplicate one to change it.</T>
-          <Btn label="Duplicate" onPress={() => setDuplicating(!duplicating)} />
+          <Btn label="Duplicate" icon="Copy" onPress={() => setDuplicating(!duplicating)} />
         </Card>
       ) : null}
       {g.draft && !publishing && !old ? (
         <Card style={{ borderRadius: 12, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
           <T size={13} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220 }}>You have unpublished changes from {when(g.draft.updated_at, "date")}.</T>
-          {canEdit ? <Btn label="Continue draft" kind="primary" onPress={() => setEditing(true)} /> : null}
+          {canEdit ? <Btn label="Continue draft" icon="Pencil" kind="primary" onPress={() => setEditing(true)} /> : null}
         </Card>
       ) : null}
       {publishing ? (
@@ -568,18 +579,18 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
           <T size={13} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220 }}>
             v{(latestN ?? v?.n ?? 0) + 1} publishes {pr ? `when PR #${pr.number} merges into ${project.base_ref}` : `when ${project.base_ref} takes the commit`}. Editing waits until then.
           </T>
-          {pr ? <Btn label={`Open PR #${pr.number}`} onPress={() => void Linking.openURL(pr.url)} /> : null}
+          {pr ? <Btn label={`Open PR #${pr.number}`} icon="GitPullRequest" onPress={() => void Linking.openURL(pr.url)} /> : null}
         </Card>
       ) : null}
       {g.invalid ? (
         <View accessibilityRole="alert" style={{ gap: 10, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: c.statusDanger, backgroundColor: tint(c.statusDanger, "14") }}>
-          <T bold>⚠ The file on base can't be used</T>
+          <IconLine icon="TriangleAlert" color={c.statusDanger} size={16}><T bold>The file on base can't be used</T></IconLine>
           <View style={{ gap: 2 }}>
             {g.invalid.map((e) => <T key={e} size={13}>• {e}</T>)}
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
-            {v && g.broken?.steps ? <Btn label={lastGood ? "Show the file on base" : `View v${v.n} (last good)`} onPress={() => setLastGood(!lastGood)} /> : null}
-            {canEdit ? <Btn label="Fix it in the editor" kind="primary" onPress={fix} /> : null}
+            {v && g.broken?.steps ? <Btn label={lastGood ? "Show the file on base" : `View v${v.n} (last good)`} icon="History" onPress={() => setLastGood(!lastGood)} /> : null}
+            {canEdit ? <Btn label="Fix it in the editor" icon="Pencil" kind="primary" onPress={fix} /> : null}
           </View>
         </View>
       ) : null}
@@ -604,7 +615,7 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
       <View>
         <View style={{ flexDirection: "row", alignItems: "center", minHeight: 52, paddingHorizontal: 4, borderBottomWidth: 1, borderColor: c.border }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Back to loops" onPress={() => go(SCREEN.loops, { project: projectKey })} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ color: c.foreground, fontSize: 22 }}>‹</Text>
+            <Icon name="ChevronLeft" size={20} color={c.foreground} />
           </Pressable>
           <View style={{ flex: 1 }}>
             <T mono bold size={14}>{name}</T>
@@ -612,7 +623,7 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
           </View>
           {canEdit && !old ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Edit this loop" onPress={() => setEditing(true)} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: c.foreground, fontSize: 18 }}>✎</Text>
+              <Icon name="Pencil" size={18} color={c.foreground} />
             </Pressable>
           ) : null}
         </View>
@@ -624,7 +635,7 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
           ))}
         </View>
         <View style={{ paddingVertical: 14, paddingHorizontal: 16, gap: 12 }}>
-          {old ? <Btn label={`Back to v${latestN ?? ""}`} onPress={() => setVersionId(undefined)} /> : null}
+          {old ? <Btn label={`Back to v${latestN ?? ""}`} icon="History" onPress={() => setVersionId(undefined)} /> : null}
           {banners}
           {ptab === "steps" ? <StepList steps={shownSteps} errors={errors} /> : ptab === "yaml" ? yamlPanel : historyList}
         </View>
@@ -648,9 +659,9 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
           {v ? <T muted size={13}>{plural(steps.length, "step")} · {plural(v.pinned.length, "task")} on this version · {old ? "read only" : `ran ${plural(v.attempts, "attempt")}`}</T> : null}
         </View>
         <Row wrap>
-          {old ? <Btn label={`Back to v${latestN ?? ""}`} onPress={() => setVersionId(undefined)} /> : null}
-          {v && !g.read_only ? <Btn label="Duplicate" onPress={() => setDuplicating(!duplicating)} /> : null}
-          {canEdit && !old && !g.draft ? <Btn label="Edit" kind="primary" onPress={() => setEditing(true)} /> : null}
+          {old ? <Btn label={`Back to v${latestN ?? ""}`} icon="History" onPress={() => setVersionId(undefined)} /> : null}
+          {v && !g.read_only ? <Btn label="Duplicate" icon="Copy" onPress={() => setDuplicating(!duplicating)} /> : null}
+          {canEdit && !old && !g.draft ? <Btn label="Edit" icon="Pencil" kind="primary" onPress={() => setEditing(true)} /> : null}
         </Row>
       </View>
       {banners}
@@ -660,7 +671,7 @@ export function LoopPage({ projectKey, name, startEditing }: { projectKey: strin
         <Card style={{ flexGrow: 3, flexShrink: 1, flexBasis: 420, minWidth: 0, padding: 16, gap: 12, borderRadius: 12 }}>
           <Row wrap>
             <View style={{ flexGrow: 1, flexDirection: "row", alignItems: "center", gap: 6 }}>
-              {tab === "steps" && shownSel ? <Text style={{ color: kindTone(c)[shownSel.kind] ?? c.foreground, fontWeight: "700" }}>{KIND_ICON[shownSel.kind] ?? ""}</Text> : null}
+              {tab === "steps" && shownSel ? <KindIcon kind={shownSel.kind} size={16} /> : null}
               <T bold size={15}>{tab === "yaml" ? `YAML${v ? ` · v${v.n}` : ""}` : shownSel ? `${selected! + 1}. ${shownSel.name}` : "Step"}</T>
             </View>
             <Choice value={tab} onChange={setTab} options={[{ value: "steps", label: "Step" }, { value: "yaml", label: "YAML" }]} />
@@ -692,7 +703,7 @@ function StepDetails({ step, steps, errors = [] }: { step: Step; steps: Step[]; 
   ];
   return (
     <View>
-      {errors.map((e) => <T key={e} size={13} style={{ color: c.statusDanger, paddingBottom: 6 }}>⚠ {e}</T>)}
+      {errors.map((e) => <View key={e} style={{ paddingBottom: 6 }}><IconLine icon="TriangleAlert" color={c.statusDanger}><T size={13} style={{ color: c.statusDanger }}>{e}</T></IconLine></View>)}
       {rows.map(([k, val]) => (
         <View key={k} style={{ flexDirection: "row", gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.border }}>
           <T muted size={13} style={{ width: 130 }}>{k}</T>
@@ -707,19 +718,17 @@ function StepDetails({ step, steps, errors = [] }: { step: Step; steps: Step[]; 
 function StepList({ steps, errors }: { steps: Step[]; errors: Record<number, string[]> }) {
   const c = useColors();
   const [open, setOpen] = useState<number | null>(null);
-  const tone = kindTone(c);
   const edges = backEdges(steps);
   return (
     <View>
       {steps.map((st, i) => {
-        const col = tone[st.kind] ?? c.foreground;
         const on = open === i;
         const bad = !!errors[i]?.length;
         return (
           <View key={`${i}-${st.name}`} style={{ flexDirection: "row", gap: 12, alignItems: "stretch" }}>
             <View style={{ width: 20, alignItems: "center" }}>
-              <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 1, borderColor: col, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
-                <Text style={{ color: col, fontSize: 9, fontWeight: "700" }}>{KIND_ICON[st.kind] ?? "?"}</Text>
+              <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
+                <KindIcon kind={st.kind} />
               </View>
               {i < steps.length - 1 ? <View style={{ flex: 1, width: 1, minHeight: 8, backgroundColor: c.border }} /> : null}
             </View>
@@ -730,7 +739,9 @@ function StepList({ steps, errors }: { steps: Step[]; errors: Record<number, str
               style={{ flex: 1, minWidth: 0, borderWidth: on || bad ? 2 : 1, borderColor: bad ? c.statusDanger : on ? c.accent : c.border, borderRadius: 10, backgroundColor: c.surface1, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 8, gap: 2 }}
             >
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <T bold size={14} style={{ flex: 1 }}>{i + 1}. {st.name}{bad ? " ⚠" : ""}</T>
+                <T bold size={14} style={{ flexShrink: 1 }}>{i + 1}. {st.name}</T>
+                {bad ? <View accessibilityLabel="has a problem"><Icon name="TriangleAlert" size={13} color={c.statusDanger} /></View> : null}
+                <View style={{ flex: 1 }} />
                 <T muted size={11}>{KIND_LABEL[st.kind] ?? st.kind}</T>
               </View>
               <T mono size={11}>{stepSummary(st)}</T>
@@ -738,10 +749,11 @@ function StepList({ steps, errors }: { steps: Step[]; errors: Record<number, str
                 .filter((e) => e.from === i)
                 .map((e) => {
                   const [head, ...rest] = e.label.split(" · ");
+                  const color = head === "on failure" ? c.statusWarning : c.statusDanger;
                   return (
-                    <T key={e.to} size={11} style={{ color: head === "on failure" ? c.statusWarning : c.statusDanger }}>
-                      ↩ {head} → {e.to + 1}. {steps[e.to]?.name}{rest.length ? ` · ${rest.join(" · ")}` : ""}
-                    </T>
+                    <IconLine key={e.to} icon="Undo2" color={color} size={12}>
+                      <T size={11} style={{ color }}>{head} → {e.to + 1}. {steps[e.to]?.name}{rest.length ? ` · ${rest.join(" · ")}` : ""}</T>
+                    </IconLine>
                   );
                 })}
               {on ? <View style={{ marginTop: 6 }}><StepDetails step={st} steps={steps} errors={errors[i]} /></View> : null}
@@ -788,6 +800,16 @@ function YamlPanel({ projectKey, name, base, yaml, onBase, version, versions }: 
           )}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** A small icon before a line of text: a warning, a send-back. */
+export function IconLine({ icon, color, size = 13, children }: { icon: string; color: string; size?: number; children: React.ReactNode }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <Icon name={icon} size={size} color={color} />
+      <View style={{ flexShrink: 1 }}>{children}</View>
     </View>
   );
 }

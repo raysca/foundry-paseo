@@ -29,13 +29,13 @@ the changes between them. It is also where you start editing.
    - a draft: "You have unpublished changes from 27 Nov." **Continue draft** (primary);
    - a publish in progress: "v4 publishes when PR #3 merges into main. Editing waits until then."
      **Open PR #3** (or "when main takes the commit");
-   - invalid: a red-bordered, red-tinted alert "⚠ The file on base can't be used", each error as a
-     bullet, then **View v3 (last good)** (toggles to "Show the file on base") and **Fix it in the
-     editor** (primary).
+   - invalid: a red-bordered, red-tinted alert with a warning triangle, "The file on base can't be used", each error as a
+     bullet, then **View v3 (last good)** (history icon; toggles to "Show the file on base") and **Fix it in the
+     editor** (primary, pencil).
 4. **Canvas** (see [components](components.md#loop-canvas)), full width. Tapping a step selects it. When
-   the file on base is invalid it shows that file's steps, the steps at fault with a red border and ⚠.
+   the file on base is invalid it shows that file's steps, the steps at fault with a red border and a warning triangle.
 5. Two columns:
-   - **Step card:** its title is the selected step with its kind's icon ("✓ 4. review") or "YAML · v2",
+   - **Step card:** its title is the selected step with its kind's icon (a check for "4. review") or "YAML · v2",
      with the **Step** · **YAML** toggle beside it. Step: rows with a line between them: Kind (the raw
      kind, mono), Profile, Runs (checks, repro, page check), Prompt, "Sends back to: 1. build
      `back_to: build`", Max reworks, Max fix rounds, Timeout, Paths; the step's errors above them in red.
@@ -49,12 +49,12 @@ the changes between them. It is also where you start editing.
 
 ## Phone (under 600 px)
 
-- A top bar: ‹ "Back to loops", the name (mono) over "v2 · project default · 5 steps", and ✎ "Edit this
-  loop" when it can be edited.
+- A top bar: a chevron "Back to loops", the name (mono) over "v2 · project default · 5 steps", and a pencil
+  "Edit this loop" when it can be edited.
 - Tabs **Steps** · **YAML** · **History** (the open one underlined in the accent colour).
 - Steps: a vertical list with a rail of kind icons in their colours. Each step is a card: "1. build"
-  with its kind at the right, the summary in mono, and its edge back ("↩ on failure → 1. build · 2 fix
-  rounds" in warning, "↩ on rework → 1. build · up to 2" or "↩ on reject → 1. build" in danger). Tapping
+  with its kind at the right, the summary in mono, and its edge back after an undo arrow ("on failure → 1. build · 2 fix
+  rounds" in warning, "on rework → 1. build · up to 2" or "on reject → 1. build" in danger). Tapping
   a card opens its settings in place (accent border).
 - YAML: the code box and the changes, as on a desktop.
 - History: one card per version (the one you're viewing has an accent border) with View and the
