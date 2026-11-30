@@ -1,6 +1,7 @@
 // The loop canvas (after LoopForge's): the loop's steps as nodes in run order, with the edges that go back
 // drawn underneath: a review's rework to the step it sends back to, a check, repro or page step's fix rounds
 // to the agent before it. Laid out automatically, because a Foundry loop is a line with back edges.
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useColors } from "./kit";
 
@@ -20,10 +21,20 @@ export interface Step {
 }
 
 export const KIND_LABEL: Record<string, string> = { agent: "Agent", check: "Checks", repro: "Repro", page: "Page check", review: "Review", human: "Human gate" };
-export const KIND_ICON: Record<string, string> = { agent: "◆", check: "</>", repro: "↺", page: "▣", review: "✓", human: "◎" };
+/** Each kind's lucide icon, the same everywhere a step is shown. */
+export const KIND_ICON: Record<string, string> = { agent: "Sparkles", check: "SquareTerminal", repro: "RotateCcw", page: "Eye", review: "Check", human: "UserRound" };
+
+// ponytail: Paseo's theme has no info blue, so the checks' blue is the design's own.
+const BLUE = "#6aa7ff";
 
 /** Each kind's colour, as on the canvas. */
-export const kindTone = (c: { accent: string; statusSuccess: string; statusWarning: string }): Record<string, string> => ({ agent: c.accent, check: c.statusSuccess, repro: c.statusWarning, page: c.statusSuccess, review: c.accent, human: c.statusWarning });
+export const kindTone = (c: { accent: string; statusSuccess: string; statusWarning: string }): Record<string, string> => ({ agent: c.accent, check: BLUE, repro: c.statusWarning, page: BLUE, review: c.statusSuccess, human: c.statusWarning });
+
+/** A step kind's icon in its colour. */
+export function KindIcon({ kind, size = 12 }: { kind: string; size?: number }) {
+  const c = useColors();
+  return <Icon name={KIND_ICON[kind] ?? "Circle"} size={size} color={kindTone(c)[kind] ?? c.foreground} />;
+}
 
 /** One line under a step's name: what it runs or what it's told. */
 export function stepSummary(s: Step) {
@@ -110,7 +121,6 @@ export function LoopCanvas({ steps, selected, onSelect, active, errors = {}, pro
   const width = PAD * 2 + steps.length * W + Math.max(0, steps.length - 1) * GAP;
   const height = PAD * 2 + H + (lanes ? 18 + lanes * LANE : 0);
   const x = (i: number) => PAD + i * (W + GAP);
-  const tone = kindTone(c);
   const line = (style: object, color = c.foregroundMuted) => <View style={{ position: "absolute", backgroundColor: color, ...style }} />;
   return (
     <ScrollView horizontal style={{ backgroundColor: c.surface0, borderColor: c.border, borderWidth: 1, borderRadius: 8 }}>
@@ -119,7 +129,7 @@ export function LoopCanvas({ steps, selected, onSelect, active, errors = {}, pro
           i ? (
             <View key={`f${i}`}>
               {line({ left: x(i - 1) + W, top: PAD + H / 2, width: GAP - 6, height: 1.5 })}
-              <Text style={{ position: "absolute", left: x(i) - 9, top: PAD + H / 2 - 9, color: c.foregroundMuted, fontSize: 12 }}>▶</Text>
+              <View style={{ position: "absolute", left: x(i) - 10, top: PAD + H / 2 - 6 }}><Icon name="ChevronRight" size={12} color={c.foregroundMuted} /></View>
             </View>
           ) : null,
         )}
@@ -133,7 +143,7 @@ export function LoopCanvas({ steps, selected, onSelect, active, errors = {}, pro
               {e.froms.map((f) => <View key={f}>{line({ left: x(f) + W / 2 + 8, top: PAD + H, width: 1.5, height: y - PAD - H }, color)}</View>)}
               {line({ left: tx, top: y, width: fx - tx, height: 1.5 }, color)}
               {line({ left: tx, top: PAD + H + 8, width: 1.5, height: y - PAD - H - 8 }, color)}
-              <Text style={{ position: "absolute", left: tx - 5, top: PAD + H - 2, color, fontSize: 10 }}>▲</Text>
+              <View style={{ position: "absolute", left: tx - 5, top: PAD + H - 1 }}><Icon name="ChevronUp" size={12} color={color} /></View>
               <Text style={{ position: "absolute", left: tx + 8, top: y - 15, color, fontSize: 11 }}>{e.label}</Text>
             </View>
           );
@@ -159,13 +169,13 @@ export function LoopCanvas({ steps, selected, onSelect, active, errors = {}, pro
               }}
             >
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Text style={{ color: tone[s.kind] ?? c.foreground, fontSize: 12, fontWeight: "700" }}>{KIND_ICON[s.kind] ?? "?"}</Text>
+                <KindIcon kind={s.kind} size={13} />
                 <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, fontWeight: "600", flexShrink: 1 }}>
                   {i + 1}. {s.name}
                 </Text>
-                {err ? <Text style={{ color: c.statusDanger, fontSize: 12 }}>⚠</Text> : null}
-                {st === "done" ? <Text accessibilityLabel="done" style={{ color: c.statusSuccess, fontSize: 12 }}>✓</Text> : null}
-                {st === "stopped" ? <Text accessibilityLabel="stopped here" style={{ color: c.statusDanger, fontSize: 12 }}>✕</Text> : null}
+                {err ? <View accessibilityLabel="has a problem"><Icon name="TriangleAlert" size={12} color={c.statusDanger} /></View> : null}
+                {st === "done" ? <View accessibilityLabel="done"><Icon name="Check" size={12} color={c.statusSuccess} /></View> : null}
+                {st === "stopped" ? <View accessibilityLabel="stopped here"><Icon name="X" size={12} color={c.statusDanger} /></View> : null}
               </View>
               <Text style={{ color: c.foregroundMuted, fontSize: 11 }}>{KIND_LABEL[s.kind] ?? s.kind}{on ? " · running" : st === "stopped" ? " · stopped here" : ""}{counts[i] ? ` · ${counts[i]}` : ""}</Text>
               <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 11, fontFamily: "monospace" }}>

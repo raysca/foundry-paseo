@@ -3,10 +3,11 @@
 // Publish asks which tasks waiting on older versions move to the new one. On a phone: a step list, a
 // screen per step, and Publish at the bottom.
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { Linking, Pressable, Text, View, useWindowDimensions } from "react-native";
-import { KIND_ICON, KIND_LABEL, LoopCanvas, kindTone, stepSummary, type Step } from "./canvas";
+import { KindIcon, KIND_LABEL, LoopCanvas, stepSummary, type Step } from "./canvas";
 import { Badge, Btn, Card, Choice, DiffLines, Field, go, Row, SCREEN, T, tint, useAct, useColors, useFoundry } from "./kit";
-import { Sheet, useBaseWrite, useLoopQuery } from "./loops";
+import { IconLine, Sheet, useBaseWrite, useLoopQuery } from "./loops";
 
 /** Step kinds the palette adds, with their starting fields. */
 export const PALETTE: { kind: string; make: (steps: Step[]) => Step }[] = [
@@ -163,7 +164,7 @@ export function Editor({ projectKey, projectName, baseRef, name, baseVersionId, 
   const problems = saved?.errors.length ?? 0;
   const baseN = base ? (versions.find((v) => v.id === base)?.n ?? "?") : null;
   const stateText = state === "saving" ? "Saving…" : state === "unsaved" ? "Unsaved changes" : "Draft saved";
-  const problemBadge = problems ? <Badge label={`${problems} problem${problems === 1 ? "" : "s"}`} tone="danger" /> : null;
+  const problemBadge = problems ? <IconLine icon="TriangleAlert" color={c.statusDanger}><Badge label={`${problems} problem${problems === 1 ? "" : "s"}`} tone="danger" /></IconLine> : null;
   const draftBadge = <Badge label={baseN ? `draft · based on v${baseN}` : "draft · new loop"} tone="warning" />;
   const canPublish = valid && state === "saved";
   const publishHint = problems ? `Fix ${phone ? `${problems} ` : "the "}problem${problems === 1 ? "" : "s"} to publish.` : null;
@@ -174,9 +175,9 @@ export function Editor({ projectKey, projectName, baseRef, name, baseVersionId, 
         <Alert title="Your last change wasn't saved">
           <T mono size={12} muted>{saveError}</T>
           <Row wrap>
-            <Btn label="Retry save" kind="primary" onPress={() => void save()} />
-            <Btn label="Keep editing" onPress={() => setSaveError(null)} />
-            <Btn label="Close and lose it" kind="dangerText" onPress={onClose} />
+            <Btn label="Retry save" icon="RotateCcw" kind="primary" onPress={() => void save()} />
+            <Btn label="Keep editing" icon="Pencil" onPress={() => setSaveError(null)} />
+            <Btn label="Close and lose it" icon="Trash2" kind="dangerText" onPress={onClose} />
           </Row>
         </Alert>
       ) : null}
@@ -185,11 +186,11 @@ export function Editor({ projectKey, projectName, baseRef, name, baseVersionId, 
           <T size={13}>{baseN ? `Your changes since v${baseN} are lost. v${baseN} stays as it is.` : `${name} was never published, so the whole loop goes.`}</T>
           <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
             <Btn label="Keep it" onPress={() => setDiscarding(false)} />
-            <Btn label="Discard" kind="danger" onPress={() => void discard()} />
+            <Btn label="Discard" icon="Trash2" kind="danger" onPress={() => void discard()} />
           </View>
         </Alert>
       ) : null}
-      {saved?.located.filter((e) => e.step === null).map((e) => <T key={e.message} size={12} style={{ color: c.statusDanger }}>⚠ {e.message}</T>)}
+      {saved?.located.filter((e) => e.step === null).map((e) => <IconLine key={e.message} icon="TriangleAlert" color={c.statusDanger} size={12}><T size={12} style={{ color: c.statusDanger }}>{e.message}</T></IconLine>)}
       {publishing ? (
         <Publish
           projectKey={projectKey}
@@ -217,7 +218,7 @@ export function Editor({ projectKey, projectName, baseRef, name, baseVersionId, 
       </Row>
       <T muted size={12}>The draft as it will be written to .foundry/loops/{name}.yaml. Edits show on the canvas once they parse.</T>
       <Field value={yaml} onChange={(t) => (setYaml(t), queue({ yaml: t }))} multiline mono />
-      {saved?.errors.map((e) => <T key={e} size={12} style={{ color: c.statusDanger }}>⚠ {e}</T>)}
+      {saved?.errors.map((e) => <IconLine key={e} icon="TriangleAlert" color={c.statusDanger} size={12}><T size={12} style={{ color: c.statusDanger }}>{e}</T></IconLine>)}
     </Card>
   );
 
@@ -228,11 +229,11 @@ export function Editor({ projectKey, projectName, baseRef, name, baseVersionId, 
         <View>
           <TopBar title={`${open + 1}. ${step.name}`} sub={state === "saved" ? "Saved" : stateText} back="Back to steps" onBack={() => setOpen(null)} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4, paddingLeft: 16, paddingRight: 8, borderBottomWidth: 1, borderColor: c.border }}>
-            <Text style={{ color: kindTone(c)[step.kind] ?? c.foreground, fontSize: 13 }}>{KIND_ICON[step.kind] ?? "?"}</Text>
+            <KindIcon kind={step.kind} size={14} />
             <T muted size={13} style={{ flex: 1 }}>{`${KIND_LABEL[step.kind] ?? step.kind} · step ${open + 1} of ${steps.length}`}</T>
-            <IconBtn label="↑" a11y="Move this step up" disabled={open === 0} onPress={() => move(open, -1)} big />
-            <IconBtn label="‹" a11y={open ? `Previous step: ${steps[open - 1]!.name}` : "Previous step"} disabled={open === 0} onPress={() => (setOpen(open - 1), setSelected(open - 1))} big />
-            <IconBtn label="›" a11y={open < steps.length - 1 ? `Next step: ${steps[open + 1]!.name}` : "Next step"} disabled={open === steps.length - 1} onPress={() => (setOpen(open + 1), setSelected(open + 1))} big />
+            <IconBtn icon="ArrowUp" a11y="Move this step up" disabled={open === 0} onPress={() => move(open, -1)} big />
+            <IconBtn icon="ChevronLeft" a11y={open ? `Previous step: ${steps[open - 1]!.name}` : "Previous step"} disabled={open === 0} onPress={() => (setOpen(open - 1), setSelected(open - 1))} big />
+            <IconBtn icon="ChevronRight" a11y={open < steps.length - 1 ? `Next step: ${steps[open + 1]!.name}` : "Next step"} disabled={open === steps.length - 1} onPress={() => (setOpen(open + 1), setSelected(open + 1))} big />
           </View>
           <View style={{ padding: 16, gap: 16 }}>
             {errorsByStep[open]?.length ? <ErrBox errors={errorsByStep[open]!} /> : null}
@@ -243,24 +244,23 @@ export function Editor({ projectKey, projectName, baseRef, name, baseVersionId, 
               <View style={{ gap: 8 }}>
                 <T size={13}>{`Remove ${step.name} from the draft?`}</T>
                 <Row>
-                  <Btn label="Yes, remove it" kind="danger" onPress={() => (remove(open), setOpen(null))} />
+                  <Btn label="Yes, remove it" icon="Trash2" kind="danger" onPress={() => (remove(open), setOpen(null))} />
                   <Btn label="Keep it" onPress={() => setRemoving(null)} />
                 </Row>
               </View>
             ) : (
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <View style={{ flex: 1 }}>
-                  <Btn label="Remove" kind="dangerText" a11yLabel={`Remove ${step.name}`} onPress={() => setRemoving(open)} />
+                  <Btn label="Remove" icon="Trash2" kind="dangerText" a11yLabel={`Remove ${step.name}`} onPress={() => setRemoving(open)} />
                 </View>
                 <View style={{ flex: 2 }}>
-                  <Btn label="Done" kind="primary" onPress={() => setOpen(null)} />
+                  <Btn label="Done" icon="Check" kind="primary" onPress={() => setOpen(null)} />
                 </View>
               </View>
             )}
           </Footer>
         </View>
       );
-    const tone = kindTone(c);
     return (
       <View>
         <TopBar title={`Editing ${name}`} sub={`${projectName} · loops`} back="Close editor" onBack={() => void close()} more={() => setSheet(true)} />
@@ -276,13 +276,12 @@ export function Editor({ projectKey, projectName, baseRef, name, baseVersionId, 
           ) : (
             <View>
               {steps.map((s, i) => {
-                const col = tone[s.kind] ?? c.foreground;
                 const bad = errorsByStep[i]?.[0];
                 return (
                   <View key={`${i}-${s.name}`} style={{ flexDirection: "row", gap: 12, alignItems: "stretch" }}>
                     <View style={{ width: 20, alignItems: "center" }}>
-                      <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 1, borderColor: col, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
-                        <Text style={{ color: col, fontSize: 9, fontWeight: "700" }}>{KIND_ICON[s.kind] ?? "?"}</Text>
+                      <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
+                        <KindIcon kind={s.kind} />
                       </View>
                       {i < steps.length - 1 ? <View style={{ flex: 1, width: 1, minHeight: 8, backgroundColor: c.border }} /> : null}
                     </View>
@@ -297,9 +296,13 @@ export function Editor({ projectKey, projectName, baseRef, name, baseVersionId, 
                           {`${i + 1}. ${s.name} `}
                           <Text style={{ color: c.foregroundMuted, fontSize: 11, fontWeight: "400" }}>{KIND_LABEL[s.kind] ?? s.kind}</Text>
                         </Text>
-                        <T mono size={11} style={{ color: bad ? c.statusDanger : c.foregroundMuted }} >{bad ? `⚠ ${bad}` : stepSummary(s)}</T>
+                        {bad ? (
+                          <IconLine icon="TriangleAlert" color={c.statusDanger} size={11}><T mono size={11} style={{ color: c.statusDanger }}>{bad}</T></IconLine>
+                        ) : (
+                          <T mono size={11} style={{ color: c.foregroundMuted }}>{stepSummary(s)}</T>
+                        )}
                       </View>
-                      <Text style={{ color: c.foregroundMuted, fontSize: 18 }}>›</Text>
+                      <Icon name="ChevronRight" size={18} color={c.foregroundMuted} />
                     </Pressable>
                   </View>
                 );
@@ -316,8 +319,9 @@ export function Editor({ projectKey, projectName, baseRef, name, baseVersionId, 
                   </Row>
                 </Card>
               ) : (
-                <Pressable accessibilityRole="button" onPress={() => setAdding(true)} style={{ minHeight: 48, borderRadius: 10, borderWidth: 1, borderStyle: "dashed", borderColor: c.border, alignItems: "center", justifyContent: "center" }}>
-                  <Text style={{ color: c.foregroundMuted, fontSize: 15, fontWeight: "500" }}>+ Add a step at the end</Text>
+                <Pressable accessibilityRole="button" onPress={() => setAdding(true)} style={{ minHeight: 48, borderRadius: 10, borderWidth: 1, borderStyle: "dashed", borderColor: c.border, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="Plus" size={16} color={c.foregroundMuted} />
+                  <Text style={{ color: c.foregroundMuted, fontSize: 15, fontWeight: "500" }}>Add a step at the end</Text>
                 </Pressable>
               )}
             </View>
@@ -325,7 +329,7 @@ export function Editor({ projectKey, projectName, baseRef, name, baseVersionId, 
         </View>
         {/* ponytail: at the end of the screen, not pinned; the screen scrolls in Paseo's own view. */}
         <Footer>
-          <Btn label="Publish" kind="primary" disabled={!canPublish} onPress={() => setPublishing(true)} />
+          <Btn label="Publish" icon="Rocket" kind="primary" disabled={!canPublish} onPress={() => setPublishing(true)} />
           {publishHint ? <T muted size={12} style={{ textAlign: "center" }}>{publishHint}</T> : null}
         </Footer>
         {sheet ? (
@@ -333,9 +337,9 @@ export function Editor({ projectKey, projectName, baseRef, name, baseVersionId, 
             title={name}
             onClose={() => setSheet(false)}
             items={[
-              { label: view === "visual" ? "YAML view" : "Steps view", onPress: () => setView(view === "visual" ? "yaml" : "visual") },
-              { label: "Discard draft", danger: true, onPress: () => setDiscarding(true) },
-              { label: "Close editor", onPress: () => void close() },
+              { label: view === "visual" ? "YAML view" : "Steps view", icon: view === "visual" ? "FileCode" : "ListOrdered", onPress: () => setView(view === "visual" ? "yaml" : "visual") },
+              { label: "Discard draft", icon: "Trash2", danger: true, onPress: () => setDiscarding(true) },
+              { label: "Close editor", icon: "X", onPress: () => void close() },
             ]}
           />
         ) : null}
@@ -346,6 +350,7 @@ export function Editor({ projectKey, projectName, baseRef, name, baseVersionId, 
   return (
     <View style={{ gap: 14 }}>
       <Row wrap>
+        <Icon name="Pencil" size={16} color={c.accent} />
         <T mono bold size={20}>{name}</T>
         <Badge label="editing" tone="info" />
         <View style={{ flexGrow: 1 }} />
@@ -354,15 +359,15 @@ export function Editor({ projectKey, projectName, baseRef, name, baseVersionId, 
       <Card style={{ paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12 }}>
         <Row wrap gap={10}>
           {draftBadge}
-          <T muted size={12} style={{ color: state === "saved" ? c.foregroundMuted : c.statusWarning }}>
-            {state === "saved" ? <Text style={{ color: c.statusSuccess }}>✓ </Text> : null}
-            {stateText}
-          </T>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            {state === "saved" ? <Icon name="Check" size={12} color={c.statusSuccess} /> : null}
+            <T muted size={12} style={{ color: state === "saved" ? c.foregroundMuted : c.statusWarning }}>{stateText}</T>
+          </View>
           {problemBadge}
           <View style={{ flexGrow: 1 }} />
-          <Btn label="Close editor" disabled={state === "saving"} onPress={() => void close()} />
-          <Btn label="Discard draft" kind="dangerText" onPress={() => setDiscarding(true)} />
-          <Btn label="Publish" kind="primary" disabled={!canPublish} onPress={() => setPublishing(true)} />
+          <Btn label="Close editor" icon="X" disabled={state === "saving"} onPress={() => void close()} />
+          <Btn label="Discard draft" icon="Trash2" kind="dangerText" onPress={() => setDiscarding(true)} />
+          <Btn label="Publish" icon="Rocket" kind="primary" disabled={!canPublish} onPress={() => setPublishing(true)} />
         </Row>
         {/* Why Publish is greyed out. */}
         {publishHint ? <T muted size={12} style={{ textAlign: "right" }}>{publishHint}</T> : null}
@@ -390,7 +395,7 @@ export function Editor({ projectKey, projectName, baseRef, name, baseVersionId, 
                       <View key={`${i}-${s.name}`} style={{ padding: 8, gap: 8, borderRadius: 8, backgroundColor: tint(c.statusDanger, "14") }}>
                         <T size={13}>{`Remove ${s.name} from the draft?`}</T>
                         <Row>
-                          <Btn label="Yes, remove it" kind="danger" onPress={() => remove(i)} />
+                          <Btn label="Yes, remove it" icon="Trash2" kind="danger" onPress={() => remove(i)} />
                           <Btn label="Keep it" onPress={() => setRemoving(null)} />
                         </Row>
                       </View>
@@ -436,7 +441,7 @@ function ErrBox({ errors }: { errors: string[] }) {
   const c = useColors();
   return (
     <View accessibilityRole="alert" style={{ gap: 4, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8, backgroundColor: tint(c.statusDanger, "14") }}>
-      {errors.map((e) => <T key={e} size={13} style={{ color: c.statusDanger }}>⚠ {e}</T>)}
+      {errors.map((e) => <IconLine key={e} icon="TriangleAlert" color={c.statusDanger}><T size={13} style={{ color: c.statusDanger }}>{e}</T></IconLine>)}
     </View>
   );
 }
@@ -445,12 +450,12 @@ function TopBar({ title, sub, back, onBack, more }: { title: string; sub: string
   const c = useColors();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", minHeight: 52, paddingHorizontal: 4, borderBottomWidth: 1, borderColor: c.border }}>
-      <IconBtn label="‹" a11y={back} onPress={onBack} big />
+      <IconBtn icon="ChevronLeft" a11y={back} onPress={onBack} big />
       <View style={{ flex: 1, minWidth: 0 }}>
         <T bold size={15}>{title}</T>
         <T muted size={12}>{sub}</T>
       </View>
-      {more ? <IconBtn label="⋯" a11y="Draft actions: YAML view, discard draft, close editor" onPress={more} big /> : null}
+      {more ? <IconBtn icon="Ellipsis" a11y="Draft actions: YAML view, discard draft, close editor" onPress={more} big /> : null}
     </View>
   );
 }
@@ -460,12 +465,12 @@ function Footer({ children }: { children: React.ReactNode }) {
   return <View style={{ paddingTop: 12, paddingHorizontal: 16, paddingBottom: 24, borderTopWidth: 1, borderColor: c.border, backgroundColor: c.surface1, gap: 6 }}>{children}</View>;
 }
 
-function IconBtn({ label, a11y, onPress, disabled, big }: { label: string; a11y: string; onPress: () => void; disabled?: boolean; big?: boolean }) {
+function IconBtn({ icon, a11y, onPress, disabled, big }: { icon: string; a11y: string; onPress: () => void; disabled?: boolean; big?: boolean }) {
   const c = useColors();
   const size = big ? 44 : 28;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={a11y} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} hitSlop={big ? undefined : 8} style={{ width: size, height: size, borderRadius: 6, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.35 : 1 }}>
-      <Text style={{ color: big ? c.foreground : c.foregroundMuted, fontSize: big ? 20 : 12 }}>{label}</Text>
+      <Icon name={icon} size={big ? 20 : 14} color={big ? c.foreground : c.foregroundMuted} />
     </Pressable>
   );
 }
@@ -475,26 +480,26 @@ function AddChip({ kind, onPress }: { kind: string; onPress: () => void }) {
   const c = useColors();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Add a ${KIND_LABEL[kind]} step`} onPress={onPress} style={{ minHeight: 32, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderStyle: "dashed", borderColor: c.border, flexDirection: "row", alignItems: "center", gap: 5 }}>
-      <Text style={{ color: kindTone(c)[kind] ?? c.foreground, fontSize: 11 }}>{KIND_ICON[kind]}</Text>
+      <KindIcon kind={kind} size={14} />
       <Text style={{ color: c.foreground, fontSize: 12, fontWeight: "500" }}>{KIND_LABEL[kind]}</Text>
     </Pressable>
   );
 }
 
-/** One row of the step list: its name selects it; ↑ ↓ move it; ✕ asks before removing it. */
+/** One row of the step list: its name selects it; the arrows move it; the cross asks before removing it. */
 function StepRow({ s, i, last, on, bad, onSelect, onUp, onDown, onRemove }: { s: Step; i: number; last: boolean; on: boolean; bad: boolean; onSelect: () => void; onUp: () => void; onDown: () => void; onRemove: () => void }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 4, paddingLeft: 10, paddingRight: 4, borderRadius: 8, backgroundColor: on ? tint(c.accent, "1a") : undefined, borderLeftWidth: 2, borderLeftColor: on ? c.accent : "transparent" }}>
-      <Text numberOfLines={1} style={{ color: kindTone(c)[s.kind] ?? c.foreground, fontSize: 10, width: 22, textAlign: "center" }}>{KIND_ICON[s.kind] ?? "?"}</Text>
+      <View style={{ width: 22, alignItems: "center" }}><KindIcon kind={s.kind} size={14} /></View>
       <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onSelect} style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0, minHeight: 28 }}>
         <Text numberOfLines={1} style={{ color: c.foreground, fontSize: 13, fontWeight: "500", flexShrink: 1 }}>{`${i + 1}. ${s.name}`}</Text>
-        {bad ? <Text accessibilityLabel="has a problem" style={{ color: c.statusDanger, fontSize: 12 }}>⚠</Text> : null}
+        {bad ? <View accessibilityLabel="has a problem"><Icon name="TriangleAlert" size={13} color={c.statusDanger} /></View> : null}
         <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 11, flex: 1, flexShrink: 1 }}>{KIND_LABEL[s.kind] ?? s.kind}</Text>
       </Pressable>
-      <IconBtn label="↑" a11y={`Move ${s.name} up`} disabled={i === 0} onPress={onUp} />
-      <IconBtn label="↓" a11y={`Move ${s.name} down`} disabled={last} onPress={onDown} />
-      <IconBtn label="✕" a11y={`Remove ${s.name}`} onPress={onRemove} />
+      <IconBtn icon="ArrowUp" a11y={`Move ${s.name} up`} disabled={i === 0} onPress={onUp} />
+      <IconBtn icon="ArrowDown" a11y={`Move ${s.name} down`} disabled={last} onPress={onDown} />
+      <IconBtn icon="X" a11y={`Remove ${s.name}`} onPress={onRemove} />
     </View>
   );
 }
@@ -542,7 +547,7 @@ function Properties({ step, steps, i, errors, onChange }: { step: Step; steps: S
   return (
     <Card tone={errors.length ? "danger" : undefined} style={{ padding: 16, gap: 14, borderRadius: 12 }}>
       <Row wrap>
-        <Text style={{ color: kindTone(c)[step.kind] ?? c.foreground, fontSize: 14 }}>{KIND_ICON[step.kind] ?? "?"}</Text>
+        <KindIcon kind={step.kind} size={16} />
         <T bold size={15}>{`${i + 1}. ${step.name}`}</T>
         <T muted size={13}>{KIND_LABEL[step.kind] ?? step.kind}</T>
       </Row>
@@ -673,7 +678,7 @@ function TaskTick({ k, n, on, onPress }: { k: string; n: number; on: boolean; on
   return (
     <Pressable accessibilityRole="checkbox" accessibilityLabel={k} accessibilityState={{ checked: on }} onPress={onPress} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 34, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? tint(c.accent, "1a") : undefined }}>
       <View style={{ width: 14, height: 14, borderRadius: 3, borderWidth: 1.4, borderColor: on ? c.accent : c.foregroundMuted, backgroundColor: on ? c.accent : undefined, alignItems: "center", justifyContent: "center" }}>
-        {on ? <Text style={{ color: c.accentForeground, fontSize: 10, fontWeight: "700", lineHeight: 12 }}>✓</Text> : null}
+        {on ? <Icon name="Check" size={10} color={c.accentForeground} /> : null}
       </View>
       <T mono size={12} style={{ fontWeight: "500" }}>{k}</T>
       <T muted size={12}>{`v${n} · waiting`}</T>
@@ -697,24 +702,23 @@ function Publish({ projectKey, name, base, next, baseRef, waiting, running, onRe
   if (result?.pr)
     return (
       <View accessibilityRole="summary" style={{ gap: 8, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: c.accent, backgroundColor: tint(c.accent, "14") }}>
-        <T bold>Opened PR #{result.pr.number}</T>
+        <IconLine icon="GitPullRequest" color={c.accent} size={15}><T bold>Opened PR #{result.pr.number}</T></IconLine>
         <T size={13}>The new version is used once the PR merges into {baseRef}{move.length ? `; ${andList(move)} move then` : ""}.</T>
         <Row>
-          <Btn label={`Open PR #${result.pr.number}`} onPress={() => void Linking.openURL(result.pr.url)} />
-          <Btn label="Done" kind="primary" onPress={onPublished} />
+          <Btn label={`Open PR #${result.pr.number}`} icon="GitPullRequest" onPress={() => void Linking.openURL(result.pr.url)} />
+          <Btn label="Done" icon="Check" kind="primary" onPress={onPublished} />
         </Row>
       </View>
     );
   if (result)
     return (
       <View accessibilityRole="summary" style={{ gap: 8, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: c.statusSuccess, backgroundColor: tint(c.statusSuccess, "14") }}>
-        <T bold>
-          <Text style={{ color: c.statusSuccess }}>✓ </Text>
-          Published {name} v{result.version?.n ?? next}
-        </T>
+        <IconLine icon="Check" color={c.statusSuccess} size={15}>
+          <T bold>Published {name} v{result.version?.n ?? next}</T>
+        </IconLine>
         {moved ? <T size={13}>{moved}</T> : null}
         <Row>
-          <Btn label="Done" kind="primary" onPress={onPublished} />
+          <Btn label="Done" icon="Check" kind="primary" onPress={onPublished} />
         </Row>
       </View>
     );
@@ -722,6 +726,7 @@ function Publish({ projectKey, name, base, next, baseRef, waiting, running, onRe
     return (
       <View accessibilityRole="alert" style={{ gap: 10, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: c.statusWarning, backgroundColor: tint(c.statusWarning, "14") }}>
         <Row wrap>
+          <Icon name="History" size={16} color={c.statusWarning} />
           <T bold style={{ flexGrow: 1, flexShrink: 1 }}>{`${name} changed on base since you started (now v${stale.n})`}</T>
           <T mono size={11} style={{ color: c.statusWarning }}>LOOP_STALE</T>
         </Row>
@@ -729,16 +734,19 @@ function Publish({ projectKey, name, base, next, baseRef, waiting, running, onRe
         {diff.data?.diff ? <DiffLines diff={diff.data.diff} /> : null}
         <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
           <Btn label="Cancel" onPress={onDone} />
-          <Btn label={`Rebase draft on v${stale.n}`} kind="primary" onPress={() => (onRebase(stale), setStale(null), onDone())} />
+          <Btn label={`Rebase draft on v${stale.n}`} icon="GitBranch" kind="primary" onPress={() => (onRebase(stale), setStale(null), onDone())} />
         </View>
       </View>
     );
   const all = waiting.map((x) => x.key);
   return (
     <Card style={{ padding: 20, gap: 16, borderRadius: 12, borderColor: c.accent }}>
-      <T bold size={17}>
-        Publish <T mono bold size={17}>{name}</T> v{next}
-      </T>
+      <Row>
+        <Icon name="Rocket" size={17} color={c.accent} />
+        <T bold size={17}>
+          Publish <T mono bold size={17}>{name}</T> v{next}
+        </T>
+      </Row>
       <Prop label="What changed" hint="Shown in the history and used as the commit message.">
         <Field value={note} onChange={setNote} placeholder="Two reworks before it comes to me" multiline />
       </Prop>
@@ -765,6 +773,7 @@ function Publish({ projectKey, name, base, next, baseRef, waiting, running, onRe
         <Btn label="Cancel" onPress={onDone} />
         <Btn
           label={`Publish v${next}${move.length ? ` and move ${move.length}` : ""}`}
+          icon="Rocket"
           kind="primary"
           disabled={w.pending}
           onPress={() =>

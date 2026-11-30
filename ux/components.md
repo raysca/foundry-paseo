@@ -100,15 +100,16 @@ Up to three badges on a task: "waiting on permission in Paseo" (warning), "waiti
 
 A horizontally scrolling diagram of a loop on `surface0` with a border and radius 8.
 
-- **Nodes:** 168×70, radius 8, `surface1`, in a row 44 px apart with a ▶ arrow between them. Each shows
-  a kind icon in the kind's colour (◆ Agent, </> Checks, ↺ Repro, ▣ Page check, ✓ Review, ◎ Human
-  gate), "1. build" (13 semibold), the kind label (11, plus "· running", "· stopped here", "· rejected
+- **Nodes:** 168×70, radius 8, `surface1`, in a row 44 px apart with a chevron between them. Each shows
+  a kind icon in the kind's colour, the same wherever a step is shown (Sparkles Agent in accent,
+  SquareTerminal Checks in blue, RotateCcw Repro in amber, Eye Page check in blue, Check Review in green,
+  UserRound Human gate in amber), "1. build" (13 semibold), the kind label (11, plus "· running", "· stopped here", "· rejected
   2×"), and a one-line mono summary (what it runs or its prompt).
 - **Back edges** under the nodes, in lanes: a review's rework or a gate's reject back to an agent step
   (danger), a check/repro/page step's fix rounds back to the agent before it (warning), labelled "on
   rework · up to 2", "on reject", "on failure · 2 fix rounds".
-- **States:** selected (accent 2 px border), has problems (danger border, ⚠), done (success border, ✓),
-  current (accent 2 px border, `surface2` fill), stopped (danger 2 px border, ✕), pending (60% opacity).
+- **States:** selected (accent 2 px border), has problems (danger border, warning triangle), done (success border,
+  check), current (accent 2 px border, `surface2` fill), stopped (danger 2 px border, cross), pending (60% opacity).
 - Used on the [task review](04-task-review.md) (progress), [loop page](07-loop-page.md) (select a step)
   and [loop editor](08-loop-editor.md) (select, problems).
 
