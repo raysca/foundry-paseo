@@ -69,6 +69,7 @@ Foundry has two loops and one helper:
 | **Verdict** | An agent's structured report: `pass`, `rework`, `fail`, or `human`, with a reason, findings and, for reviewers, the gates it could not run (`unverified`). |
 | **Review** | A recorded decision on an attempt (an agent verdict, your accept, rework, sign-off or reject) with the head and tree SHA it was made at. |
 | **Question** | A blocking question from an agent to a person, live (the agent waits) or waiting (the agent ended its turn). |
+| **Milestone** | A named group of a project's features with a goal, an optional target date and a position. A feature is in at most one. The roadmap forecasts each from recent throughput (tasks Done in the last 14 days), in order, and states its basis. |
 | **Card** | A PM proposal that changes work, with warnings, waiting for your yes. |
 | **Event** | An append-only ledger entry: kind, actor, entity, detail. Every state change writes one. |
 | **Actor** | Who made a change: `you` (the person), `system` (the orchestrator), `agent`, `pm`, `host-user` (someone acting through the host, outside Foundry). |

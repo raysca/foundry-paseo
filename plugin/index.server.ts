@@ -154,6 +154,8 @@ export default function contribute(server: PluginServerContext) {
         chat: store.all(`SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY project_id, thread ORDER BY id DESC) AS nth FROM chat) WHERE nth<=${CHAT_PER_THREAD} ORDER BY id`),
         chat_per_thread: CHAT_PER_THREAD,
         cards: store.all("SELECT * FROM cards ORDER BY id DESC LIMIT 100"),
+        // Each project's milestones with the forecast and its basis (M3.6).
+        roadmaps: store.projects().map((p) => foundry.milestones.roadmap(p.id)),
         pm_threads: (() => {
           const waiting = foundry.pm.waitingThreads();
           return store
@@ -336,14 +338,19 @@ export default function contribute(server: PluginServerContext) {
         }
         case "issue.refresh_pr":
           return { results: await foundry.quick.refreshPrs(String(args.key), "you") };
-        case "feature.create":
-          return foundry.planning.createFeature({
+        case "feature.create": {
+          const milestone = args.milestone == null || args.milestone === "" ? null : Number(args.milestone);
+          // A milestone that isn't there is refused before anything is made.
+          if (milestone != null) foundry.milestones.get(milestone);
+          const created = await foundry.planning.createFeature({
             projectId: Number(args.project_id ?? store.projectByKey(String(args.project))?.id),
             idea: String(args.idea ?? ""),
             title: args.title ? String(args.title) : undefined,
             flow: args.flow,
             grill: args.grill ?? null,
           });
+          return milestone != null ? foundry.milestones.assign(created.id, milestone) : created;
+        }
         case "feature.doc":
           return foundry.planning.readDoc(Number(args.id), args.kind);
         case "feature.answer":
@@ -459,6 +466,20 @@ export default function contribute(server: PluginServerContext) {
             ...(args.issue ? { issue: String(args.issue) } : {}),
           });
         }
+        case "milestone.create":
+          return foundry.milestones.create(pid(), { name: String(args.name ?? ""), goal: args.goal == null ? undefined : String(args.goal), targetDate: args.target_date ? String(args.target_date) : null });
+        case "milestone.update":
+          return foundry.milestones.update(Number(args.milestone), {
+            name: args.name == null ? undefined : String(args.name),
+            goal: args.goal == null ? undefined : String(args.goal),
+            targetDate: args.target_date === undefined ? undefined : args.target_date ? String(args.target_date) : null,
+          });
+        case "milestone.delete":
+          return foundry.milestones.remove(Number(args.milestone));
+        case "milestone.reorder":
+          return foundry.milestones.reorder(pid(), ((args.order ?? []) as unknown[]).map(Number));
+        case "feature.set_milestone":
+          return foundry.milestones.assign(Number(args.id), args.milestone == null || args.milestone === "" ? null : Number(args.milestone));
         case "card.accept":
           return foundry.pm.accept(Number(args.id));
         case "card.reject":

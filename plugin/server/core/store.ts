@@ -65,6 +65,8 @@ export interface Feature {
   planning_error: string | null;
   /** 1 for the first delivery; a reopened Done feature is on round 2, 3, ... (its branch gets -r<round>). */
   round: number;
+  /** The milestone it's planned in, if any (schema 20). */
+  milestone_id: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -555,6 +557,14 @@ export const MIGRATIONS: readonly string[] = [
      project_id INTEGER NOT NULL REFERENCES projects(id), thread TEXT NOT NULL, read_id INTEGER NOT NULL DEFAULT 0,
      PRIMARY KEY(project_id, thread));
    INSERT INTO chat_reads(project_id, thread, read_id) SELECT project_id, thread, MAX(id) FROM chat GROUP BY project_id, thread;`,
+  // 20: milestones per project (M3.6). A feature belongs to at most one; a feature from before has none.
+  // position orders the roadmap: work is forecast milestone by milestone in that order.
+  `CREATE TABLE milestones (
+     id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), name TEXT NOT NULL,
+     goal TEXT NOT NULL DEFAULT '', target_date TEXT, position INTEGER NOT NULL DEFAULT 0,
+     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+     UNIQUE(project_id, name));
+   ALTER TABLE features ADD COLUMN milestone_id INTEGER REFERENCES milestones(id);`,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

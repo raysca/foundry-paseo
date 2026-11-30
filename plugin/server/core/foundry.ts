@@ -18,6 +18,7 @@ import { Delivery } from "./delivery";
 import { ProjectManager } from "./pm";
 import { QuickTasks } from "./quick";
 import { LoopEditor } from "./loopeditor";
+import { Milestones } from "./roadmap";
 
 export interface FoundryConfig {
   /** Where Foundry keeps its own files (store). Worktrees are Paseo's. */
@@ -44,6 +45,8 @@ export class Foundry {
   readonly quick: QuickTasks;
   /** The loop designer's actions. */
   readonly loops: LoopEditor;
+  /** Milestones and the roadmap forecast (M3.6). */
+  readonly milestones: Milestones;
   private lastTriage = 0;
   private lastPrCheck = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -113,7 +116,9 @@ export class Foundry {
     this.pm = new ProjectManager(store, host, this.locks, this.tasks, () => this.requireSetup());
     this.quick = new QuickTasks(store, host, this.locks, this.tasks);
     this.loops = new LoopEditor(store, this.locks, this.tasks.versions);
+    this.milestones = new Milestones(store);
     this.pm.quick = this.quick;
+    this.pm.milestones = this.milestones;
   }
 
   /** One scheduler pass: start Ready work, move features whose Build has ended to Verify, and every
