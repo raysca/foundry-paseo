@@ -299,3 +299,116 @@ test("a PM turn that ignores the interrupt is stopped; one waiting on your permi
   assert.deepEqual([t.busy, t.agent_id], [0, null]);
   never.open();
 });
+
+// ---------- M3.6: planning proposals as Yes/No cards ----------
+
+test("\"start a feature for CSV export\" is a card with the draft; yes creates it in its milestone and starts Clarify", async () => {
+  const { store, host, foundry, p, chat, cards } = await setup();
+  host.behaviours.planner = () => {};
+  let proposed: any;
+  host.behaviours.pm = async (t: Turn) => {
+    proposed = await foundry.pm.proposeActions(
+      t.agentId,
+      [
+        { action: "create_milestone", name: "Beta", target_date: "2027-01-15", goal: "Friends can use it" },
+        { action: "create_feature", title: "CSV export", idea: "Export the board as CSV.\n\nOne row per task.", milestone: "Beta" },
+      ],
+      "You asked for CSV export in a new Beta milestone.",
+    );
+    t.reply("I drafted the feature on a card: say yes to start it.");
+  };
+  await foundry.pm.send(p.id, "Start a feature for CSV export, in a Beta milestone");
+  await host.idle();
+  assert.equal(proposed.status, "proposed", "a planning proposal always waits for your yes");
+  assert.deepEqual(proposed.warnings, []);
+  assert.equal(store.features(p.id).length, 0, "nothing is created before your yes");
+  assert.equal(foundry.milestones.list(p.id).length, 0);
+  assert.ok(host.notifications.some((n) => n.title === "The project manager needs your yes"));
+
+  const r = await foundry.pm.accept(cards()[0]!.id);
+  assert.equal(r.status, "accepted");
+  const [m] = foundry.milestones.list(p.id);
+  assert.deepEqual([m!.name, m!.target_date, m!.goal], ["Beta", "2027-01-15", "Friends can use it"]);
+  const [f] = store.features(p.id);
+  assert.equal(f!.title, "CSV export");
+  assert.equal(f!.milestone_id, m!.id);
+  assert.equal(f!.stage, "clarify");
+  assert.ok([...host.agents.values()].some((a) => a.role === "planner"), "Clarify started");
+  assert.deepEqual(parse<any>(cards()[0]!.result, {}).features, [{ slug: f!.slug, id: f!.id }]);
+  assert.equal(chat().at(-1)!.text, `Card ${cards()[0]!.id} applied.`);
+  const ev = store.events({ limit: 50 });
+  assert.ok(ev.some((e) => e.kind === "milestone_created" && e.actor === "you"), "your yes makes it yours");
+  assert.ok(ev.some((e) => e.kind === "card_proposed" && /create_feature CSV export/.test(e.detail)));
+});
+
+test("the project manager can't apply a planning proposal itself, and No changes nothing", async () => {
+  const { store, foundry, p, host, cards } = await setup();
+  host.behaviours.planner = () => {};
+  const csv = await foundry.planning.createFeature({ projectId: p.id, idea: "CSV export" });
+  foundry.milestones.create(p.id, { name: "Beta" });
+  const next = foundry.milestones.create(p.id, { name: "Launch" });
+  foundry.milestones.assign(csv.id, foundry.milestones.find(p.id, "Beta").id);
+  host.behaviours.pm = async (t: Turn) => {
+    await foundry.pm.proposeActions(t.agentId, [{ action: "move_feature", feature: csv.slug, milestone: "launch" }], "Move offline mode, as you asked.");
+    t.reply("On a card.");
+  };
+  await foundry.pm.send(p.id, "move CSV export to the next milestone");
+  await host.idle();
+  const card = cards()[0]!;
+  assert.equal(card.status, "proposed");
+  const own = await foundry.pm.accept(card.id, "pm");
+  assert.equal(own.status, "failed");
+  assert.match(String((own.result as any).error), /NEEDS_YES/);
+  assert.notEqual(store.feature(csv.id)!.milestone_id, next.id);
+
+  host.behaviours.pm = async (t: Turn) => {
+    await foundry.pm.proposeActions(t.agentId, [{ action: "move_feature", feature: String(csv.id), milestone: String(next.id) }], "Again.");
+    t.reply("On a card.");
+  };
+  await foundry.pm.send(p.id, "try again");
+  await host.idle();
+  foundry.pm.reject(cards()[1]!.id);
+  assert.notEqual(store.feature(csv.id)!.milestone_id, next.id);
+  host.behaviours.pm = async (t: Turn) => {
+    await foundry.pm.proposeActions(t.agentId, [{ action: "move_feature", feature: csv.slug, milestone: "Launch" }], "Once more.");
+    t.reply("On a card.");
+  };
+  await foundry.pm.send(p.id, "ok, move it");
+  await host.idle();
+  await foundry.pm.accept(cards()[2]!.id);
+  assert.equal(store.feature(csv.id)!.milestone_id, next.id, "moved, because you said yes");
+});
+
+test("a new date earlier than the forecast warns with its basis; bad references are refused before a card", async () => {
+  const { store, foundry, p, host, cards } = await setup();
+  host.behaviours.planner = () => {};
+  const f = await foundry.planning.createFeature({ projectId: p.id, idea: "Search" });
+  const m = foundry.milestones.create(p.id, { name: "Beta" });
+  foundry.milestones.assign(f.id, m.id);
+  for (let n = 0; n < 3; n++) store.createIssue({ projectId: p.id, featureId: f.id, origin: "feature", title: `t${n}`, status: "Ready" });
+  // One task done today: 1/14 a day, so 3 tasks take 42 days.
+  const done = store.createIssue({ projectId: p.id, origin: "quick", title: "done", status: "Done" });
+  store.event("issue_status", { project: p.id, issue: done.key, detail: { from: "In_Review", to: "Done" } });
+  const errors: string[] = [];
+  host.behaviours.pm = async (t: Turn) => {
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const r = await foundry.pm.proposeActions(t.agentId, [{ action: "update_milestone", milestone: "Beta", target_date: tomorrow }], "You asked to pull Beta in.");
+    assert.equal(r.status, "proposed");
+    for (const bad of [
+      { action: "move_feature", feature: "nope", milestone: "Beta" },
+      { action: "move_feature", feature: f.slug, milestone: "Gamma" },
+      { action: "create_feature", title: "X", idea: "" },
+      { action: "create_milestone", name: "beta" },
+      { action: "update_milestone", milestone: "Beta", target_date: "soon" },
+    ])
+      await foundry.pm.proposeActions(t.agentId, [bad as any], "bad").catch((e) => errors.push(e.code));
+    t.reply("ok");
+  };
+  await foundry.pm.send(p.id, "pull Beta in to tomorrow");
+  await host.idle();
+  assert.deepEqual(errors, ["NOT_FOUND", "NOT_FOUND", "IDEA_REQUIRED", "MILESTONE_NAME_TAKEN", "INVALID_DATE"]);
+  assert.equal(cards().length, 1);
+  const w = parse<string[]>(cards()[0]!.warnings, []);
+  assert.equal(w.length, 1);
+  assert.match(w[0]!, /The forecast for Beta is .* after the new date .*3 tasks to go/);
+});

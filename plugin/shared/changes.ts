@@ -12,6 +12,7 @@ export const CHANGES: Change[] = [
     version: "0.7.0",
     notes: [
       "Milestones: group a project's features into milestones with a goal and a target date, on the project page. Pick one when you create a feature, or change it on the feature's page.",
+      "Ask the project manager to start a feature, add a milestone, change a date or move a feature to another milestone: it drafts the change on a Yes/No card, and nothing changes until you say yes. Yes on a feature draft creates it and starts Clarify. When it sees a date at risk on its own, it says so and changes nothing.",
       "Roadmap forecast: each milestone shows the tasks left and when they're forecast to finish, from how many tasks reached Done in the last 14 days, with the arithmetic in words and how many days late it is when it's past its date. The project manager reads the same roadmap.",
     ],
   },
