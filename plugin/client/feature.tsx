@@ -142,7 +142,7 @@ function Working({ f, phase, asking, openAgent }: { f: any; phase: any; asking: 
         <T bold>{what}</T>
         <T muted size={12}>Since {when(phase.since, "time")} · {then} · this view updates by itself</T>
       </View>
-      {openAgent && f.planner_agent_id ? <Btn label="Watch it in Paseo" onPress={() => openAgent(f.planner_agent_id)} /> : null}
+      {openAgent && f.planner_agent_id ? <Btn label="Watch it in Paseo" icon="Eye" onPress={() => openAgent(f.planner_agent_id)} /> : null}
     </View>
   );
 }
@@ -233,10 +233,14 @@ function Stages({ stage, gaps, view, onPick }: { stage: string; gaps: number; vi
  */
 function HeldBranch({ hold, featureId, slice, branch }: { hold?: { key: string; value: string; head?: string | null }; featureId: number; slice?: number; branch?: string | null }) {
   const act = useAct();
+  const c = useColors();
   if (!hold || hold.value !== "INTEGRATION_MOVED") return null;
   return (
     <Card tone="warning">
-      <T bold>Tasks are paused: {branch ?? "the branch"} changed outside Foundry</T>
+      <Row>
+        <KindTile icon="GitBranch" color={c.statusWarning} size={30} />
+        <T bold style={{ flex: 1 }}>Tasks are paused: {branch ?? "the branch"} changed outside Foundry</T>
+      </Row>
       <T size={13}>
         Someone committed to it, reset it or left uncommitted changes{hold.head ? ` (it is at ${short(hold.head)} now)` : ""}. Foundry won't merge tasks into a branch it
         doesn't know. If the change is meant to stay, commit or discard any uncommitted changes, then adopt the current head. If not, put the branch back and Foundry carries on by itself.
@@ -245,6 +249,7 @@ function HeldBranch({ hold, featureId, slice, branch }: { hold?: { key: string; 
         <Row>
           <Btn
             label="Adopt current head"
+            icon="Check"
             kind="primary"
             disabled={act.pending}
             onPress={() => void act.run("feature.adopt_head", { id: featureId, ...(slice ? { slice } : {}), head_sha: hold.head }, "Foundry took the branch as it is now")}
@@ -259,6 +264,7 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
   const act = useAct();
   const [cancelling, setCancelling] = useState(false);
   const [more, setMore] = useState(false);
+  const c = useColors();
   const running = s.issues.filter((i) => i.feature_id === f.id && i.status === "In_Progress");
   const canCancel = f.status !== "cancelled" && f.stage !== "done";
   return (
@@ -294,24 +300,30 @@ function Header({ s, f, row, projectKey }: { s: State; f: any; row: any; project
       <FeatureMilestone s={s} f={f} />
       {f.planning_error ? (
         <Card tone="danger">
-          <T>{f.planning_error}</T>
-          <Row><Btn label="Retry the planning turn" kind="primary" onPress={() => void act.run("feature.retry", { id: f.id })} /></Row>
+          <Row>
+            <KindTile icon="CircleAlert" color={c.statusDanger} size={30} />
+            <T style={{ flex: 1 }}>{f.planning_error}</T>
+          </Row>
+          <Row><Btn label="Retry the planning turn" icon="RefreshCw" kind="primary" onPress={() => void act.run("feature.retry", { id: f.id })} /></Row>
         </Card>
       ) : null}
       <HeldBranch hold={s.holds?.find((x) => x.key === `feature_hold:${f.id}`)} featureId={f.id} branch={f.branch} />
       {f.status === "paused" ? (
         // Pausing stops new tasks only: say so, and list what is still running (BUGS UX5).
-        <T muted size={13}>
+        <Row>
+        <Icon name="Pause" size={14} color={c.statusWarning} />
+        <T muted size={13} style={{ flex: 1 }}>
           Paused: no new task starts and the feature doesn't move on to Verify or Ship.{" "}
           {running.length ? `Still running until they finish: ${running.map((i) => `${i.key} ${i.title}`).join(", ")}. Stop one from its task page.` : "Nothing of it is running."}
         </T>
+        </Row>
       ) : null}
       {cancelling && f.status !== "cancelled" ? (
         // Cancelling can't be undone: say what it does and ask once more (BUGS UX6).
         <Card tone="danger">
           <T size={13}>Cancel {f.title}? No new task of it starts, and a planning turn in progress is stopped. Its branch, docs and tasks stay, but the feature can't be resumed.</T>
           <Row>
-            <Btn label="Yes, cancel the feature" kind="danger" disabled={act.pending} onPress={async () => (await act.run("feature.cancel", { id: f.id }, "Feature cancelled")) && setCancelling(false)} />
+            <Btn label="Yes, cancel the feature" icon="X" kind="danger" disabled={act.pending} onPress={async () => (await act.run("feature.cancel", { id: f.id }, "Feature cancelled")) && setCancelling(false)} />
             <Btn label="Keep it" onPress={() => setCancelling(false)} />
           </Row>
         </Card>
@@ -333,13 +345,14 @@ function Meta({ icon, label, children }: { icon: string; label: string; children
 
 function SpecChange({ s, f }: { s: State; f: any }) {
   const act = useAct();
+  const c = useColors();
   if (!f.spec_change_open) return null;
   const spec = s.docs.find((d) => d.feature_id === f.id && d.kind === "spec");
   const change = s.proposals.find((p) => p.feature_id === f.id && p.kind === "change" && p.status === "proposed");
   const step = change ? "The project manager proposed one change set below. Approve it all or nothing." : spec?.status === "in_review" ? "Approve the changed spec below, then the project manager proposes a change set for the tasks." : "The project manager is restating the requirements.";
   return (
     <Card>
-      <Row><Badge label="spec changed" tone="warning" /><T bold>A spec change is open</T></Row>
+      <Row><KindTile icon="Pencil" color={c.statusWarning} /><Badge label="spec changed" tone="warning" /><T bold>A spec change is open</T></Row>
       <T size={13}>The plan and task list are stale and new tasks don't start until the change is settled. {step}</T>
       <Row><Btn label="Discard the change" icon="Undo2" onPress={() => void act.run("feature.discard_change", { id: f.id })} /></Row>
     </Card>
@@ -461,6 +474,7 @@ function DocView({ s, f, kind, body }: { s: State; f: any; kind: DocKind; body?:
   // No SHA on the button: the approval still names the revision shown and is refused if it moved.
   const approveLabel = quick ? "Approve spec, plan and tasks" : `Approve ${kind === "tasks" ? "the task list" : `the ${kind}`}`;
   const [more, setMore] = useState(false);
+  const c = useColors();
   // While the project manager rewrites this doc, say so over it: what you read is about to change (BUGS UX12).
   const revising = phase?.state === "drafting" && (phase.doc === kind || phase.doc == null);
   return (
@@ -476,6 +490,7 @@ function DocView({ s, f, kind, body }: { s: State; f: any; kind: DocKind; body?:
           <Row>
             <Btn
               label="Save edit"
+              icon="Check"
               kind="primary"
               disabled={act.pending}
               onPress={async () => {
@@ -525,7 +540,7 @@ function DocView({ s, f, kind, body }: { s: State; f: any; kind: DocKind; body?:
                 const on = chosen.includes(c.id);
                 return (
                   <Row key={c.id} wrap>
-                    <Btn label={on ? "✓ Send" : "Don't send"} onPress={() => setPicked(on ? chosen.filter((x: number) => x !== c.id) : [...chosen, c.id])} />
+                    <Btn label={on ? "Send" : "Don't send"} icon={on ? "Check" : undefined} onPress={() => setPicked(on ? chosen.filter((x: number) => x !== c.id) : [...chosen, c.id])} />
                     <T size={13}>line {c.line}: {c.body}</T>
                   </Row>
                 );
@@ -535,6 +550,7 @@ function DocView({ s, f, kind, body }: { s: State; f: any; kind: DocKind; body?:
           <Field value={note} onChange={setNote} placeholder={`What should change in ${kind}.md?`} multiline />
           <Row>
             <Btn
+              icon="Send"
               label={chosen.length ? `Send revision request with ${chosen.length} comment${chosen.length === 1 ? "" : "s"}` : "Send revision request"}
               kind="primary"
               disabled={(!note.trim() && !chosen.length) || act.pending}
@@ -559,9 +575,12 @@ function DocView({ s, f, kind, body }: { s: State; f: any; kind: DocKind; body?:
         <Row wrap>
           {d.status === "in_review" && (!quick || kind === "tasks") ? <Btn label={approveLabel} icon="Check" kind="primary" disabled={!canApprove || !data || act.pending} onPress={() => void approve()} /> : null}
           {d.status === "in_review" && canApprove && (saved.length || pmOpen.length) ? (
-            <T muted size={12}>
-              ⚠ {[saved.length ? `${saved.length} comment${saved.length === 1 ? "" : "s"} not sent yet` : "", pmOpen.length ? `${pmOpen.length} from the project manager not resolved` : ""].filter(Boolean).join(", ")}. Approving leaves them open.
-            </T>
+            <Row gap={6}>
+              <Icon name="MessageSquareWarning" size={14} color={c.statusWarning} />
+              <T muted size={12}>
+                {[saved.length ? `${saved.length} comment${saved.length === 1 ? "" : "s"} not sent yet` : "", pmOpen.length ? `${pmOpen.length} from the project manager not resolved` : ""].filter(Boolean).join(", ")}. Approving leaves them open.
+              </T>
+            </Row>
           ) : null}
           {d.status === "in_review" && quick && kind !== "tasks" ? <T muted size={12}>Quick flow: you approve the spec, plan and tasks together on tasks.md.</T> : null}
           {d.status === "in_review" ? <Btn label="Revise" icon="RotateCcw" a11yLabel="Request a revision" onPress={() => setMode("revise")} /> : null}
@@ -591,7 +610,7 @@ function DocView({ s, f, kind, body }: { s: State; f: any; kind: DocKind; body?:
       ) : null}
       {mode === "comment" || mode === "history" ? (
         <Row>
-          {mode === "comment" && saved.length && d.status === "in_review" ? <Btn label="Send them as a revision request" kind="primary" onPress={() => setMode("revise")} /> : null}
+          {mode === "comment" && saved.length && d.status === "in_review" ? <Btn label="Send them as a revision request" icon="Send" kind="primary" onPress={() => setMode("revise")} /> : null}
           <Btn label="Back to the doc" icon="ArrowLeft" onPress={() => setMode("read")} />
         </Row>
       ) : null}
@@ -624,6 +643,7 @@ function DocLines({ f, kind, sha, text, comments }: { f: any; kind: DocKind; sha
             <Pressable onPress={() => setLine(line === n ? null : n)} style={{ flexDirection: "row", gap: 8, backgroundColor: line === n ? c.surface2 : here.length ? c.surface0 : "transparent" }}>
               <Text style={{ color: c.foregroundMuted, fontFamily: "monospace", fontSize: 12, width: 32, textAlign: "right" }}>{n}</Text>
               <Text selectable style={{ color: c.foreground, fontFamily: "monospace", fontSize: 12, flex: 1 }}>{l || " "}</Text>
+              {here.length ? <View accessibilityLabel={plural(here.length, "comment")} style={{ paddingRight: 4, justifyContent: "center" }}><Icon name="MessageSquare" size={12} color={c.accent} /></View> : null}
             </Pressable>
             {here.map((x) => (
               <CommentRow key={x.id} c={x} />
@@ -634,6 +654,7 @@ function DocLines({ f, kind, sha, text, comments }: { f: any; kind: DocKind; sha
                 <Row>
                   <Btn
                     label="Save comment"
+                    icon="Check"
                     kind="primary"
                     disabled={!body.trim() || act.pending}
                     onPress={async () => {
@@ -694,6 +715,7 @@ function CommentList({ comments, headSha }: { comments: any[]; headSha: string }
 
 /** Every revision of the doc, with the diff between any two (older first). */
 function History({ f, kind, headSha }: { f: any; kind: DocKind; headSha: string }) {
+  const c = useColors();
   const action = useRpc(actionRpc);
   const revs = useQuery({ queryKey: ["foundry-revisions", f.id, kind, headSha], queryFn: () => action({ action: "feature.revisions", args: { id: f.id, kind } }) as Promise<any> });
   const list: any[] = revs.data?.revisions ?? [];
@@ -716,6 +738,7 @@ function History({ f, kind, headSha }: { f: any; kind: DocKind; headSha: string 
         <Row key={r.sha} wrap>
           <Btn label={r.sha === a ? "● from" : "from"} disabled={r.sha === b} onPress={() => setFrom(r.sha)} />
           <Btn label={r.sha === b ? "● to" : "to"} disabled={r.sha === a} onPress={() => setTo(r.sha)} />
+          <Icon name="GitCommitHorizontal" size={12} color={c.foregroundMuted} />
           <T mono size={12}>{short(r.sha)}</T>
           <T size={13}>{r.author}</T>
           <T muted size={12}>{r.subject}</T>
@@ -789,7 +812,10 @@ function Proposal({ s, f, embedded }: { s: State; f: any; embedded?: boolean }) 
   return (
     <Section title={embedded ? "" : change ? "Change set (approve it on the task list)" : "Proposed tasks (approve them on the task list)"}>
       {(result.warnings ?? []).map((w: string, i: number) => (
-        <T key={i} size={13}>⚠ {w}</T>
+        <Row key={i}>
+          <Icon name="TriangleAlert" size={14} color={c.statusWarning} />
+          <T size={13} style={{ flex: 1 }}>{w}</T>
+        </Row>
       ))}
       {groups.map(({ sl, list }) => (
         <View key={sl?.n ?? 0} style={{ gap: 8 }}>
@@ -815,6 +841,7 @@ function Proposal({ s, f, embedded }: { s: State; f: any; embedded?: boolean }) 
       {list.map((t, i) => {
         const id = t.issue ?? t.ref;
         const isCut = cut.includes(t.ref);
+        const issue = t.issue ? s.issues.find((x) => x.key === t.issue) : undefined;
         // The version approving pins it to: the loop's latest.
         const loopV = (name: string) => {
           const v = ((s as any).loop_versions ?? []).find((x: any) => x.project_id === f.project_id && x.name === name);
@@ -824,8 +851,9 @@ function Proposal({ s, f, embedded }: { s: State; f: any; embedded?: boolean }) 
           <Card key={i} style={{ opacity: isCut ? 0.5 : 1, marginLeft: slices.length > 1 ? 16 : 0 }}>
             <Row wrap>
               {t.tag ? <Badge label={t.tag} tone={TAG_TONE[t.tag]} /> : null}
+              {issue ? <StatusMark status={issue.status} /> : null}
               <T bold>{id}</T>
-              <T>{t.title || s.issues.find((x) => x.key === t.issue)?.title || ""}</T>
+              <T>{t.title || issue?.title || ""}</T>
               {t.size ? <Badge label={t.size} /> : null}
               {t.loop ? <Badge label={`${t.loop} loop${loopV(t.loop)}`} tone="muted" /> : null}
               {isCut ? <Badge label="cut" tone="warning" /> : null}
@@ -1091,8 +1119,10 @@ function ShipCard({ s, f }: { s: State; f: any }) {
             <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface0 }}>
               <Icon name="GitBranch" size={13} color={c.foregroundMuted} />
               <T mono size={12}>{f.branch}</T>
+              <Icon name="GitCommitHorizontal" size={13} color={c.foregroundMuted} />
               <T mono muted size={12}>@ {short(ship.sha)}</T>
-              <T muted size={12}>→</T>
+              <View accessibilityLabel="into"><Icon name="ArrowRight" size={14} color={c.foregroundMuted} /></View>
+              <Icon name="GitBranch" size={13} color={c.foregroundMuted} />
               <T mono size={12}>{base}</T>
             </View>
             <T muted size={13}>Foundry merges in its own workspace. Nothing is pushed; push {base} yourself when you're ready.</T>
@@ -1100,7 +1130,10 @@ function ShipCard({ s, f }: { s: State; f: any }) {
           </>
         ) : ship?.pr ? (
           <>
-            <T bold size={16}>Pull request #{ship.pr.number} is open</T>
+            <Row>
+              <Icon name="GitPullRequest" size={16} color={c.accent} />
+              <T bold size={16}>Pull request #{ship.pr.number} is open</T>
+            </Row>
             <T muted size={13}>From {f.branch} at {short(ship.sha)}. Merge it on GitHub; Foundry checks every 5 minutes and moves the feature to Done when it merges. New commits on the branch send it back to Verify.</T>
             <Btn label={`Open PR #${ship.pr.number}`} icon="GitPullRequest" kind="primary" onPress={() => void openExternalUrl(ship.pr.url)} />
             <Btn label="Check the PR now" icon="RefreshCw" disabled={act.pending} onPress={() => void act.run("feature.refresh_pr", { id: f.id })} />
@@ -1111,7 +1144,12 @@ function ShipCard({ s, f }: { s: State; f: any }) {
               <Icon name={pr ? "GitPullRequest" : "GitMerge"} size={16} color={c.foregroundMuted} />
               <T size={13}>{pr ? `As a GitHub pull request into ${base}` : `By a local merge into ${base}`}</T>
             </View>
-            {f.stage === "ship" && prEvent?.kind === "pr_closed" ? <T size={13} style={{ color: c.statusWarning }}>⚠ The PR was closed without merging. Prepare the ship again to open a new one.</T> : null}
+            {f.stage === "ship" && prEvent?.kind === "pr_closed" ? (
+              <Row>
+                <Icon name="TriangleAlert" size={14} color={c.statusWarning} />
+                <T size={13} style={{ flex: 1, color: c.statusWarning }}>The PR was closed without merging. Prepare the ship again to open a new one.</T>
+              </Row>
+            ) : null}
             <T muted size={13}>
               {f.stage === "ship"
                 ? pr
@@ -1128,7 +1166,7 @@ function ShipCard({ s, f }: { s: State; f: any }) {
       {checkedOut && ship && !ship.pr ? (
         <View accessibilityRole="alert" style={{ gap: 10, padding: 16, borderRadius: 10, borderWidth: 1, borderColor: c.statusWarning, backgroundColor: c.surface1 }}>
           <View style={{ flexDirection: "row", gap: 10 }}>
-            <T style={{ color: c.statusWarning }}>⚠</T>
+            <Icon name="TriangleAlert" size={16} color={c.statusWarning} />
             <View style={{ flex: 1, gap: 4 }}>
               <T bold>{base} is checked out in <T mono size={12}>{checkedOut}</T></T>
               <T size={13}>Merging moves {base} under you. Uncommitted changes there stay, but your files change on disk. Switch that folder to another branch first, or merge anyway.</T>
@@ -1136,8 +1174,8 @@ function ShipCard({ s, f }: { s: State; f: any }) {
             </View>
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 }}>
-            <Btn label="I've switched branches, try again" disabled={act.pending} onPress={() => void accept(false)} />
-            <Btn label="Merge there anyway" kind="danger" disabled={act.pending} onPress={() => void accept(true)} />
+            <Btn label="I've switched branches, try again" icon="RefreshCw" disabled={act.pending} onPress={() => void accept(false)} />
+            <Btn label="Merge there anyway" icon="GitMerge" kind="danger" disabled={act.pending} onPress={() => void accept(true)} />
           </View>
         </View>
       ) : null}

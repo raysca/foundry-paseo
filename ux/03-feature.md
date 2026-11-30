@@ -57,9 +57,9 @@ No card: the page's own header.
   dimmed, a green check before the name), current (accent), ahead (grey); a failed Verify has a red
   warning icon. The open tab's name is bold (underlined when it is a done
   stage you opened). It is the only place the stage shows.
-- **Planning failed** (danger card): the error and **Retry the planning turn**.
-- **Held branch** (warning card): "Tasks are paused: <branch> changed outside Foundry", why, and
-  **Adopt current head**.
+- **Planning failed** (danger card): a red alert icon square, the error and **Retry the planning turn** (a refresh icon).
+- **Held branch** (warning card): an amber branch icon square, "Tasks are paused: <branch> changed outside Foundry", why, and
+  **Adopt current head** (a check icon).
 - Actions, right of the title: **▶ Resume** (primary, when paused) · a pause icon ("Pause new tasks",
   while active) · a quiet **⋯** icon ("More feature actions"), which reveals **Cancel feature** (danger).
   The project manager is the floating button with its count bubble, as on every Foundry screen.
@@ -115,7 +115,7 @@ The doc card has **modes**:
 |------|---------|
 | Read (default) | The rendered markdown and open comments (the doc's status is in its toggle) |
 | Comment on lines | The doc as numbered mono lines. Tap a line to open a comment field under it → **Save comment** (saved, not sent). Existing comments show under their line |
-| Request a revision | Pick which saved comments to send (toggle "✓ Send" / "Don't send"), a note field, **Send revision request with N comments** |
+| Request a revision | Pick which saved comments to send (toggle "Send" with a check icon / "Don't send"), a note field, **Send revision request with N comments** |
 | Edit | The raw markdown in a mono multiline field, **Save edit**, **Cancel**, and a note on what saving does at this stage |
 | Revisions | Every revision (sha, author, subject, "approved", "current") with **from** / **to** pickers and the diff between them |
 
@@ -138,7 +138,7 @@ Doc states:
 | Planner rewriting this doc | Warning card on top: "Revising… This view updates when the turn ends; approving waits until then." Approve and Edit are disabled |
 | Approve refused (doc moved) | Warning card "Not approved: <reason> It has been read again above; check it, then approve." |
 | Edit refused (stale) | Warning card "Not saved: … Copy your changes, cancel, and edit the new revision." |
-| Unsent comments when approving | "⚠ 2 comments not sent yet, 1 from the project manager not resolved. Approving leaves them open." |
+| Unsent comments when approving | A message-warning icon, then "2 comments not sent yet, 1 from the project manager not resolved. Approving leaves them open." |
 | Doc failed to load | "Could not load spec.md" with Retry |
 
 Comments: each shows who ("You · not sent yet", "You · sent", "Project manager", "· resolved"), the
@@ -157,7 +157,7 @@ row per requirement: ref (muted, e.g. `R1`), title, and per task covering it its
 Shown while a task list (or, after a spec change, a change set) is proposed. Title: "Proposed tasks
 (approve them on the task list)".
 
-- Warnings from the planner as "⚠" lines.
+- Warnings from the planner as lines after a warning icon.
 - Grouped by **slice** when there are several: a slice card (a layers icon, the title, a pull-request
   icon with "2 of 3" for its merge order, the goal) with an up-arrow icon (Move earlier) and a merge icon
   (Merge into slice 1).
@@ -200,7 +200,7 @@ over a red bar.
   - not prepared: a pull-request (or merge) icon and "As a GitHub pull request into main" or "By a local
     merge into main", a line on what
     Prepare the ship does, and **Prepare the ship** (primary, a rocket icon, enabled at Ship). A PR closed without
-    merging: "⚠ The PR was closed without merging. Prepare the ship again to open a new one."
+    merging: a warning icon and "The PR was closed without merging. Prepare the ship again to open a new one."
   - by pull request: "Pull request #12 is open", from <branch> at <sha>, **Open PR #12** (primary, a pull-request icon),
     **Check the PR now** (a refresh icon).
   - by local merge: "Ready to merge into main", a mono box (branch icon) `<branch> @ <sha> → main`, "Foundry merges
