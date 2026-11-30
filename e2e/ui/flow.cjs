@@ -150,8 +150,8 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
 
   await step("the project home with work in it", async () => {
     await p.getByText("Foundry", { exact: true }).first().click();
-    // The project's card on Foundry's home: its counts line is on no other card.
-    await p.getByText(/\d+ in progress · \d+ pending/).locator("visible=true").first().click();
+    // The project's card on Foundry's home: its progress bar is on no other card.
+    await p.getByRole("img", { name: /\d+ done, \d+ in progress/ }).locator("visible=true").first().click();
     await see("Quick tasks");
     await see("Project settings");
     await shot("home-work");

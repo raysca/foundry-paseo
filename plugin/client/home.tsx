@@ -1108,7 +1108,6 @@ function ProjectCard({ projectRef, f, s, phone }: { projectRef: ProjectRef; f: a
           <View style={{ flex: 1 }} />
           {st.waiting ? <Badge label={phone ? `${st.waiting} waiting` : `${st.waiting} waiting on you`} tone="warning" /> : null}
         </Row>
-        {phone ? null : <T mono muted size={12}>{p.rootPath}</T>}
         {total ? (
           <View accessibilityRole="image" accessibilityLabel={`${st.done} done, ${st.inProgress} in progress, ${st.pending} pending`} style={{ flexDirection: "row", gap: 2, height: 6, borderRadius: 3, overflow: "hidden" }}>
             {st.done ? <View style={{ flex: st.done, backgroundColor: c.statusSuccess }} /> : null}
@@ -1116,7 +1115,7 @@ function ProjectCard({ projectRef, f, s, phone }: { projectRef: ProjectRef; f: a
             {st.pending ? <View style={{ flex: st.pending, backgroundColor: c.border }} /> : null}
           </View>
         ) : null}
-        <T muted size={13}>{st.inProgress} in progress · {st.pending} pending · {st.done} done</T>
+        <Counts inProgress={st.inProgress} pending={st.pending} done={st.done} />
       </Card>
     );
   }
@@ -1145,12 +1144,33 @@ function ProjectCard({ projectRef, f, s, phone }: { projectRef: ProjectRef; f: a
       onPress={() => setConfirming(true)}
       style={{ ...box, flexDirection: phone ? "row" : "column", alignItems: phone ? "center" : "flex-start", minHeight: phone ? 56 : undefined, borderWidth: 1, borderStyle: "dashed", borderColor: c.border }}
     >
-      <View style={{ flex: phone ? 1 : undefined, gap: phone ? 0 : 10 }}>
+      <View style={{ flex: phone ? 1 : undefined }}>
         <T bold size={15}>{p.displayName}</T>
-        <T mono muted size={12}>{p.rootPath}</T>
       </View>
       <Text style={{ color: c.accent, fontSize: 13 }}>{phone ? "Start" : "Start using Foundry here"}</Text>
     </Pressable>
+  );
+}
+
+/** A project's features by stage as an icon and a count each; a stage with none isn't shown. */
+function Counts({ inProgress, pending, done }: { inProgress: number; pending: number; done: number }) {
+  const c = useColors();
+  const label = [inProgress && `${inProgress} in progress`, pending && `${pending} pending`, done && `${done} done`].filter(Boolean).join(", ");
+  if (!label) return null;
+  const ring = { width: 13, height: 13, borderRadius: 7, borderWidth: 2 } as const;
+  const item = (n: number, icon: React.ReactNode) =>
+    n ? (
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        {icon}
+        <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>{n}</Text>
+      </View>
+    ) : null;
+  return (
+    <View accessibilityRole="text" accessibilityLabel={label} style={{ flexDirection: "row", gap: 14 }}>
+      {item(inProgress, <View style={{ ...ring, borderColor: c.accent, overflow: "hidden" }}><View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: "50%", backgroundColor: c.accent }} /></View>)}
+      {item(pending, <View style={{ ...ring, borderColor: c.foregroundMuted, borderStyle: "dashed" }} />)}
+      {item(done, <View style={{ width: 13, height: 13, borderRadius: 7, backgroundColor: c.statusSuccess, alignItems: "center", justifyContent: "center" }}><Text style={{ color: c.surface0, fontSize: 9, fontWeight: "700", lineHeight: 11 }}>✓</Text></View>)}
+    </View>
   );
 }
 
@@ -1186,10 +1206,7 @@ function Orphans({ s, hostId, phone }: { s: State; hostId: string; phone: boolea
               <T bold size={15}>{p.name}</T>
               <KeyPill k={p.key} />
             </Row>
-            <T muted size={12}>
-              {phone ? null : <T mono muted size={12}>{p.repo}</T>}
-              {phone ? "Not a Paseo project" : " · not a Paseo project"}
-            </T>
+            <T muted size={12}>Not a Paseo project</T>
           </View>
           {phone ? <Text style={{ color: c.foregroundMuted, fontSize: 18 }}>›</Text> : null}
         </Card>

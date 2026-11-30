@@ -78,7 +78,7 @@ Layout:
 5. **USING FOUNDRY** (a small caps label): cards for projects Foundry already works in.
 6. **NOT USED YET**: the other Paseo git projects.
 7. **OTHER FOUNDRY PROJECTS**: Foundry projects whose repo is no longer a Paseo project, so they stay
-   reachable: dimmed cards with the name, key and "<repo> · not a Paseo project".
+   reachable: dimmed cards with the name, key and "Not a Paseo project".
 
 Cards sit three across on a desktop and one per row on a phone.
 
@@ -86,8 +86,8 @@ Cards sit three across on a desktop and one per row on a phone.
 
 | Variant | Content | Tap |
 |---------|---------|-----|
-| Using Foundry | Name, key in a mono pill (e.g. `WEB`), "N waiting on you" warning badge at the right (and an accent border) when something waits, the repo path in mono, a bar of done (green), in progress (accent) and pending (grey), then "2 in progress · 1 pending · 4 done" | Opens [Project home](02-project-home.md) |
-| Not used yet | A dashed card: name, repo path in mono, "Start using Foundry here" in the accent colour | Opens the adopt confirmation in the card |
+| Using Foundry | Name, key in a mono pill (e.g. `WEB`), "N waiting on you" warning badge at the right (and an accent border) when something waits, a bar of done (green), in progress (accent) and pending (grey), then an icon and count per stage (half-filled accent circle: in progress; dashed grey circle: pending; green check: done). A stage with none is left out, and a project with no features shows no counts. No repo path | Opens [Project home](02-project-home.md) |
+| Not used yet | A dashed card: name and "Start using Foundry here" in the accent colour | Opens the adopt confirmation in the card |
 | Adopt confirmation | Two short paragraphs: agents work in their own workspaces and branches, your checkout is untouched; nothing is pushed until you ship (PR or local merge). **Yes, start here** (primary) and **Cancel** | Yes → creates the project and opens its home |
 
 Empty: if Paseo has no git projects, a card "Paseo has no git projects yet. Add one with "Add project"
@@ -114,5 +114,5 @@ This screen draws its own versions of "data deleted" and "safe mode" (full expla
   - Created: the ✓ large and centred over "Agent profiles are set up", one tile per row, **Go to
     projects** full width.
   - Projects: "Pick one to plan and build features in."; the update line is "Foundry was updated. What's
-    new" with ✕ ("Dismiss"); used cards drop the path and say "3 waiting"; a not-used card is one row
+    new" with ✕ ("Dismiss"); used cards say "3 waiting"; a not-used card is one row
     with **Start** at the right; other Foundry projects say "Not a Paseo project" with ›.
