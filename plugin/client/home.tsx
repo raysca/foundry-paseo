@@ -381,29 +381,51 @@ function FeatureRow({ r, phone }: { r: any; phone?: boolean }) {
   );
 }
 
-/** What the setup check found to fix, other than missing profiles (the welcome guide sets those up). */
+/** What the setup check found to fix, other than missing profiles (the welcome guide sets those up):
+ * one line each, its fix folded behind "How to fix". */
 function SetupFindings({ setup }: { setup: any }) {
   const bad = (setup?.findings ?? []).filter((f: any) => (f.level === "error" || f.level === "warn") && f.code !== "PROFILE_MISSING");
+  return <>{bad.map((f: any) => <FindingRow key={f.code + f.message} f={f} />)}</>;
+}
+
+function FindingRow({ f }: { f: any }) {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
   return (
-    <>
-      {bad.map((f: any) => (
-        <Text key={f.code} style={{ fontSize: 13 }}>
-          {f.message}
-          {f.fix ? ` ${f.fix}` : ""}
-        </Text>
-      ))}
-    </>
+    <View style={{ gap: 4 }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+        <View style={{ paddingTop: 2 }}>
+          <Icon name={f.level === "error" ? "CircleX" : "TriangleAlert"} size={14} color={f.level === "error" ? c.statusDanger : c.statusWarning} />
+        </View>
+        <Text style={{ flex: 1, fontSize: 13, color: c.foreground }}>{f.message}</Text>
+        {f.fix ? (
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Text style={{ color: c.accent, fontSize: 12 }}>How to fix</Text>
+            <Icon name={open ? "ChevronUp" : "ChevronDown"} size={12} color={c.accent} />
+          </Pressable>
+        ) : null}
+      </View>
+      {open && f.fix ? <Text selectable style={{ marginLeft: 22, fontSize: 12, color: c.foregroundMuted }}>{f.fix}</Text> : null}
+    </View>
   );
 }
 
-/** The one setup card, on every screen that needs it (BUGS UX11). Missing profiles open the agents step. */
+/** The one setup card, on every screen that needs it (BUGS UX11). Missing profiles open the agents step.
+ * Red when something stops work; amber when it only warns. */
 function Setup({ setup }: { setup: any }) {
   const bad = (setup?.findings ?? []).filter((f: any) => f.level === "error" || f.level === "warn");
   if (!bad.length) return null;
   const missing = bad.some((f: any) => f.code === "PROFILE_MISSING");
+  const error = bad.some((f: any) => f.level === "error");
   return (
     // Foundry's home shows the welcome guide's agents step while a profile is missing (BUGS UX3).
-    <Banner tone="danger" icon={missing ? "UserRoundX" : "TriangleAlert"} title={missing ? "Agents aren't set up" : "Setup needs attention"} detail={missing ? "no agent can start" : "Settings → Foundry checks again"} action={missing ? <Btn label="Set up" a11yLabel="Set up Foundry's agents" onPress={() => go(SCREEN.home)} /> : undefined}>
+    <Banner
+      tone={error ? "danger" : "warning"}
+      icon={missing ? "UserRoundX" : "TriangleAlert"}
+      title={missing ? "Agents aren't set up" : error ? "Setup needs attention" : bad.length === 1 ? "A setup warning" : `${bad.length} setup warnings`}
+      detail={missing ? "no agent can start" : "Settings → Foundry checks again"}
+      action={missing ? <Btn label="Set up" a11yLabel="Set up Foundry's agents" onPress={() => go(SCREEN.home)} /> : undefined}
+    >
       <SetupFindings setup={setup} />
     </Banner>
   );

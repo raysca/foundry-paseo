@@ -145,10 +145,12 @@ Awaiting Human), ▶ (Start, Backlog with nothing to wait on) or a pull-request 
 
 ## Setup needs attention
 
-Shown when the setup check has warnings or errors. If an agent profile is missing: "Agents aren't set
-up · no agent can start" and **Set up** ("Set up Foundry's agents"; goes to [Foundry
-home](01-welcome-and-projects.md), which shows the agents step). Otherwise "Setup needs attention ·
-Settings → Foundry checks again". Other findings are listed as lines under it.
+Shown when the setup check has warnings or errors: red when one stops work, amber when they only warn.
+If an agent profile is missing: "Agents aren't set up · no agent can start" and **Set up** ("Set up
+Foundry's agents"; goes to [Foundry home](01-welcome-and-projects.md), which shows the agents step).
+Otherwise "Setup needs attention" (an error) or "A setup warning" / "2 setup warnings", then "· Settings
+→ Foundry checks again". Under it, one line per finding after a red cross (error) or amber warning icon,
+with **How to fix ⌄** at its end, which unfolds the fix under it.
 
 ## States
 
