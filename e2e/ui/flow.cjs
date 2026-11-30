@@ -49,10 +49,14 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
     await see("Projects");
     await see("Not used yet");
     await shot("projects");
+    // The same list at phone width: one card per row.
+    const size = p.viewportSize();
+    await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(800); await shot("projects-phone");
+    await p.setViewportSize(size); await see("Not used yet");
   });
 
   await step("start using the Paseo project with Foundry from its card", async () => {
-    await press("Start using Foundry here");
+    await press("Start using Foundry here", false);
     // The first time a repo is used, Foundry says what it will do there and waits for a yes.
     await see("Nothing is pushed until you ship a feature");
     await shot("project-notice");

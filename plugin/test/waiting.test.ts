@@ -113,7 +113,9 @@ test("a stall nudge pushes an item once after it has waited the set hours", asyn
   await foundry.digest.nudge(new Date(Date.parse("2026-12-03T08:30:00Z")));
   assert.equal(host.notifications.length, 1, "once per item");
   // Asked again: a new wait, so a new nudge once it stalls.
-  store.run("UPDATE questions SET status='answered'");
+  // Only this task's question: answering the old one too would leave it waiting since its status change,
+  // which is the real clock and so made the count depend on today's date.
+  store.run("UPDATE questions SET status='answered' WHERE issue_key=?", q.key);
   ask(q.key, "Green then?", "2026-12-03 09:00:00");
   await foundry.digest.nudge(new Date(Date.parse("2026-12-04T09:30:00Z")));
   assert.equal(host.notifications.length, 2);

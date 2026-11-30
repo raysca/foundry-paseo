@@ -155,7 +155,7 @@ test("a question waiting on you and a permission card pause the clocks", async (
 });
 
 test("repeated infrastructure failures pause auto-start until you resume it", async () => {
-  const { store, host, loop, issue, events } = await setup(ok, { maxRetries: 0, breakerThreshold: 2 });
+  const { store, host, loop, issue, drive, events } = await setup(ok, { maxRetries: 0, breakerThreshold: 2 });
   host.failStart = true;
   const [x, y, z] = [issue("One"), issue("Two"), issue("Three")];
   for (const k of [x.key, y.key]) await loop.start(k, "you");
@@ -170,9 +170,8 @@ test("repeated infrastructure failures pause auto-start until you resume it", as
   await loop.tick();
   assert.equal(store.issue(z.key)!.status, "Ready");
   loop.resumeAutostart("you");
-  await loop.tick();
-  await host.idle();
   assert.equal(loop.autostartPaused(), null);
-  assert.notEqual(store.issue(z.key)!.status, "Ready", "auto-start picked it up once resumed");
+  // A tick can find the previous one still running, so drive the timer as Foundry does until it starts.
+  await drive(() => store.issue(z.key)!.status !== "Ready");
   void events;
 });
