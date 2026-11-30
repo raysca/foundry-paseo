@@ -21,6 +21,9 @@ const log = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}]`,
   const press = async (text, exact = true) => {
     const el = p.getByRole("button", { name: text, exact }).locator("visible=true").first();
     await el.waitFor({ timeout: 120000 });
+    // A button drawn while the screen's last action is still settling is disabled (aria-disabled) and
+    // ignores a press: wait until it takes one.
+    for (let i = 0; i < 240 && (await el.getAttribute("aria-disabled")) === "true"; i++) await p.waitForTimeout(250);
     await el.click();
   };
   const step = async (name, fn) => {
