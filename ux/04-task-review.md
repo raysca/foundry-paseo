@@ -26,7 +26,7 @@ wide main column, Next and Message the builder in a narrower aside. On a phone t
 
 1. **Breadcrumb:** `Foundry › Project › Feature › Slice 2: title › SHT-3` (feature and slice only when they apply).
 2. **Header** (no card)
-   - Key (mono, muted), title (24 px bold), status badge, flag badge (e.g. `SPEC_CHANGED`,
+   - Key (mono, muted), title (24 px bold), status mark and name in the status colour, flag badge (e.g. `SPEC_CHANGED`,
      `REPRO_FAILED`, `PAGE_CHECK_FAILED`), supervision badges ("waiting on permission in Paseo",
      "waiting on your sign-off", "retry 2 at 14:10").
    - Description, "**Done when** …" (the exit criteria), "Covers R1, R2".
@@ -47,16 +47,16 @@ wide main column, Next and Message the builder in a narrower aside. On a phone t
      feedback) and **Cancel this task** (danger).
    - Quick task with an open PR: "PR #4 open", "Accepted at <sha>. Foundry moves it to Done when the
      PR merges.", **Open the PR**, **Check the PR now**.
-   - The agents' verdicts at this head: a badge ("approve", "rework", "human") and "The reviewer: <reason>".
+   - The agents' verdicts at this head: an icon and word ("approve" check, "rework" cross, "human" warning) and "The reviewer: <reason>".
    - "Accept merges it into the feature branch." (a quick task: "Accept ships this quick task on its own.").
    - Base checked out: the message and **Merge there**. A refusal line when Accept was refused.
    - The feedback field ("Feedback for the builder (needed to send it back)").
-   - **Accept** (primary, full width; "Accept as is" when flagged; "Accepting…"), then **Send back for
-     rework** (disabled until there is feedback; "Sending back…"). No commit hash on the buttons: Accept
+   - **Accept** (primary, check icon, full width; "Accept as is" when flagged; "Accepting…"), then **Send back for
+     rework** (undo icon; disabled until there is feedback; "Sending back…"). No commit hash on the buttons: Accept
      still names the head it was read at and is refused if it moved.
-6. **Failed or Blocked:** "This task stopped. Ask the project manager to retry or cancel it…" and
-   **Ask the project manager**.
-7. **Changes against <feature branch>** (card, collapsible): a header "▾ Changes against shout-mode ·
+6. **Failed or Blocked:** a warning tile and "This task stopped. Ask the project manager to retry or
+   cancel it…"; the round project manager button in the corner (**Ask the project manager**) does it.
+7. **Changes against <feature branch>** (card, collapsible): a header with a chevron, "Changes against shout-mode ·
    3 files · +48 −6" that folds the whole card, then `<fork sha> (where it forked from main) → <head sha>`
    with **Collapse all** / **Expand all**, then one collapsible row per file (path in mono, +/− counts)
    over its coloured hunks (added lines success, removed danger, hunk headers accent). Files start open,
@@ -75,14 +75,14 @@ wide main column, Next and Message the builder in a narrower aside. On a phone t
    and **Open the reviewer** (the agent in Paseo) and **Replay**. Then:
    - the **loop canvas** with progress (done steps ✓, current step highlighted, the step it stopped at
      ✕, "rejected 2×" on a gate);
-   - the numbered **replay** of the attempt, behind **Replay**: runs and gate events with a badge, a
+   - the numbered **replay** of the attempt, behind **Replay** (history icon): runs and gate events with an outcome icon and word, a
      description ("check test (fix round 1)"), sha and time;
    - page check screenshots (320×200);
-   - the branch and head (mono, muted).
+   - the branch and head (mono, muted, after a branch and a commit icon).
    "Next attempt: careful v1. v3 is the latest." when they differ. While the task isn't running,
    **Change loop** opens the loop picker.
 10. **Message the builder** (card), once the task has run and isn't In Review, Done or Cancelled: queued
-    messages (badge "waiting for its next turn", **Take back**), a field and **Queue for its next turn**
+    messages (a clock and "waiting for its next turn", **Take back**), a field and **Queue for its next turn**
     / **Send**. In Review, the feedback field in Your review covers it.
 
 ## States
@@ -104,14 +104,14 @@ wide main column, Next and Message the builder in a narrower aside. On a phone t
 | In Progress | Nothing for you yet, the loop card ("on build"), supervision badges, Message the builder (queued) |
 | Awaiting Human | Questions and/or Sign-off card |
 | In Review | Your review card |
-| Failed / Blocked | Reason, Ask the project manager, the loop card, Change loop |
+| Failed / Blocked | Reason, the stopped card (ask the project manager from the corner button), the loop card, Change loop |
 | Done | "Merged…" / "Shipped…", the loop card (Replay) |
 
 ## Flows to other screens
 
 - Crumbs → [Project home](02-project-home.md), [Feature](03-feature.md)
 - Open the builder / reviewer → the agent's own view in Paseo
-- Ask the project manager (Failed card or the floating button) → [PM chat](05-project-manager.md) popup about this task
+- Ask the project manager (the floating button) → [PM chat](05-project-manager.md) popup about this task
 - Open the PR → GitHub
 
 ## Desktop and phone
