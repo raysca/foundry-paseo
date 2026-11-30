@@ -3,7 +3,7 @@
 import type { PluginOpenScreenInput } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
-import { TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { AppState, Pressable, Text, View, type TextStyle, type ViewStyle } from "react-native";
@@ -281,7 +281,8 @@ export function Badge({ label, tone = "muted" }: { label: string; tone?: Tone })
 }
 
 type BtnKind = "primary" | "secondary" | "danger" | "dangerText" | "text";
-export function Btn({ label, onPress, kind = "secondary", disabled, a11yLabel }: { label: string; onPress: () => void; kind?: BtnKind; disabled?: boolean; a11yLabel?: string }) {
+/** A button. With an `icon` (a Lucide export name, such as "Plus": Paseo looks it up by that) and an empty label it is a square icon button: give it an a11yLabel. */
+export function Btn({ label, onPress, kind = "secondary", disabled, a11yLabel, icon }: { label: string; onPress: () => void; kind?: BtnKind; disabled?: boolean; a11yLabel?: string; icon?: string }) {
   const c = useColors();
   // dangerText: a plain button in the danger colour, for a destructive step that asks before it acts.
   // text: a quiet plain button beside a stronger one (Drop next to Start it).
@@ -295,9 +296,10 @@ export function Btn({ label, onPress, kind = "secondary", disabled, a11yLabel }:
       onPress={disabled ? undefined : onPress}
       // 36px drawn, 44px to touch (BUGS UI5): wrapped rows of buttons stay compact on a desktop.
       hitSlop={{ top: 4, bottom: 4 }}
-      style={{ backgroundColor: bg, opacity: disabled ? 0.5 : 1, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8, minHeight: 36, justifyContent: "center", alignItems: "center" }}
+      style={{ backgroundColor: bg, opacity: disabled ? 0.5 : 1, borderRadius: 6, paddingHorizontal: label ? 12 : 0, paddingVertical: label ? 8 : 0, minHeight: 36, minWidth: label ? undefined : 36, flexDirection: "row", gap: 6, justifyContent: "center", alignItems: "center" }}
     >
-      <Text style={{ color: fg, fontSize: 13, fontWeight: "500" }}>{label}</Text>
+      {icon ? <Icon name={icon} size={label ? 14 : 16} color={fg} /> : null}
+      {label ? <Text style={{ color: fg, fontSize: 13, fontWeight: "500" }}>{label}</Text> : null}
     </Pressable>
   );
 }
@@ -306,9 +308,9 @@ export function Btn({ label, onPress, kind = "secondary", disabled, a11yLabel }:
  * A button for something you can't take back: the first tap asks, in place, with what it does; only
  * the second does it (BUGS UI6).
  */
-export function ConfirmBtn({ label, question, confirmLabel, kind = "danger", disabled, onConfirm, a11yLabel }: { label: string; question: string; confirmLabel: string; kind?: BtnKind; disabled?: boolean; onConfirm: () => void | Promise<unknown>; a11yLabel?: string }) {
+export function ConfirmBtn({ label, question, confirmLabel, kind = "danger", disabled, onConfirm, a11yLabel, icon }: { label: string; question: string; confirmLabel: string; kind?: BtnKind; disabled?: boolean; onConfirm: () => void | Promise<unknown>; a11yLabel?: string; icon?: string }) {
   const [asking, setAsking] = useState(false);
-  if (!asking) return <Btn label={label} kind={kind} disabled={disabled} a11yLabel={a11yLabel} onPress={() => setAsking(true)} />;
+  if (!asking) return <Btn label={label} kind={kind} disabled={disabled} a11yLabel={a11yLabel} icon={icon} onPress={() => setAsking(true)} />;
   return (
     <Card tone="danger">
       <T size={13}>{question}</T>

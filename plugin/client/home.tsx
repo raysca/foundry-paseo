@@ -2,14 +2,14 @@
 // the project settings, plus Foundry home (projects list and the agent-profiles welcome).
 import type { PluginScreenProps, ProjectRef } from "@getpaseo/plugin/client";
 import { useProject, useProjects, useRpc } from "@getpaseo/plugin/client";
-import { Loading, useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, Loading, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { phaseText, Badge, Btn, Card, Choice, ConfirmBtn, Empty, Field, go, LoopPick, Page, Pick, plural, Progress, Row, SCREEN, Section, STATUS_TONE, SupervisionBadges, T, tint, useAct, useColors, useFoundry, useLoops, type State } from "./kit";
 import { actionRpc } from "../shared/rpc";
 import { PROFILE_ROLES } from "../shared/roles";
-import { PmTarget, Screen, useOpenPm } from "./pm";
+import { PmTarget, Screen } from "./pm";
 import { dayLabel, Roadmap } from "./roadmap";
 import { WaitingEverywhere } from "./waiting";
 
@@ -24,7 +24,7 @@ export function HomeScreen(props: PluginScreenProps) {
 const BUCKETS = [
   ["pending", "Pending"],
   ["in_progress", "In progress"],
-  ["completed", "Completed"],
+  ["completed", "Done"],
 ] as const;
 
 type Bucket = (typeof BUCKETS)[number][0];
@@ -41,15 +41,14 @@ function Home({ projectKey }: { projectKey?: string }) {
   const q = useFoundry();
   const c = useColors();
   const phone = useWindowDimensions().width < 600;
-  const openPm = useOpenPm();
   const [bucket, setBucket] = useState<Bucket | null>(null);
   const [form, setForm] = useState<Form>(null);
   const [status, setStatus] = useState<StatusFilter>("active");
   const [specOnly, setSpecOnly] = useState(false);
   const [showOther, setShowOther] = useState(false);
-  // Project settings sit in the right column on a desktop; on a phone or an empty project they open on demand.
+  // Project settings and the feature filters sit behind their icons until you open them.
   const [settings, setSettings] = useState(false);
-  const [menu, setMenu] = useState(false);
+  const [filters, setFilters] = useState(false);
   if (!q.data) return q.error ? <Page><T>Foundry isn't reachable: {String(q.error)}</T></Page> : <Loading />;
   const s = q.data;
   if (s.deleted) return <DataDeleted home={s.deleted} />;
@@ -65,57 +64,45 @@ function Home({ projectKey }: { projectKey?: string }) {
   const list = shown.filter((r) => r.bucket === tab);
   // With Active picked, the rest fold under one row at the bottom of the card.
   const other = status === "active" ? rows.filter((r) => r.status !== "active" && (!specOnly || r.spec_changed)) : [];
-  const cards = s.cards.filter((x: any) => x.project_id === project.id && x.status === "proposed").length;
-  const ships = project.ship_mode === "pr" ? "ships as PR" : `merges into ${project.base_ref}`;
+  const filtered = status !== "active" || specOnly;
   const close = () => setForm(null);
   const settingsCard = <SettingsCard project={project} />;
+  const filterBtn = <Btn label="" icon="ListFilter" a11yLabel={filters ? "Hide the feature filters" : "Filter features"} kind={filtered ? "secondary" : "text"} onPress={() => setFilters(!filters)} />;
+  const filterRow = filters ? (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, ...(phone ? {} : { paddingHorizontal: 16, paddingTop: 8 }) }}>
+      <View style={{ width: 150, flexDirection: "row" }}>
+        <Pick label="Status" value={status} onChange={setStatus} options={STATUSES} />
+      </View>
+      <Check label="Spec changed only" on={specOnly} onPress={() => setSpecOnly(!specOnly)} />
+    </View>
+  ) : null;
   return (
     <Page crumbs={[{ label: "Foundry", onPress: () => go(SCREEN.home) }, { label: project.name }]}>
       <PmTarget project={project.key} />
       {form === "feature" ? <NewFeature projectKey={project.key} onClose={close} /> : null}
       {form === "quick" ? <NewQuickTask project={project} onClose={close} /> : null}
-      {phone ? (
-        <>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <T bold size={24}>{project.name}</T>
-              <T mono muted size={12}>{project.key} · base {project.base_ref} · {ships}</T>
-            </View>
-            <IconBtn label="💬" a11y={cards ? `Project manager, ${plural(cards, "card")} waiting` : "Project manager"} onPress={openPm} badge={cards || undefined} />
-            <IconBtn label="⋯" a11y="More: loops and project settings" onPress={() => setMenu(!menu)} />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: phone ? 4 : 10 }}>
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: phone ? 160 : 280, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 2 }}>
+          <T bold size={phone ? 24 : 26} style={{ letterSpacing: -0.5 }}>{project.name}</T>
+          <KeyPill k={project.key} />
+          <View accessibilityLabel={`Base branch ${project.base_ref}`} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Icon name="GitBranch" size={12} color={c.foregroundMuted} />
+            <T mono muted size={12}>{project.base_ref}</T>
           </View>
-          {menu ? (
-            <Card style={{ padding: 0, gap: 0, borderRadius: 12 }}>
-              <MenuItem label="Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />
-              <MenuItem label={settings ? "Hide project settings" : "Project settings"} onPress={() => (setSettings(!settings), setMenu(false))} />
-            </Card>
-          ) : null}
-          {settings ? settingsCard : null}
-          {/* Paseo owns the scroll, so the two create buttons sit under the title rather than pinned to the bottom. */}
-          {!empty ? (
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <View style={{ flex: 1 }}><Btn label="Quick task" a11yLabel="New quick task" onPress={() => setForm("quick")} /></View>
-              <View style={{ flex: 1 }}><Btn label="New feature" kind="primary" onPress={() => setForm("feature")} /></View>
-            </View>
-          ) : null}
-        </>
-      ) : (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, alignItems: "flex-end" }}>
-          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 280, minWidth: 0 }}>
-            <T bold size={26} style={{ letterSpacing: -0.5 }}>{project.name}</T>
-            <T mono muted size={12}>{project.key} · {project.repo} · base {project.base_ref}</T>
-          </View>
-          <Row wrap>
-            <Pressable accessibilityRole="button" accessibilityLabel={cards ? `Project manager, ${plural(cards, "card")} waiting` : "Project manager"} onPress={openPm} hitSlop={{ top: 4, bottom: 4 }} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36, paddingHorizontal: 12, borderRadius: 6, backgroundColor: c.surface2 }}>
-              <Text style={{ color: c.foreground, fontSize: 13, fontWeight: "500" }}>Project manager</Text>
-              {cards ? <Text style={{ fontSize: 11, paddingHorizontal: 7, borderRadius: 99, overflow: "hidden", backgroundColor: tint(c.accent, "33"), color: c.accent }}>{plural(cards, "card")}</Text> : null}
-            </Pressable>
-            <Btn label="Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />
-            {!empty ? <Btn label="New quick task" onPress={() => setForm("quick")} /> : null}
-            {!empty ? <Btn label="New feature" kind="primary" onPress={() => setForm("feature")} /> : null}
-          </Row>
         </View>
-      )}
+        <Btn label="" icon="Repeat" a11yLabel="Loops" kind={phone ? "text" : "secondary"} onPress={() => go(SCREEN.loops, { project: project.key })} />
+        <Btn label="" icon="Settings" a11yLabel={settings ? "Hide project settings" : "Project settings"} kind={phone && !settings ? "text" : "secondary"} onPress={() => setSettings(!settings)} />
+        {!empty && !phone ? <Btn label="Quick task" icon="Plus" a11yLabel="New quick task" onPress={() => setForm("quick")} /> : null}
+        {!empty && !phone ? <Btn label="New feature" icon="Plus" kind="primary" onPress={() => setForm("feature")} /> : null}
+      </View>
+      {/* Paseo owns the scroll, so on a phone the two create buttons sit under the title rather than pinned to the bottom. */}
+      {phone && !empty ? (
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <View style={{ flex: 1 }}><Btn label="Quick task" icon="Plus" a11yLabel="New quick task" onPress={() => setForm("quick")} /></View>
+          <View style={{ flex: 1 }}><Btn label="New feature" icon="Plus" kind="primary" onPress={() => setForm("feature")} /></View>
+        </View>
+      ) : null}
+      {settings && phone ? settingsCard : null}
       {/* Most urgent first; only the ones that apply show. */}
       <Halted halted={!!s.halted} />
       <Setup setup={s.setup} />
@@ -137,29 +124,29 @@ function Home({ projectKey }: { projectKey?: string }) {
               <View style={{ gap: 10 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                   <T bold size={15} style={{ flex: 1 }}>Features</T>
-                  <View style={{ width: 160, flexDirection: "row" }}>
-                    <Pick label="Status" value={status} onChange={setStatus} options={STATUSES} />
-                  </View>
+                  {filterBtn}
                 </View>
-                <Choice value={tab} onChange={setBucket} options={BUCKETS.map(([b, name]) => ({ value: b, label: `${b === "completed" ? "Done" : name} ${count(b)}` }))} />
+                {filterRow}
+                <Choice value={tab} onChange={setBucket} options={BUCKETS.map(([b, name]) => ({ value: b, label: `${name} ${count(b)}` }))} />
                 {list.length ? list.map((r) => <FeatureRow key={r.id} r={r} phone />) : <Empty text={tab === "completed" ? "Nothing shipped yet." : "None."} />}
                 {other.length ? <Fold open={showOther} n={other.length} onPress={() => setShowOther(!showOther)} /> : null}
                 {showOther ? other.map((r) => <FeatureRow key={r.id} r={r} phone />) : null}
               </View>
             ) : (
               <View accessibilityRole="summary" style={{ backgroundColor: c.surface1, borderColor: c.border, borderWidth: 1, borderRadius: 12, overflow: "hidden" }}>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingTop: 6, paddingLeft: 16, paddingRight: 12 }}>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingTop: 6, paddingLeft: 16, paddingRight: 10 }}>
                   <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 15, fontWeight: "600", marginRight: 12 }}>Features</Text>
                   <View accessibilityRole="tablist" style={{ flexDirection: "row", flexGrow: 1 }}>
                     {BUCKETS.map(([b, name]) => (
-                      <Pressable key={b} accessibilityRole="tab" accessibilityState={{ selected: b === tab }} onPress={() => setBucket(b)} style={{ minHeight: 36, paddingHorizontal: 12, justifyContent: "center", borderBottomWidth: 2, borderColor: b === tab ? c.accent : "transparent" }}>
-                        <Text style={{ fontSize: 13, fontWeight: "500", color: b === tab ? c.foreground : c.foregroundMuted }}>{name} {count(b)}</Text>
+                      <Pressable key={b} accessibilityRole="tab" accessibilityLabel={`${name} ${count(b)}`} accessibilityState={{ selected: b === tab }} onPress={() => setBucket(b)} style={{ minHeight: 36, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 6, borderBottomWidth: 2, borderColor: b === tab ? c.accent : "transparent" }}>
+                        <Text style={{ fontSize: 13, fontWeight: "500", color: b === tab ? c.foreground : c.foregroundMuted }}>{name}</Text>
+                        <Cnt n={count(b)} />
                       </Pressable>
                     ))}
                   </View>
-                  <Check label="Spec changed only" on={specOnly} onPress={() => setSpecOnly(!specOnly)} />
-                  <Pick label="Status" value={status} onChange={setStatus} options={STATUSES} width={130} />
+                  {filterBtn}
                 </View>
+                {filterRow}
                 <View style={{ marginTop: 6 }}>
                   {list.length ? list.map((r) => <FeatureRow key={r.id} r={r} />) : <View style={{ padding: 16, borderTopWidth: 1, borderColor: c.border }}><T muted size={13}>{tab === "completed" ? "Nothing shipped yet." : "None."}</T></View>}
                   {other.length ? <Fold open={showOther} n={other.length} onPress={() => setShowOther(!showOther)} row /> : null}
@@ -169,8 +156,8 @@ function Home({ projectKey }: { projectKey?: string }) {
             )}
           </View>
           <View style={{ width: phone ? "100%" : 300, gap: 22 }}>
+            {settings && !phone ? settingsCard : null}
             <QuickTasks s={s} project={project} onNew={() => setForm("quick")} />
-            {phone ? null : settingsCard}
           </View>
         </View>
       )}
@@ -178,26 +165,19 @@ function Home({ projectKey }: { projectKey?: string }) {
   );
 }
 
-function IconBtn({ label, a11y, onPress, badge }: { label: string; a11y: string; onPress: () => void; badge?: number }) {
+/** A small count pill, after a tab or a section title. */
+function Cnt({ n, tone }: { n: number; tone?: "warning" }) {
   const c = useColors();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={a11y} onPress={onPress} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-      <Text style={{ color: c.foreground, fontSize: 18 }}>{label}</Text>
-      {badge ? (
-        <View style={{ position: "absolute", top: 5, right: 4, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", backgroundColor: c.accent }}>
-          <Text style={{ color: c.accentForeground, fontSize: 10, fontWeight: "700" }}>{badge}</Text>
-        </View>
-      ) : null}
-    </Pressable>
-  );
+  const color = tone === "warning" ? c.statusWarning : c.foregroundMuted;
+  return <Text style={{ fontSize: 11, lineHeight: 16, paddingHorizontal: 6, borderRadius: 99, overflow: "hidden", backgroundColor: tone ? tint(color, "26") : c.surface2, color }}>{n}</Text>;
 }
 
-function MenuItem({ label, onPress }: { label: string; onPress: () => void }) {
-  const c = useColors();
+/** A rounded square with an icon in a tinted colour: what kind of thing a row is. */
+function KindTile({ icon, color, size = 28 }: { icon: string; color: string; size?: number }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={{ minHeight: 44, paddingHorizontal: 14, justifyContent: "center", borderTopWidth: 1, borderColor: c.border, marginTop: -1 }}>
-      <Text style={{ color: c.foreground, fontSize: 15 }}>{label}</Text>
-    </Pressable>
+    <View style={{ width: size, height: size, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: tint(color, "26") }}>
+      <Icon name={icon} size={16} color={color} />
+    </View>
   );
 }
 
@@ -218,7 +198,10 @@ function Fold({ open, n, onPress, row }: { open: boolean; n: number; onPress: ()
   const c = useColors();
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onPress} style={{ minHeight: 44, paddingHorizontal: row ? 16 : 0, justifyContent: "center", ...(row ? { borderTopWidth: 1, borderColor: c.border } : {}) }}>
-      <Text style={{ color: c.foregroundMuted, fontSize: 13, fontWeight: "500" }}>{open ? "⌄" : "›"}  Paused or cancelled ({n})</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />
+        <Text style={{ color: c.foregroundMuted, fontSize: 13, fontWeight: "500" }}>Paused or cancelled · {n}</Text>
+      </View>
     </Pressable>
   );
 }
@@ -226,21 +209,29 @@ function Fold({ open, n, onPress, row }: { open: boolean; n: number; onPress: ()
 /** A project with nothing in it yet: what a feature and a quick task are, and how its work ships. */
 function StartHere({ project, onNew, onSettings }: { project: any; onNew: (f: Form) => void; onSettings: () => void }) {
   const c = useColors();
+  const pr = project.ship_mode === "pr";
+  const chip = (icon: string, a11y: string, children: React.ReactNode) => (
+    <View accessibilityLabel={a11y} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <Icon name={icon} size={13} color={c.foregroundMuted} />
+      {children}
+    </View>
+  );
   return (
     <View style={{ alignItems: "center", gap: 14, paddingVertical: 56, paddingHorizontal: 24, borderWidth: 1, borderStyle: "dashed", borderColor: c.border, borderRadius: 14 }}>
+      <View style={{ width: 64, height: 64, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: tint(c.accent, "26") }}>
+        <Icon name="Sparkles" size={30} color={c.accent} />
+      </View>
       <T bold size={20} style={{ textAlign: "center" }}>Nothing is being built here yet</T>
-      <T muted style={{ textAlign: "center", maxWidth: 480 }}>
-        Describe a feature and the planner writes its spec, plan and tasks for you to approve. For a small fix, a quick task skips the spec.
-      </T>
+      <T muted style={{ textAlign: "center", maxWidth: 420 }}>Describe a feature and the planner writes the spec and tasks. A quick task skips the spec.</T>
       <Row wrap>
-        <Btn label="New quick task" onPress={() => onNew("quick")} />
-        <Btn label="New feature" kind="primary" onPress={() => onNew("feature")} />
+        <Btn label="Quick task" icon="Plus" a11yLabel="New quick task" onPress={() => onNew("quick")} />
+        <Btn label="New feature" icon="Plus" kind="primary" onPress={() => onNew("feature")} />
       </Row>
-      <Text style={{ color: c.foregroundMuted, fontSize: 12, textAlign: "center", marginTop: 4 }}>
-        {project.ship_mode === "pr" ? "Ships as a GitHub pull request" : `Merges into ${project.base_ref} locally`} · default loop{" "}
-        <Text style={{ fontFamily: "monospace" }}>{project.default_loop ?? "backend"}</Text> ·{" "}
-        <Text accessibilityRole="link" onPress={onSettings} style={{ color: c.accent }}>Change</Text>
-      </Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 16, marginTop: 4 }}>
+        {chip(pr ? "GitPullRequest" : "GitMerge", pr ? "Ships as a GitHub pull request" : `Merges into ${project.base_ref} locally`, <T muted size={12}>{pr ? "Pull request" : `Merge into ${project.base_ref}`}</T>)}
+        {chip("Repeat", `Default loop ${project.default_loop ?? "backend"}`, <T mono muted size={12}>{project.default_loop ?? "backend"}</T>)}
+        <Text accessibilityRole="link" onPress={onSettings} style={{ color: c.accent, fontSize: 12 }}>Change</Text>
+      </View>
     </View>
   );
 }
@@ -264,26 +255,26 @@ function Waiting({ s, project, rows, phone }: { s: any; project: any; rows: any[
   const items: { order: number; node: React.ReactNode }[] = [];
   const open = (key: string) => () => go(SCREEN.issue, { key });
   for (const i of issues) {
-    const detail = (what: string) => [what, featureTitle(i.feature_id)].filter(Boolean).join(" · ") + unblocks(i.key, null);
+    const detail = (what?: string) => [i.key, what, featureTitle(i.feature_id)].filter(Boolean).join(" · ") + unblocks(i.key, null);
     const order = rank(i.key, null);
     if (i.status === "In_Review") {
       items.push({ order, node: (
-        <WaitRow key={i.key} phone={phone} dot={c.accent} k={i.key} title={i.title} detail={detail("Ready for your review")} onOpen={open(i.key)}>
+        <WaitRow key={i.key} phone={phone} icon="Eye" color={c.accent} kind="Ready for your review" title={i.title} detail={detail()} onOpen={open(i.key)}>
           <Btn label="Review" kind="primary" onPress={open(i.key)} />
         </WaitRow>
       ) });
     } else if (i.status === "Awaiting_Human") {
       items.push({ order, node: (
-        <WaitRow key={i.key} phone={phone} dot={c.statusWarning} k={i.key} title={i.title} detail={detail("Has a question for you")} onOpen={open(i.key)}>
+        <WaitRow key={i.key} phone={phone} icon="MessageCircleQuestion" color={c.statusWarning} kind="Has a question for you" title={i.title} detail={detail()} onOpen={open(i.key)}>
           <Btn label="Answer" kind="primary" onPress={open(i.key)} />
         </WaitRow>
       ) });
     } else if (i.origin === "discovered" && i.status === "Backlog") {
-      const waits = i.waits_on?.length ? ` It can start once ${i.waits_on.join(", ")} ${i.waits_on.length === 1 ? "is" : "are"} done.` : " Start it or drop it.";
+      const meta = [i.key, i.found_in ? `found in ${i.found_in}` : "found by an agent", i.waits_on?.length ? `waits on ${i.waits_on.join(", ")}` : null].filter(Boolean).join(" · ");
       items.push({ order, node: (
-        <WaitRow key={i.key} phone={phone} dot={c.foregroundMuted} k={i.key} title={i.title} badge="discovered" onOpen={open(i.key)} detail={phone ? `discovered · ${i.waits_on?.length ? `waits on ${i.waits_on.join(", ")}` : "start or drop"}` : `${i.found_in ? `Found in ${i.found_in}.` : "Found by an agent."}${waits}`}>
-          {!i.waits_on?.length ? <Btn label="Start it" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} /> : null}
-          <ConfirmBtn label="Drop" kind="text" question={`Drop ${i.key}? It is cancelled and can't be started again.`} confirmLabel="Yes, drop it" disabled={act.pending} onConfirm={() => act.run("issue.cancel", { key: i.key })} />
+        <WaitRow key={i.key} phone={phone} icon="Sparkles" color={c.foregroundMuted} kind="Discovered: start it or drop it" title={i.title} onOpen={open(i.key)} detail={meta}>
+          {!i.waits_on?.length ? <Btn label="" icon="Play" a11yLabel="Start it" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} /> : null}
+          <ConfirmBtn label="" icon="X" a11yLabel="Drop" kind="text" question={`Drop ${i.key}? It is cancelled and can't be started again.`} confirmLabel="Yes, drop it" disabled={act.pending} onConfirm={() => act.run("issue.cancel", { key: i.key })} />
         </WaitRow>
       ) });
     }
@@ -292,11 +283,12 @@ function Waiting({ s, project, rows, phone }: { s: any; project: any; rows: any[
   for (const r of rows) {
     if (r.status !== "active" || r.waiting_on_you <= r.progress.split.in_review + r.progress.split.waiting) continue;
     const doc = r.phase?.state === "awaiting_you" ? r.phase.doc : null;
-    const what = r.planning_error ? "Planning failed" : doc ? `${doc}.md is in review` : r.stage === "clarify" ? "Clarify questions for you" : (r.delivery_label ?? "Waiting on you");
+    const what = r.planning_error ? "Planning failed" : doc ? `${doc}.md` : r.stage === "clarify" ? "Clarify questions" : (r.delivery_label ?? "Waiting on you");
+    const icon = r.planning_error ? "TriangleAlert" : doc ? "FileText" : r.stage === "clarify" ? "MessageCircleQuestion" : "CircleDot";
     const openF = () => go(SCREEN.feature, { id: String(r.id) });
     items.push({ order: rank(null, r.id), node: (
-      <WaitRow key={`f${r.id}`} phone={phone} dot={r.planning_error ? c.statusDanger : c.statusWarning} title={r.title} detail={what + unblocks(null, r.id)} onOpen={openF}>
-        <Btn label={doc ? `Read the ${doc === "tasks" ? "task list" : doc}` : "Open"} onPress={openF} />
+      <WaitRow key={`f${r.id}`} phone={phone} icon={icon} color={r.planning_error ? c.statusDanger : c.statusWarning} kind={what} title={r.title} detail={what + unblocks(null, r.id)} onOpen={openF}>
+        <Btn label="" icon="ChevronRight" a11yLabel={doc ? `Read the ${doc === "tasks" ? "task list" : doc}` : "Open"} onPress={openF} />
       </WaitRow>
     ) });
   }
@@ -305,42 +297,35 @@ function Waiting({ s, project, rows, phone }: { s: any; project: any; rows: any[
     <View accessibilityRole="summary" style={{ backgroundColor: c.surface1, borderWidth: 1, borderColor: tint(c.statusWarning, "59"), borderRadius: 12, overflow: "hidden" }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: phone ? 10 : 14, paddingHorizontal: phone ? 14 : 16 }}>
         <Text accessibilityRole="header" style={{ flex: 1, color: c.foreground, fontSize: 15, fontWeight: "600" }}>Waiting on you</Text>
-        <Badge label={String(items.length)} tone="warning" />
+        <Cnt n={items.length} tone="warning" />
       </View>
       {items.sort((a, b) => a.order - b.order).map((x) => x.node)}
     </View>
   );
 }
 
-/** One thing waiting on you: a dot for its kind, what it is, and its action (on a phone the row opens it). */
-function WaitRow({ k, title, detail, badge, dot, onOpen, phone, children }: { k?: string; title: string; detail: string; badge?: string; dot: string; onOpen: () => void; phone: boolean; children: React.ReactNode }) {
+/** One thing waiting on you: a tile for its kind, what it is, and its action (on a phone the row opens it). */
+function WaitRow({ title, detail, kind, icon, color, onOpen, phone, children }: { title: string; detail: string; kind: string; icon: string; color: string; onOpen: () => void; phone: boolean; children: React.ReactNode }) {
   const c = useColors();
-  const mark = <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} />;
+  const tile = <View accessibilityLabel={kind}><KindTile icon={icon} color={color} size={phone ? 32 : 28} /></View>;
+  const text = (
+    <>
+      <T size={phone ? 14 : undefined}>{title}</T>
+      <T mono muted size={11}>{detail}</T>
+    </>
+  );
   if (phone)
     return (
-      <Pressable accessibilityRole="button" onPress={onOpen} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 10, paddingHorizontal: 14, borderTopWidth: 1, borderColor: c.border }}>
-        {mark}
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T size={14}>{title}</T>
-          <T muted size={12}>
-            {k ? <T mono muted size={12}>{k} · </T> : null}
-            {detail}
-          </T>
-        </View>
-        <Text style={{ color: c.foregroundMuted, fontSize: 18 }}>›</Text>
+      <Pressable accessibilityRole="button" accessibilityHint={kind} onPress={onOpen} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 8, paddingHorizontal: 12, borderTopWidth: 1, borderColor: c.border }}>
+        {tile}
+        <View style={{ flex: 1, minWidth: 0 }}>{text}</View>
+        <Icon name="ChevronRight" size={16} color={c.foregroundMuted} />
       </Pressable>
     );
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14, paddingVertical: 14, paddingHorizontal: 16, borderTopWidth: 1, borderColor: c.border }}>
-      {mark}
-      <Pressable accessibilityRole="link" onPress={onOpen} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 0 }}>
-        <Row wrap gap={6}>
-          {k ? <T mono muted size={12}>{k}</T> : null}
-          <T>{title}</T>
-          {badge ? <Badge label={badge} /> : null}
-        </Row>
-        <T muted size={12}>{detail}</T>
-      </Pressable>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1, borderColor: c.border }}>
+      {tile}
+      <Pressable accessibilityRole="link" accessibilityHint={kind} onPress={onOpen} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 0 }}>{text}</Pressable>
       <Row wrap gap={6}>{children}</Row>
     </View>
   );
@@ -374,28 +359,31 @@ function SettingsCard({ project }: { project: any }) {
   );
 }
 
-/** A feature: a row in the Features card on a desktop, a card of its own on a phone. */
+/** A feature: a row in the Features card on a desktop, a card of its own on a phone. Its title, what waits
+ * on you, where it is (the delivery or planning step, else tasks done of all), and its progress bar. */
 function FeatureRow({ r, phone }: { r: any; phone?: boolean }) {
   const c = useColors();
-  const base = r.delivery_label ?? r.planning_label ?? (r.progress.percent != null ? `${r.progress.percent}% · ${r.progress.done} of ${r.progress.total} tasks done` : r.stage);
-  const label = r.slices?.total > 1 && r.slices.front ? `Slice ${r.slices.front} of ${r.slices.total} · ${base}` : base;
+  const where = r.delivery_label ?? r.planning_label ?? (r.progress.total ? `${r.progress.done}/${r.progress.total}` : r.stage);
   const box = phone
-    ? { backgroundColor: c.surface1, borderWidth: 1, borderColor: c.border, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, gap: 6 }
+    ? { backgroundColor: c.surface1, borderWidth: 1, borderColor: c.border, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, gap: 8 }
     : { padding: 16, gap: 8, borderTopWidth: 1, borderColor: c.border };
   return (
     <Pressable accessibilityRole="link" onPress={() => go(SCREEN.feature, { id: String(r.id) })} style={box}>
-      <Row wrap>
-        <T bold size={15}>{r.title}</T>
-        {phone ? <View style={{ flex: 1 }} /> : null}
-        {r.spec_changed ? <Badge label="spec changed" tone="warning" /> : null}
-        {r.waiting_on_you ? <Badge label={phone ? `${r.waiting_on_you} waiting` : `${r.waiting_on_you} waiting on you`} tone="info" /> : null}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        <T bold size={15} style={{ flexGrow: 1, flexShrink: 1 }}>{r.title}</T>
         {r.planning_error ? <Badge label="planning failed" tone="danger" /> : null}
         {r.status !== "active" ? <Badge label={r.status} /> : null}
-      </Row>
-      <T muted size={13}>
-        {label}
-        {r.coverage.total && !phone ? ` · ${r.coverage.covered} of ${r.coverage.total} requirements covered` : ""}
-      </T>
+        {r.spec_changed ? (
+          <View accessibilityLabel="Spec changed"><Icon name="FileDiff" size={14} color={c.statusWarning} /></View>
+        ) : null}
+        {r.waiting_on_you ? (
+          <View accessibilityLabel={`${r.waiting_on_you} waiting on you`} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Icon name="User" size={13} color={c.statusWarning} />
+            <Text style={{ color: c.statusWarning, fontSize: 12 }}>{r.waiting_on_you}</Text>
+          </View>
+        ) : null}
+        <T muted size={12}>{where}</T>
+      </View>
       {r.phase?.state === "drafting" ? <T size={12}>{phaseText(r.phase)}</T> : null}
       <Progress split={r.progress.split} total={r.progress.total} />
     </Pressable>
@@ -424,36 +412,34 @@ function Setup({ setup }: { setup: any }) {
   const missing = bad.some((f: any) => f.code === "PROFILE_MISSING");
   return (
     // Foundry's home shows the welcome guide's agents step while a profile is missing (BUGS UX3).
-    <Banner tone="danger" title="Setup needs attention" action={missing ? <Btn label="Set up Foundry's agents" onPress={() => go(SCREEN.home)} /> : undefined}>
-      {missing ? <BannerText>Foundry's agent profiles aren't all set up, so no agent can start.</BannerText> : null}
+    <Banner tone="danger" icon={missing ? "UserRoundX" : "TriangleAlert"} title={missing ? "Agents aren't set up" : "Setup needs attention"} detail={missing ? "no agent can start" : "Settings → Foundry checks again"} action={missing ? <Btn label="Set up" a11yLabel="Set up Foundry's agents" onPress={() => go(SCREEN.home)} /> : undefined}>
       <SetupFindings setup={setup} />
-      <T muted size={12}>Settings → Foundry runs the check again.</T>
     </Banner>
   );
 }
 
 /**
- * A notice across the top of the project home: a title, what it means, and its one action on the right.
- * Its colour says how urgent it is: danger stops work, warning degrades it, info is in hand.
+ * A notice across the top of the project home: an icon, a title and a short line on one row, its one
+ * action on the right, and any detail it needs underneath. Its colour says how urgent it is: danger
+ * stops work, warning degrades it, info is in hand.
  */
-function Banner({ tone, title, action, children }: { tone: "danger" | "warning" | "info"; title: string; action?: React.ReactNode; children?: React.ReactNode }) {
+function Banner({ tone, icon, title, detail, action, children }: { tone: "danger" | "warning" | "info"; icon: string; title: string; detail?: React.ReactNode; action?: React.ReactNode; children?: React.ReactNode }) {
   const c = useColors();
   const color = { danger: c.statusDanger, warning: c.statusWarning, info: c.accent }[tone];
   return (
-    <View accessibilityRole={tone === "danger" ? "alert" : "summary"} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 14, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: tint(color, "80"), backgroundColor: tint(color, "12") }}>
-      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260, minWidth: 0, gap: 4 }}>
-        <T bold>{title}</T>
+    <View accessibilityRole={tone === "danger" ? "alert" : "summary"} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: tint(color, "80"), backgroundColor: tint(color, "12") }}>
+      <KindTile icon={icon} color={color} size={30} />
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 240, minWidth: 0, gap: 4 }}>
+        <Text style={{ fontSize: 14, color: c.foreground }}>
+          <Text style={{ fontWeight: "600" }}>{title}</Text>
+          {detail ? <Text style={{ fontSize: 13, color: tint(c.foreground, "cc") }}> · {detail}</Text> : null}
+        </Text>
         {children}
       </View>
       {action}
     </View>
   );
 }
-
-const BannerText = ({ children }: { children: React.ReactNode }) => {
-  const c = useColors();
-  return <Text style={{ fontSize: 13, color: tint(c.foreground, "cc") }}>{children}</Text>;
-};
 
 const Legend = ({ text, note }: { text: string; note?: string }) => {
   const c = useColors();
@@ -1021,21 +1007,13 @@ function WhatsNew({ ob }: { ob: any }) {
           </Row>
         </Card>
       ) : notes ? (
-        <View accessibilityRole="summary" style={{ flexDirection: "row", alignItems: "center", gap: phone ? 10 : 12, paddingVertical: phone ? 0 : 6, paddingLeft: 14, paddingRight: phone ? 0 : 6, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
-          {phone ? null : <Badge label="New" tone="info" />}
+        <View accessibilityRole="summary" style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: phone ? 4 : 6, paddingLeft: 12, paddingRight: 4, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
+          <KindTile icon="Sparkles" color={c.accent} size={30} />
           <Text style={{ flex: 1, fontSize: 13, color: c.foreground }}>
             Foundry was updated.{" "}
             <Text accessibilityRole="link" onPress={() => setOpen(true)} style={{ color: c.accent }}>{phone ? "What's new" : "See what's new"}</Text>
           </Text>
-          {phone ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" onPress={dismiss} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: c.foregroundMuted, fontSize: 16 }}>✕</Text>
-            </Pressable>
-          ) : (
-            <Pressable accessibilityRole="button" onPress={dismiss} style={{ minHeight: 36, paddingHorizontal: 12, justifyContent: "center" }}>
-              <Text style={{ color: c.foregroundMuted, fontSize: 13, fontWeight: "500" }}>Dismiss</Text>
-            </Pressable>
-          )}
+          <Btn label="" icon="X" a11yLabel="Dismiss" kind="text" onPress={dismiss} />
         </View>
       ) : null}
     </>
@@ -1220,11 +1198,11 @@ function BadLoops({ project }: { project: any }) {
   const bad = useLoops(project.id).data?.invalid ?? [];
   if (!bad.length) return null;
   return (
-    <Banner tone="warning" title={bad.length === 1 ? "A loop file can't be used" : `${bad.length} loop files can't be used`} action={<Btn label="Open Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />}>
+    <Banner tone="warning" icon="TriangleAlert" title={bad.length === 1 ? "A loop file can't be used" : `${bad.length} loop files can't be used`} action={<Btn label="Open Loops" onPress={() => go(SCREEN.loops, { project: project.key })} />}>
       {bad.map((x) => (
-        <BannerText key={x.name}>
+        <T key={x.name} muted size={12}>
           <T mono size={12}>.foundry/loops/{x.name}.yaml</T>: {x.errors.join(" ")}
-        </BannerText>
+        </T>
       ))}
     </Banner>
   );
@@ -1247,21 +1225,27 @@ function NoChecks({ project }: { project: any }) {
   const names = (d.suggested ?? []).map((x: any) => x.command).join(" and ");
   if (d.task) {
     return (
-      <Banner tone="info" title="Adding checks to this project" action={<Btn label="Open it" onPress={() => go(SCREEN.issue, { key: d.task.key })} />}>
-        <BannerText>
-          <T mono size={12}>{d.task.key}</T> is adding {names || "check scripts"} to <T mono size={12}>paseo.json</T> ({d.task.status.replace("_", " ")}).
-        </BannerText>
-      </Banner>
+      <Banner
+        tone="info"
+        icon="LoaderCircle"
+        title="Adding checks"
+        detail={<><T mono size={12}>{d.task.key}</T> is adding {names || "check scripts"} ({d.task.status.replace("_", " ")})</>}
+        action={<Btn label="" icon="ChevronRight" a11yLabel={`Open ${d.task.key}`} kind="text" onPress={() => go(SCREEN.issue, { key: d.task.key })} />}
+      />
     );
   }
   return (
     <Banner
       tone="warning"
-      title="No checks run in this project"
+      icon="TriangleAlert"
+      title="No checks run here"
+      detail={d.suggested?.length ? <>suggested {d.suggested.map((x: any, n: number) => <T key={n} mono size={12}>{n ? ", " : ""}{x.command}</T>)}</> : <>add check scripts to <T mono size={12}>paseo.json</T></>}
       action={
         d.suggested?.length ? (
           <Btn
-            label={act.busy("project.add_checks") ? "Creating…" : "Create a task to add them"}
+            label={act.busy("project.add_checks") ? "Creating…" : "Add checks"}
+            icon="Plus"
+            a11yLabel="Create a task to add them"
             disabled={act.pending}
             onPress={async () => {
               const r = await act.run("project.add_checks", { project: project.key }, "Quick task created");
@@ -1270,12 +1254,7 @@ function NoChecks({ project }: { project: any }) {
           />
         ) : undefined
       }
-    >
-      <BannerText>
-        <T mono size={12}>paseo.json</T> on {project.base_ref} has no check scripts, so tasks reach review without the build, lint or tests running.
-        {d.suggested?.length ? ` Detected: ${d.detected.join(", ")}. Suggested: ${d.suggested.map((x: any) => x.command).join(", ")}.` : ` Add scripts of type "script" that run them.`}
-      </BannerText>
-    </Banner>
+    />
   );
 }
 
@@ -1284,9 +1263,7 @@ function Halted({ halted }: { halted: boolean }) {
   const act = useAct();
   if (!halted) return null;
   return (
-    <Banner tone="danger" title="Foundry is stopped" action={<Btn label="Resume Foundry" kind="danger" disabled={act.pending} onPress={() => void act.run("foundry.resume", {})} />}>
-      <BannerText>All Foundry work was stopped from Settings. Nothing starts, no running work is supervised and PRs aren't followed until you resume.</BannerText>
-    </Banner>
+    <Banner tone="danger" icon="Square" title="Foundry is stopped" detail="nothing starts, is supervised or followed until you resume" action={<Btn label="Resume" icon="Play" a11yLabel="Resume Foundry" kind="danger" disabled={act.pending} onPress={() => void act.run("foundry.resume", {})} />} />
   );
 }
 
@@ -1295,9 +1272,7 @@ function AutostartPaused({ paused }: { paused: { at: string; why: string } | nul
   const act = useAct();
   if (!paused) return null;
   return (
-    <Banner tone="warning" title="Auto-start paused" action={<Btn label="Resume auto-start" disabled={act.pending} onPress={() => void act.run("autostart.resume", {})} />}>
-      <BannerText>{paused.why}. Foundry isn't starting tasks or retries on its own until you resume. Running tasks carry on.</BannerText>
-    </Banner>
+    <Banner tone="warning" icon="Pause" title="Auto-start paused" detail={`${paused.why}; running tasks carry on`} action={<Btn label="Resume" icon="Play" a11yLabel="Resume auto-start" disabled={act.pending} onPress={() => void act.run("autostart.resume", {})} />} />
   );
 }
 
@@ -1310,18 +1285,21 @@ function QuickTasks({ s, project, onNew }: { s: any; project: any; onNew: () => 
     .filter((i) => i.project_id === project.id && !i.feature_id && i.status !== "Cancelled" && !(i.origin === "discovered" && i.status === "Backlog"))
     .slice(-12)
     .reverse();
-  const link = (label: string, key: string) => (
-    <Pressable accessibilityRole="link" onPress={() => go(SCREEN.issue, { key })} hitSlop={6} style={{ alignSelf: "flex-start" }}>
-      <Text style={{ color: c.accent, fontSize: 12 }}>{label}</Text>
-    </Pressable>
-  );
+  const open = (key: string) => () => go(SCREEN.issue, { key });
+  // The one thing to do with each, as an icon at the end of its row.
+  const action = (i: any) => {
+    if (i.status === "In_Review") return <Btn label="" icon="Eye" a11yLabel={`Review ${i.key}`} kind="text" onPress={open(i.key)} />;
+    if (i.status === "Awaiting_Human") return <Btn label="" icon="MessageCircleQuestion" a11yLabel={`Answer ${i.key}`} kind="text" onPress={open(i.key)} />;
+    if (i.status === "Backlog" && !i.waits_on?.length) return <Btn label="" icon="Play" a11yLabel={`Start ${i.key}`} kind="text" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} />;
+    if ((s.ships ?? []).some((x: any) => x.key === `ship:issue:${i.key}`))
+      return <View accessibilityLabel="PR open" style={{ width: 36, alignItems: "center" }}><Icon name="GitPullRequest" size={15} color={c.foregroundMuted} /></View>;
+    return null;
+  };
   return (
     <View accessibilityRole="summary" style={{ backgroundColor: c.surface1, borderColor: c.border, borderWidth: 1, borderRadius: 12, overflow: "hidden" }}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingHorizontal: 14 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingVertical: 6, paddingLeft: 14, paddingRight: 6 }}>
         <Text accessibilityRole="header" style={{ flex: 1, color: c.foreground, fontSize: 15, fontWeight: "600" }}>Quick tasks</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="New quick task" onPress={onNew} hitSlop={8}>
-          <Text style={{ color: c.accent, fontSize: 13 }}>New</Text>
-        </Pressable>
+        <Btn label="" icon="Plus" a11yLabel="New quick task" kind="text" onPress={onNew} />
       </View>
       {!quick.length ? (
         <View style={{ paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1, borderColor: c.border }}>
@@ -1329,25 +1307,35 @@ function QuickTasks({ s, project, onNew }: { s: any; project: any; onNew: () => 
         </View>
       ) : null}
       {quick.map((i) => (
-        <Pressable key={i.key} onPress={() => go(SCREEN.issue, { key: i.key })} style={{ paddingVertical: 12, paddingHorizontal: 14, gap: 4, borderTopWidth: 1, borderColor: c.border }}>
-          <Row wrap gap={6}>
-            <T mono muted size={12}>{i.key}</T>
-            <View style={{ flex: 1 }} />
+        <Pressable key={i.key} accessibilityRole="link" onPress={open(i.key)} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, paddingVertical: 6, paddingLeft: 14, paddingRight: 6, borderTopWidth: 1, borderColor: c.border }}>
+          <StatusMark status={i.status} />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <T size={13} muted={i.status === "Done"}>{i.title}</T>
+            {i.status === "Backlog" && i.waits_on?.length ? <T muted size={11}>Waits on {i.waits_on.join(", ")}</T> : null}
             <SupervisionBadges issue={i} attempt={(s.attempts as any[]).find((a) => a.issue_key === i.key)} />
-            <Badge label={i.status.replace("_", " ")} tone={STATUS_TONE[i.status]} />
-          </Row>
-          <T size={13}>{i.title}</T>
-          {i.status === "In_Review" ? link("Review it", i.key) : null}
-          {i.status === "Awaiting_Human" ? link("Answer it", i.key) : null}
-          {(s.ships ?? []).some((x: any) => x.key === `ship:issue:${i.key}`) ? <T muted size={12}>PR open</T> : null}
-          {i.status === "Backlog" && i.waits_on?.length ? <T muted size={12}>Waits on {i.waits_on.join(", ")}</T> : null}
-          {i.status === "Backlog" && !i.waits_on?.length ? (
-            <Row>
-              <Btn label="Start" disabled={act.pending} onPress={() => void act.run("issue.start", { key: i.key })} />
-            </Row>
-          ) : null}
+          </View>
+          {action(i)}
         </Pressable>
       ))}
+    </View>
+  );
+}
+
+/** A task's status as a small mark: a dashed ring not started, a half-filled ring under way, a check done. */
+function StatusMark({ status }: { status: string }) {
+  const c = useColors();
+  const label = status.replace("_", " ");
+  if (status === "Done")
+    return (
+      <View accessibilityLabel={label} style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: c.statusSuccess, alignItems: "center", justifyContent: "center" }}>
+        <Icon name="Check" size={10} color={c.surface0} />
+      </View>
+    );
+  if (status === "Backlog") return <View accessibilityLabel={label} style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: c.foregroundMuted, borderStyle: "dashed" }} />;
+  const color = { success: c.statusSuccess, warning: c.statusWarning, danger: c.statusDanger, info: c.accent, muted: c.foregroundMuted }[STATUS_TONE[status] ?? "muted"];
+  return (
+    <View accessibilityLabel={label} style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: color, overflow: "hidden" }}>
+      <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: "50%", backgroundColor: color }} />
     </View>
   );
 }
