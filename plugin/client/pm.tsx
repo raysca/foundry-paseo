@@ -28,7 +28,6 @@ export function PmTarget(t: Target) {
 }
 
 /** Open the popup from a button on the page (e.g. a stopped task's "Ask the project manager"). */
-export const useOpenPm = () => useContext(PmCtx).open;
 
 /** A Foundry screen: the theme, the scrolling page, and the floating project manager over it. */
 export function Screen({ theme, children }: { theme: PluginTheme; children: ReactNode }) {
